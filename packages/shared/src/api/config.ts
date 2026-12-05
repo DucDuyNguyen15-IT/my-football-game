@@ -11,26 +11,17 @@ export const UpgradeStep = z.object({
   toLevel: z.number().int().min(1),
   /** Tỉ lệ thành công cơ bản (%), chưa cộng may mắn. */
   baseRate: percent,
-  /** Phí xu trước khi nhân hệ số độ hiếm của thẻ được ép. */
-  baseFee: z.number().int().min(1),
 });
 export type UpgradeStep = z.infer<typeof UpgradeStep>;
 
 /**
- * Bảng ép thẻ (PRD §6.5, F10). Tỉ lệ thật = min(100, `baseRate` + may mắn của thẻ); phí =
- * `baseFee` × `rarityFeeMultiplier[độ hiếm thẻ được ép]`; trượt → may mắn + `luckPerFail`.
+ * Bảng ép thẻ (PRD §6.5, F10). Tỉ lệ thật = min(100, `baseRate` + may mắn của thẻ); không tốn xu; trượt → may mắn + `luckPerFail`.
  */
 export const UpgradeConfig = z.object({
   maxLevel: z.number().int().min(1),
   luckPerFail: percent,
   /** `steps[i]` là bậc ép từ cấp `i` lên `i + 1`. */
   steps: z.array(UpgradeStep),
-  rarityFeeMultiplier: z.object({
-    bronze: z.number().int().min(1),
-    silver: z.number().int().min(1),
-    gold: z.number().int().min(1),
-    legend: z.number().int().min(1),
-  }),
 });
 export type UpgradeConfig = z.infer<typeof UpgradeConfig>;
 

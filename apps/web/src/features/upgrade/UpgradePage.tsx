@@ -28,16 +28,6 @@ import {
 import { UpgradeStats } from './UpgradeStats';
 import './upgrade.css';
 
-function Coin() {
-  const { t } = useI18n();
-  return (
-    <>
-      <span className="coin__icon" aria-hidden />
-      <span className="sr-only"> {t('common.coin')}</span>
-    </>
-  );
-}
-
 const svg = {
   width: 16,
   height: 16,
@@ -143,8 +133,6 @@ export function UpgradePage() {
     : { valid: [] as CardItem[] };
   const material = materials.find((it) => it.pc.id === params.get('mat')) ?? null;
   const preview = target ? upgradePreview(target.card, target.pc, cfg) : null;
-  const coins = me.data?.coins ?? 0;
-  const short = preview ? Math.max(0, preview.fee - coins) : 0;
   const choosingTarget = !target || picking;
 
   const select = (card: string | null, mat: string | null) => {
@@ -180,7 +168,6 @@ export function UpgradePage() {
     !!target &&
     !!material &&
     !!preview &&
-    short === 0 &&
     !upgrader.isPending &&
     !forging &&
     !!me.data;
@@ -363,7 +350,6 @@ export function UpgradePage() {
               hold={hold}
               canRun={canRun}
               pending={upgrader.isPending || forging}
-              short={short}
               error={upgrader.error ? upgradeErrorMessage(upgrader.error, locale) : null}
               onRun={() => void run()}
             />
@@ -385,7 +371,6 @@ interface SummaryProps {
   hold: boolean;
   canRun: boolean;
   pending: boolean;
-  short: number;
   error: string | null;
   onRun: () => void;
 }
@@ -399,7 +384,6 @@ function Summary({
   hold,
   canRun,
   pending,
-  short,
   error,
   onRun,
 }: SummaryProps) {
@@ -411,7 +395,7 @@ function Summary({
   const label = (
     <>
       {pending && <span className="spinner" aria-hidden="true" />}
-      {hold ? t('upg.holdBtn') : t('upg.runBtn')} · {formatNumber(preview.fee, locale)} <Coin />
+      {hold ? t('upg.holdBtn') : t('upg.runBtn')}
     </>
   );
   return (
@@ -436,20 +420,6 @@ function Summary({
           </span>
         )}
       </div>
-      <div className="upg__fee">
-        <span>
-          {t('upg.feeLabel')}{' '}
-          <span className="muted">
-            ({formatNumber(preview.fee / cfg.rarityFeeMultiplier[card.rarity], locale)} ×{' '}
-            {getRarityLabel(card.rarity, locale)} ×{cfg.rarityFeeMultiplier[card.rarity]})
-          </span>
-        </span>
-        <span className={`coin${short > 0 ? ' coin--short' : ''}`}>
-          <span className="coin__icon" aria-hidden />
-          <span className="num">{formatNumber(preview.fee, locale)}</span>
-          <span className="sr-only"> {t('common.coin')}</span>
-        </span>
-      </div>
       <UpgradeStats card={card} preview={preview} />
 
       {error && (
@@ -473,11 +443,6 @@ function Summary({
         <p className="muted upg__note">
           <WarnIcon /> {warnings[0]}{' '}
           {t('upg.failKeepNote', { level, luckPerFail: cfg.luckPerFail })}
-        </p>
-      )}
-      {short > 0 && (
-        <p className="upg__short">
-          {t('upg.shortCoins', { short: formatNumber(short, locale) })}
         </p>
       )}
       {hold ? (
@@ -638,7 +603,6 @@ function ResultDialog({
       <p className="muted upg__small">
         {t('upg.resultSummary', {
           rate: res.rate,
-          fee: formatNumber(res.fee, locale),
           balance: formatNumber(res.balance, locale),
         })}
       </p>

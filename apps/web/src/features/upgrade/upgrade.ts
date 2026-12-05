@@ -26,7 +26,6 @@ export interface UpgradePreview {
   luck: number;
   /** Tỉ lệ thật = min(100, cơ bản + may mắn). */
   rate: number;
-  fee: number;
   /** Chỉ số ở cấp hiện tại / cấp đích (chưa tính phạt sai vị trí). */
   before: PlayerStats;
   after: PlayerStats;
@@ -51,7 +50,6 @@ export function upgradePreview(
     baseRate: step.baseRate,
     luck: state.luck,
     rate: Math.min(100, step.baseRate + state.luck),
-    fee: step.baseFee * cfg.rarityFeeMultiplier[card.rarity],
     before,
     after,
     ovrBefore: computeOvr(card.position, before),
@@ -187,8 +185,6 @@ export function needsHoldConfirm(
 export function upgradeErrorMessage(err: unknown, locale: Locale = getActiveLocale()): string {
   if (err instanceof ApiClientError) {
     switch (err.code) {
-      case 'insufficient_coins':
-        return formatMessage(locale, 'upg.errInsufficientCoins');
       case 'card_in_squad':
         return formatMessage(locale, 'upg.errInSquad');
       case 'max_level':

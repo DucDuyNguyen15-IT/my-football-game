@@ -16,13 +16,12 @@ const cfg: UpgradeConfig = {
   maxLevel: 5,
   luckPerFail: 10,
   steps: [
-    { toLevel: 1, baseRate: 100, baseFee: 50 },
-    { toLevel: 2, baseRate: 80, baseFee: 100 },
-    { toLevel: 3, baseRate: 60, baseFee: 200 },
-    { toLevel: 4, baseRate: 40, baseFee: 400 },
-    { toLevel: 5, baseRate: 25, baseFee: 800 },
+    { toLevel: 1, baseRate: 100 },
+    { toLevel: 2, baseRate: 80 },
+    { toLevel: 3, baseRate: 60 },
+    { toLevel: 4, baseRate: 40 },
+    { toLevel: 5, baseRate: 25 },
   ],
-  rarityFeeMultiplier: { bronze: 1, silver: 2, gold: 3, legend: 5 },
 };
 
 const card = (id: string, rarity: Rarity, over: Partial<Card> = {}): Card => ({
@@ -61,17 +60,16 @@ const pc = (id: string, cardId: string, over: Partial<PlayerCard> = {}): PlayerC
   ...over,
 });
 
-describe('upgradePreview — tỉ lệ, phí, chỉ số sau ép', () => {
-  it('tỉ lệ = cơ bản + may mắn, phí = phí cơ bản × hệ số độ hiếm', () => {
+describe('upgradePreview — tỉ lệ, chỉ số sau ép', () => {
+  it('tỉ lệ = cơ bản + may mắn', () => {
     const p = upgradePreview(card('1', 'gold'), { level: 2, luck: 20 }, cfg);
-    expect(p).toMatchObject({ toLevel: 3, baseRate: 60, luck: 20, rate: 80, fee: 600 });
+    expect(p).toMatchObject({ toLevel: 3, baseRate: 60, luck: 20, rate: 80 });
   });
 
   it('tỉ lệ kẹp ở 100%; sau 3 lần trượt ở +5 thì lần 4 là 55%', () => {
     expect(upgradePreview(card('1', 'bronze'), { level: 1, luck: 40 }, cfg)?.rate).toBe(100);
     expect(upgradePreview(card('1', 'legend'), { level: 4, luck: 30 }, cfg)).toMatchObject({
       rate: 55,
-      fee: 4000,
     });
   });
 
@@ -167,7 +165,6 @@ describe('upgradeErrorMessage', () => {
   it('đổi mã lỗi server thành câu tiếng Việt', () => {
     const err = (code: ConstructorParameters<typeof ApiClientError>[0]) =>
       new ApiClientError(code, 409, 'x');
-    expect(upgradeErrorMessage(err('insufficient_coins'))).toMatch(/xu/);
     expect(upgradeErrorMessage(err('card_in_squad'))).toMatch(/đội hình/);
     expect(upgradeErrorMessage(err('max_level'))).toMatch(/tối đa/);
     expect(upgradeErrorMessage(err('network_error'))).toMatch(/kết nối/);

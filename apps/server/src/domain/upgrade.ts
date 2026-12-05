@@ -14,11 +14,6 @@ export function upgradeRate(level: number, luck: number): number {
   return Math.min(100, stepAt(level).baseRate + luck);
 }
 
-/** Phí xu ép thẻ đang ở `level`: phí cơ bản × hệ số độ hiếm của thẻ được ép. */
-export function upgradeFee(level: number, rarity: Rarity): number {
-  return stepAt(level).baseFee * UPGRADE.rarityFeeMultiplier[rarity];
-}
-
 /** Nguyên liệu hợp lệ khi cùng độ hiếm trở lên so với thẻ được ép. */
 export function isValidMaterial(target: Rarity, material: Rarity): boolean {
   const order = Rarity.options;
