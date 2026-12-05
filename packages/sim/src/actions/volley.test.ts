@@ -13,7 +13,7 @@ const striker = (shooting: number, x = HALF_LENGTH - 6): PlayerState =>
     position: 'FW',
     pos: vec2(x, 0),
     vel: vec2(0, 0),
-    facing: vec2(1, 0),
+    facing: vec2(-1, 0), // quay lưng về khung (móc bóng chỉ khi quay lưng)
     stamina: 100,
     stats: { shooting },
   }) as PlayerState;
@@ -75,5 +75,13 @@ describe('móc bóng', () => {
       return;
     }
     throw new Error('50 seed không có lần móc bóng nào');
+  });
+
+  it('quay mặt vào khung thì không móc bóng, quay lưng thì có thể', () => {
+    const b = ball(HALF_LENGTH - 6, 1.5);
+    const prev = ball(HALF_LENGTH - 6, 3);
+    const face = { ...striker(99), facing: vec2(1, 0) };
+    expect(count(face, b, prev)).toBe(0);
+    expect(count(striker(99), b, prev)).toBeGreaterThan(0);
   });
 });

@@ -30,7 +30,8 @@ function play(setup: MatchSetup): Report {
   let s = createMatch(setup);
   let pressured = 0;
   let worst = 0;
-  for (let i = 0; i < 30_000 && s.phase !== 'full_time'; i++) {
+  // Trần đủ cho luân lưu đột tử dài (hoà 0-0 rồi đá tới lượt 10+ ≈ 6000 tick).
+  for (let i = 0; i < 45_000 && s.phase !== 'full_time'; i++) {
     const prevOwner = s.ballOwnerId;
     s = step(s, NO_INPUT);
     const owner = s.players.find((p) => p.id === s.ballOwnerId);

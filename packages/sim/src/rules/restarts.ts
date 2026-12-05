@@ -11,6 +11,7 @@ import {
   PENALTY_AREA_DEPTH,
 } from '../pitch';
 import type { PlayerState, Restart, RestartType, TeamSide } from '../types';
+import { buildWall } from './wall';
 import { TICK_RATE } from '../tick';
 import { RESTART_GRACE_TICKS } from './clock';
 import { DRIBBLE_OFFSET } from './possession';
@@ -240,6 +241,8 @@ export function holdRestart(
         : ZERO;
       return { ...p, facing, pos, vel };
     }
+    const slot = restart.wall?.[p.id];
+    if (slot) return { ...p, pos: slot.pos, facing: slot.facing, vel: ZERO };
     if (restart.type === 'penalty') return holdPenalty(p, restart, goalSide);
     if (p.team === restart.team) return p;
     const d = sub(p.pos, restart.spot);
@@ -305,7 +308,11 @@ export function setupRestart(
   takerId?: string,
 ): { players: PlayerState[]; restart: Restart } {
   const chosen = createRestart(players, plan, startTick, holdTicks);
-  const restart = takerId === undefined ? chosen : { ...chosen, takerId };
+  const wall = buildWall(players, plan, half);
+  const restart = {
+    ...(takerId === undefined ? chosen : { ...chosen, takerId }),
+    ...(Object.keys(wall).length > 0 ? { wall } : {}),
+  };
   return { players: holdRestart(players, restart, half, restartFacing(plan, half)), restart };
 }
 
