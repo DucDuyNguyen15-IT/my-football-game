@@ -99,7 +99,7 @@ describe('menu thay người', () => {
   });
   const noop = () => {};
 
-  it('bóng sống: nút thay người mờ kèm lời nhắc', () => {
+  it('bóng sống: nút thay người vẫn bật, gợi ý thay khi bóng ra ngoài cuộc', () => {
     const html = renderToStaticMarkup(
       <PauseMenu
         hud={hud()}
@@ -107,11 +107,11 @@ describe('menu thay người', () => {
         onGraphics={noop}
         onResume={noop}
         onQuit={noop}
-        subs={subs(false)}
+        subs={subs(true)}
       />,
     );
-    expect(html).toMatch(/<button[^>]*disabled=""[^>]*>Thay người <span class="tag">Còn 2 lượt/);
-    expect(html).toContain('Chỉ thay người khi bóng chết');
+    expect(html).not.toMatch(/<button[^>]*disabled=""[^>]*>Thay người/);
+    expect(html).toContain('Sẽ thay khi bóng ra ngoài cuộc');
     expect(html).toContain('Tạm dừng · H2 67');
   });
 

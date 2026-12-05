@@ -24,8 +24,11 @@ import {
   Scoreboard,
   ShootoutPanel,
   StoppageBoard,
+  BigBanner,
 } from '../play/MatchHud';
 import {
+  GOAL_BANNER_MS,
+  HALF_BANNER_MS,
   HINTS_SHOW_MS,
   loadGraphics,
   useLeaveGuard,
@@ -84,7 +87,7 @@ export function PvpMatchPage({
   const setup = matched.setup as MatchSetup;
   const autopilot = Boolean(setup.autopilot);
 
-  const { hud, events, goalBanner, stoppageBoard, latestState, later, updateHud } =
+  const { hud, events, goalBanner, stoppageBoard, halfBanner, latestState, later, updateHud } =
     useMatchHud(side);
   const [hints, setHints] = useState(true);
   const [graphics] = useState(loadGraphics);
@@ -149,7 +152,9 @@ export function PvpMatchPage({
   const subsLeft = hud?.subsLeft ?? MAX_SUBS;
   const subAllowed = hud?.subWindow === 'open';
   const isPendingSub =
-    pendingSub !== null && subsLeft === pendingSub.atLeft && subRejectedSeq === pendingSub.rejectedAt;
+    pendingSub !== null &&
+    subsLeft === pendingSub.atLeft &&
+    subRejectedSeq === pendingSub.rejectedAt;
   const showSubRejected = subRejectedSeq > dismissedRejectAt;
   let drawerHint: string | null = null;
   if (isPendingSub) drawerHint = t('pvp.subsPendingDeadBall');
@@ -157,8 +162,7 @@ export function PvpMatchPage({
 
   const myName = me?.username ?? t('vs.you');
   const oppName = matched.opponent.username;
-  const names =
-    side === 'home' ? { home: myName, away: oppName } : { home: oppName, away: myName };
+  const names = side === 'home' ? { home: myName, away: oppName } : { home: oppName, away: myName };
 
   if (ended) {
     const isVoid =
@@ -198,7 +202,10 @@ export function PvpMatchPage({
                 <span className="result__sw result__sw--away" />
               </span>
             </p>
-            <h1 id="result-title" className={`display result__outcome result__outcome--${outcomeTone}`}>
+            <h1
+              id="result-title"
+              className={`display result__outcome result__outcome--${outcomeTone}`}
+            >
               {headline}
             </h1>
             {ended.reason !== 'full_time' && (
@@ -409,11 +416,7 @@ export function PvpMatchPage({
                   >
                     {t('common.cancel')}
                   </button>
-                  <button
-                    type="button"
-                    className="btn btn--danger btn--sm"
-                    onClick={onLeave}
-                  >
+                  <button type="button" className="btn btn--danger btn--sm" onClick={onLeave}>
                     {t('pvp.leaveBtn')}
                   </button>
                 </div>
@@ -429,11 +432,14 @@ export function PvpMatchPage({
         </div>
       )}
 
-      {goalBanner > 0 && (
-        <div className="goal-banner" aria-hidden="true">
-          <span className="display goal-banner__text">{t('play.goalBanner')}</span>
-        </div>
+      {halfBanner && hud && (
+        <BigBanner
+          text={t('hud.halfBanner')}
+          detail={`${hud.score.home} - ${hud.score.away}`}
+          ms={HALF_BANNER_MS}
+        />
       )}
+      {goalBanner > 0 && <BigBanner text={t('play.goalBanner')} ms={GOAL_BANNER_MS} />}
 
       {showOverlay && (
         <section className="vs pvp-versus" aria-labelledby="pvp-vs-title">
@@ -462,7 +468,12 @@ export function PvpMatchPage({
               team={setup.away}
             />
           </div>
-          <svg className="vs__line" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
+          <svg
+            className="vs__line"
+            viewBox="0 0 100 100"
+            preserveAspectRatio="none"
+            aria-hidden="true"
+          >
             <line x1="50" y1="0" x2="50" y2="100" vectorEffect="non-scaling-stroke" />
           </svg>
           <span className="vs__ring" aria-hidden="true" />

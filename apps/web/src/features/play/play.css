@@ -474,12 +474,31 @@
   border-radius: var(--radius-lg);
   box-shadow: var(--shadow-2);
   pointer-events: none;
-  animation: goal-pop 1.2s var(--ease-out) forwards;
+  animation: goal-pop var(--banner-ms, 1.2s) var(--ease-out) forwards;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
 }
 .goal-banner__text {
   font-size: var(--fs-3xl);
   color: var(--r-gold-hi);
   letter-spacing: 0.08em;
+}
+
+/* Dòng phụ dưới banner to (tỉ số lúc hết hiệp) */
+.goal-banner__detail {
+  font-size: var(--fs-2xl);
+  color: var(--c-card-ink);
+}
+.sub-board__in {
+  color: var(--r-gold-hi);
+}
+.sub-board__out {
+  color: var(--c-card-muted);
+}
+.hud-sub-pending {
+  font-size: var(--fs-sm);
+  color: var(--r-gold-hi);
 }
 
 /* Nhãn phát lại bàn thắng (MatchRenderer.ts gắn trực tiếp DOM) */
