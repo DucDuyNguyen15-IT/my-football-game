@@ -1714,7 +1714,7 @@ function stepPlay(
       if (dive) return diveStep(p, dive);
       const m = moveOf(p);
       const moved = stepPlayer(p, m.move, m.sprint);
-      return p.position === 'GK' && ballOwnerId !== p.id
+      return p.position === 'GK' && ballOwnerId !== p.id && p.id !== human[p.team]
         ? keeperFacing(moved, ball.pos, state.half)
         : moved;
     }),
