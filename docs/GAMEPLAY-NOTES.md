@@ -18,7 +18,7 @@ Ghi chú các cơ chế gameplay vừa sửa theo `note.txt` (đợt 06/12/2026,
 
 ### 1. Ép thẻ không tốn xu
 
-**Hành vi:** ép thẻ (+1 → +5) không mất xu. Trượt vẫn mất thẻ nguyên liệu. Nguyên liệu phải cùng độ hiếm trở lên so với thẻ được ép.
+**Hành vi:** ép thẻ (+1 → +5) không mất xu. Trượt vẫn mất thẻ nguyên liệu. Nguyên liệu phải cùng độ hiếm trở lên so với thẻ được ép. Mở gói được ra thẻ trùng (đã có từ trước, PRD §6.5: thẻ trùng dùng làm phôi) — `pickCard` trong apps/server/src/domain/gacha.ts không lọc trùng, đừng thêm lọc.
 
 **Code:** `apps/server/src/services/upgrade.ts` (`upgradeInTx`), `apps/server/src/domain/upgrade.ts` (`rollUpgrade`, `upgradeRate`, `isValidMaterial`), `apps/server/src/config/economy.ts` (`UPGRADE`), `packages/shared/src/api/config.ts` (`UpgradeStep`, `UpgradeConfig`).
 
