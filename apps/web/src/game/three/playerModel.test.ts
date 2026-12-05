@@ -193,14 +193,14 @@ describe('maskClip', () => {
 });
 
 describe('đỡ bóng dựng bằng code', () => {
-  it('biên độ lên nhanh, giữ, hạ về 0 trong ~0.4 s', () => {
+  it('biên độ lên nhanh, giữ, hạ về 0 trong ~0.5 s', () => {
     expect(receiveAmp(0)).toBe(0);
     expect(receiveAmp(RECEIVE_UP_SEC)).toBe(1);
     expect(receiveAmp(RECEIVE_UP_SEC + RECEIVE_HOLD_SEC / 2)).toBe(1);
-    expect(receiveAmp(0.2)).toBeLessThan(1);
-    expect(receiveAmp(0.2)).toBeGreaterThan(receiveAmp(0.3));
+    expect(receiveAmp(0.3)).toBeLessThan(1);
+    expect(receiveAmp(0.3)).toBeGreaterThan(receiveAmp(0.4));
     expect(receiveAmp(RECEIVE_TOTAL_SEC)).toBe(0);
-    expect(RECEIVE_TOTAL_SEC).toBeCloseTo(0.4, 5);
+    expect(RECEIVE_TOTAL_SEC).toBeCloseTo(0.48, 5);
   });
 
   it('bóng thấp → má trong (xoay ngoài, cúi), bóng cao → đùi (nhấc nhiều, ngả sau)', () => {

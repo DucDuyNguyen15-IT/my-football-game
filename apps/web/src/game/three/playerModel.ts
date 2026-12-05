@@ -280,8 +280,9 @@ const isThrowing = (held: HeldBall | null, p: PlayerState) =>
   held?.grip === 'throw_in' && held.playerId === p.id;
 
 /** Đỡ bóng dựng bằng code (model Mixamo không có clip): thời lượng các pha của đường cong biên độ (giây). */
-export const RECEIVE_UP_SEC = 0.1;
-export const RECEIVE_HOLD_SEC = 0.05;
+// Bóng nội suy vào chân trong 0,15 s (sim RECEIVE_TICKS): chân lên đỉnh đúng lúc bóng tới.
+export const RECEIVE_UP_SEC = 0.15;
+export const RECEIVE_HOLD_SEC = 0.08;
 export const RECEIVE_DOWN_SEC = 0.25;
 /** Bóng cao hơn mức này (m) → đỡ bằng đùi, không thì má trong (khớp `ReceiveEvent.z`). */
 export const RECEIVE_THIGH_Z = 0.5;
@@ -311,7 +312,7 @@ export interface ReceivePose {
 export function receivePose(z: number): ReceivePose {
   return z > RECEIVE_THIGH_Z
     ? { upLeg: [-1.05, 0, 0], leg: -0.9, footZ: 0, spine: -0.12 }
-    : { upLeg: [-0.61, 0.5, 0.35], leg: -0.35, footZ: 0.3, spine: 0.14 };
+    : { upLeg: [-0.7, 0.7, 0.4], leg: -0.4, footZ: 0.55, spine: 0.14 };
 }
 
 const AXIS_X = new THREE.Vector3(1, 0, 0);
