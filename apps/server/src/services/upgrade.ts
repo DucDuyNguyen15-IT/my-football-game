@@ -6,12 +6,12 @@ import { UPGRADE } from '../config/economy';
 import type { Db, Tx } from '../db/client';
 import { cardUpgrades, playerCards, squadSlots } from '../db/schema';
 import { cryptoRng, type Rng } from '../domain/rng';
-import { isValidMaterial, rollUpgrade, upgradeFee } from '../domain/upgrade';
+import { isValidMaterial, rollUpgrade } from '../domain/upgrade';
 import { AppError } from '../plugins/errors';
 import { track } from './analytics';
 import { isUniqueViolation } from './auth';
 import type { CardCatalog } from './cards';
-import { applyCoinDelta, lockUser } from './wallet';
+import { lockUser } from './wallet';
 
 export interface UpgradeCardInput {
   userId: number;
@@ -95,8 +95,6 @@ async function upgradeInTx(
   if (inSquad) {
     throw new AppError('card_in_squad', 409, 'Nguyên liệu đang trong đội hình');
   }
-  const fee = upgradeFee(target.level, targetRarity);
-  if (user.coins < fee) throw new AppError('insufficient_coins', 409, 'Không đủ xu');
 
   const roll = rollUpgrade(target, rng);
   const result: UpgradeCardResult = {
@@ -104,8 +102,7 @@ async function upgradeInTx(
     level: roll.level,
     luck: roll.luck,
     rate: roll.rate,
-    fee,
-    balance: user.coins - fee,
+    balance: user.coins,
   };
 
   await tx.delete(playerCards).where(eq(playerCards.id, materialId));
@@ -113,7 +110,7 @@ async function upgradeInTx(
     .update(playerCards)
     .set({ level: roll.level, luck: roll.luck })
     .where(eq(playerCards.id, playerCardId));
-  const [upgrade] = await tx
+  await tx
     .insert(cardUpgrades)
     .values({
       userId,
@@ -126,13 +123,7 @@ async function upgradeInTx(
       rate: roll.rate,
       success: roll.success,
       idempotencyKey,
-    })
-    .returning({ id: cardUpgrades.id });
-  const balance = await applyCoinDelta(tx, userId, -fee, 'upgrade_fee', {
-    type: 'card_upgrade',
-    id: upgrade!.id,
-  });
-  if (balance !== result.balance) throw new Error('Số dư lệch khi ép thẻ');
+    });
   await track(
     tx,
     userId,
@@ -141,7 +132,6 @@ async function upgradeInTx(
       fromLevel: target.level,
       success: roll.success,
       rate: roll.rate,
-      fee,
       rarity: targetRarity,
       materialRarity,
     },

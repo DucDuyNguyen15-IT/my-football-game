@@ -22,7 +22,6 @@ export function registerConfigRoutes(app: FastifyInstance): void {
           maxLevel: UPGRADE.maxLevel,
           luckPerFail: UPGRADE.luckPerFail,
           steps: UPGRADE.steps.map((s) => ({ ...s })),
-          rarityFeeMultiplier: { ...UPGRADE.rarityFeeMultiplier },
         },
         starterGift: { bronzeCards: STARTER_SQUAD.slots.length, freePack5: STARTER_FREE_PACK5 },
       },

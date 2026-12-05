@@ -117,7 +117,6 @@ describe('GET /api/v1/config/economy — bảng ép thẻ', () => {
       maxLevel: UPGRADE.maxLevel,
       luckPerFail: UPGRADE.luckPerFail,
       steps: UPGRADE.steps,
-      rarityFeeMultiplier: UPGRADE.rarityFeeMultiplier,
     });
   });
 });
@@ -146,7 +145,7 @@ describe('POST /api/v1/player-cards/:id/upgrade', () => {
     expect(errorCode(noKey)).toBe('validation_error');
   });
 
-  it('thành công: lên cấp, may mắn về 0, xoá nguyên liệu, trừ phí, ghi sổ cái + lịch sử + analytics', async () => {
+  it('thành công: lên cấp, may mắn về 0, xoá nguyên liệu, không đổi xu, không ghi sổ cái + lịch sử + analytics', async () => {
     const { sid, userId } = await signup('nguoi_a', 1000);
     const target = await giveCard(userId, 'silver', { level: 1, luck: 20 });
     const material = await giveCard(userId, 'gold', { level: 3 });
@@ -155,19 +154,15 @@ describe('POST /api/v1/player-cards/:id/upgrade', () => {
     const res = await upgrade(sid, target, material);
     expect(res.statusCode).toBe(200);
     const data = UpgradeCardResponse.parse(res.json()).data;
-    const fee = 100 * 2;
-    expect(data).toEqual({ success: true, level: 2, luck: 0, rate: 100, fee, balance: 1000 - fee });
+    expect(data).toEqual({ success: true, level: 2, luck: 0, rate: 100, balance: 1000 });
 
     const after = await snapshot(userId);
-    expect(after.coins).toBe(1000 - fee);
+    expect(after.coins).toBe(1000);
     expect(after.owned.map((c) => String(c.id))).not.toContain(material);
     expect(await cardState(target)).toEqual({ level: 2, luck: 0 });
-    const tx = after.ledger.at(-1)!;
-    expect(tx).toMatchObject({ type: 'upgrade_fee', amount: -fee, balanceAfter: 1000 - fee });
-    expect(tx.refType).toBe('card_upgrade');
+    expect(after.ledger.filter((t) => t.type === 'upgrade_fee')).toHaveLength(0);
     expect(after.upgrades).toHaveLength(1);
     expect(after.upgrades[0]).toMatchObject({
-      id: tx.refId,
       playerCardId: Number(target),
       materialPlayerCardId: Number(material),
       fromLevel: 1,
@@ -182,18 +177,18 @@ describe('POST /api/v1/player-cards/:id/upgrade', () => {
     expect(events).toHaveLength(1);
   });
 
-  it('thất bại: giữ cấp, +10 may mắn, vẫn mất nguyên liệu và phí', async () => {
+  it('thất bại: giữ cấp, +10 may mắn, vẫn mất nguyên liệu, KHÔNG mất xu', async () => {
     const { sid, userId } = await signup('nguoi_a', 1000);
     const target = await giveCard(userId, 'bronze', { level: 4 });
     const material = await giveCard(userId, 'bronze');
     nextRoll = 25; // tỉ lệ 25 → trượt
 
     const data = UpgradeCardResponse.parse((await upgrade(sid, target, material)).json()).data;
-    expect(data).toEqual({ success: false, level: 4, luck: 10, rate: 25, fee: 800, balance: 200 });
+    expect(data).toEqual({ success: false, level: 4, luck: 10, rate: 25, balance: 1000 });
     expect(await cardState(target)).toEqual({ level: 4, luck: 10 });
     const after = await snapshot(userId);
     expect(after.owned.map((c) => String(c.id))).not.toContain(material);
-    expect(after.coins).toBe(200);
+    expect(after.coins).toBe(1000);
     expect(after.upgrades[0]).toMatchObject({ success: false, fromLevel: 4, toLevel: 4 });
   });
 
@@ -251,17 +246,6 @@ describe('POST /api/v1/player-cards/:id/upgrade', () => {
     expect(await cardState(inSquad)).toEqual({ level: 1, luck: 0 });
   });
 
-  it('thiếu xu → 409 insufficient_coins, không thay đổi gì', async () => {
-    const { sid, userId } = await signup('nguoi_a', 49);
-    const target = await giveCard(userId, 'bronze');
-    const material = await giveCard(userId, 'bronze');
-    const before = await snapshot(userId);
-    const res = await upgrade(sid, target, material);
-    expect(res.statusCode).toBe(409);
-    expect(errorCode(res)).toBe('insufficient_coins');
-    expect(await snapshot(userId)).toEqual(before);
-  });
-
   it('thẻ không tồn tại hoặc của người khác → 404', async () => {
     const a = await signup('nguoi_a', 1000);
     const b = await signup('nguoi_b', 1000);
@@ -279,7 +263,7 @@ describe('POST /api/v1/player-cards/:id/upgrade', () => {
     expect((await snapshot(a.userId)).coins).toBe(1000);
   });
 
-  it('cùng key gửi lại → cùng kết quả, trừ phí một lần; cùng key khác nguyên liệu → 409', async () => {
+  it('cùng key gửi lại → cùng kết quả, chỉ ép một lần; cùng key khác nguyên liệu → 409', async () => {
     const { sid, userId } = await signup('nguoi_a', 1000);
     const target = await giveCard(userId, 'bronze', { level: 3 });
     const material = await giveCard(userId, 'bronze');
@@ -295,8 +279,8 @@ describe('POST /api/v1/player-cards/:id/upgrade', () => {
     expect(again.json()).toEqual(first.json());
 
     const after = await snapshot(userId);
-    expect(after.coins).toBe(1000 - 400);
-    expect(after.ledger.filter((t) => t.type === 'upgrade_fee')).toHaveLength(1);
+    expect(after.coins).toBe(1000);
+    expect(after.ledger.filter((t) => t.type === 'upgrade_fee')).toHaveLength(0);
     expect(after.upgrades).toHaveLength(1);
 
     const conflict = await upgrade(sid, target, other, key);
@@ -314,9 +298,9 @@ describe('POST /api/v1/player-cards/:id/upgrade', () => {
     const results = await Promise.all([upgrade(sid, t1, material), upgrade(sid, t2, material)]);
     expect(results.map((r) => r.statusCode).sort()).toEqual([200, 404]);
     const after = await snapshot(userId);
-    expect(after.coins).toBe(1000 - 50);
+    expect(after.coins).toBe(1000);
     expect(after.upgrades).toHaveLength(1);
-    expect(after.ledger.filter((t) => t.type === 'upgrade_fee')).toHaveLength(1);
+    expect(after.ledger.filter((t) => t.type === 'upgrade_fee')).toHaveLength(0);
     expect(after.ledger.reduce((s, t) => s + t.amount, 0)).toBe(after.coins);
     expect(after.ledger.at(-1)!.balanceAfter).toBe(after.coins);
   });

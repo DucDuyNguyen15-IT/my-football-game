@@ -144,7 +144,6 @@ describe('đối soát sổ cái sau chuỗi thao tác ngẫu nhiên (seed cố 
       'card_sale',
       'match_reward',
       'pack_purchase',
-      'upgrade_fee',
     ]);
   }, 120_000);
 });
@@ -259,7 +258,7 @@ describe('thao tác đồng thời hỗn hợp', () => {
         expect(-byType('pack_purchase').reduce((s, t) => s + t.amount, 0)).toBe(
           paid.reduce((s, o) => s + o.price, 0),
         );
-        expect(byType('upgrade_fee')).toHaveLength(upgrades.length);
+        expect(byType('upgrade_fee')).toHaveLength(0); // ép thẻ không còn tốn xu
         const packOk = [...res].filter(([n, r]) => /^(pack|free)/.test(n) && r.statusCode === 200);
         expect(openings).toHaveLength(packOk.length + (idemOk.length > 0 ? 1 : 0));
 

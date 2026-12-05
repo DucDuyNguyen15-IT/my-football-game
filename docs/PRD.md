@@ -227,18 +227,17 @@ Hai người chơi đá với nhau theo thời gian thực, mỗi người đi�
 |---|---|---|---|---|---|
 | Tỉ lệ thành công cơ bản | 100% | 80% | 60% | 40% | 25% |
 | **Tổng** cộng vào mọi chỉ số ở cấp đó (không cộng thêm từ các cấp trước; tối đa 99) | +1 | +2 | +3 | +5 | +7 |
-| Phí xu (× hệ số độ hiếm) | 50 | 100 | 200 | 400 | 800 |
 
-- Hệ số độ hiếm của thẻ được ép: Đồng ×1, Bạc ×2, Vàng ×3, Huyền thoại ×5.
+- **Ép thẻ không tốn xu** (đã bỏ phí xu); chi phí duy nhất là thẻ nguyên liệu.
 - Mỗi lần ép tiêu **1 thẻ nguyên liệu cùng độ hiếm trở lên**: thẻ trùng hay thẻ khác đều được, miễn không nằm trong đội hình. Nguyên liệu đã có cấp + vẫn bị mất (UI cảnh báo).
-- **Thất bại:** giữ nguyên cấp, mất nguyên liệu và phí, thẻ được **+10% điểm may mắn** cộng vào tỉ lệ lần ép sau (cộng dồn, tỉ lệ tối đa 100%). Điểm may mắn reset về 0 khi ép thành công. Điểm may mắn gắn với từng thẻ.
+- **Thất bại:** giữ nguyên cấp, mất nguyên liệu (không mất xu), thẻ được **+10% điểm may mắn** cộng vào tỉ lệ lần ép sau (cộng dồn, tỉ lệ tối đa 100%). Điểm may mắn reset về 0 khi ép thành công. Điểm may mắn gắn với từng thẻ.
 
 **Tiêu chí chấp nhận F10**
-- [x] Trước khi ép, UI hiển thị: tỉ lệ = cơ bản + may mắn, phí, chỉ số sau khi ép.
-- [x] Ép chạy hoàn toàn ở server trong 1 DB transaction (trừ xu, xoá nguyên liệu, quay tỉ lệ, cập nhật cấp/may mắn, ghi giao dịch).
+- [x] Trước khi ép, UI hiển thị: tỉ lệ = cơ bản + may mắn, chỉ số sau khi ép.
+- [x] Ép chạy hoàn toàn ở server trong 1 DB transaction (xoá nguyên liệu, quay tỉ lệ, cập nhật cấp/may mắn, ghi giao dịch).
 - [x] Mô phỏng 10.000 lần ép mỗi cấp (may mắn = 0) cho tỉ lệ thành công lệch không quá ±1,5 điểm % so với bảng.
 - [x] Sau 3 lần trượt liên tiếp ở +5, lần thứ 4 có tỉ lệ 55%.
-- [x] Không ép được thẻ đã +5; không ép khi thiếu xu hoặc nguyên liệu không hợp lệ.
+- [x] Không ép được thẻ đã +5; không ép khi nguyên liệu không hợp lệ.
 
 ### 6.6 Bán thẻ (F11)
 
@@ -274,7 +273,6 @@ Hai người chơi đá với nhau theo thời gian thực, mỗi người đi�
 
 ### 7.2 Nơi tiêu (sink)
 - Mua gói (sink chính về số lượng).
-- Phí ép thẻ (sink tăng theo độ hiếm và cấp, hút xu của người chơi lâu năm).
 - Thẻ nguyên liệu bị tiêu huỷ khi ép (sink thẻ).
 
 ### 7.3 Nhịp tiến triển mục tiêu

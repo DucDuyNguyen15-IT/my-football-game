@@ -1,20 +1,18 @@
 import { describe, expect, it } from 'vitest';
 import { seededRng } from '../../test/stats';
 import { UPGRADE } from '../config/economy';
-import { isValidMaterial, rollUpgrade, upgradeFee, upgradeRate } from './upgrade';
+import { isValidMaterial, rollUpgrade, upgradeRate } from './upgrade';
 
 describe('cấu hình ép thẻ', () => {
   it('khớp bảng PRD §6.5', () => {
     expect(UPGRADE.steps.map((s) => s.baseRate)).toEqual([100, 80, 60, 40, 25]);
-    expect(UPGRADE.steps.map((s) => s.baseFee)).toEqual([50, 100, 200, 400, 800]);
     expect(UPGRADE.steps.map((s) => s.toLevel)).toEqual([1, 2, 3, 4, 5]);
-    expect(UPGRADE.rarityFeeMultiplier).toEqual({ bronze: 1, silver: 2, gold: 3, legend: 5 });
     expect(UPGRADE.maxLevel).toBe(5);
     expect(UPGRADE.luckPerFail).toBe(10);
   });
 });
 
-describe('upgradeRate / upgradeFee', () => {
+describe('upgradeRate', () => {
   it('tỉ lệ = cơ bản + may mắn, kẹp 100', () => {
     expect(upgradeRate(0, 0)).toBe(100);
     expect(upgradeRate(1, 0)).toBe(80);
@@ -23,16 +21,8 @@ describe('upgradeRate / upgradeFee', () => {
     expect(upgradeRate(4, 100)).toBe(100);
   });
 
-  it('phí = phí cơ bản × hệ số độ hiếm', () => {
-    expect(upgradeFee(0, 'bronze')).toBe(50);
-    expect(upgradeFee(2, 'silver')).toBe(400);
-    expect(upgradeFee(3, 'gold')).toBe(1200);
-    expect(upgradeFee(4, 'legend')).toBe(4000);
-  });
-
   it('cấp đã tối đa → ném lỗi', () => {
     expect(() => upgradeRate(5, 0)).toThrow();
-    expect(() => upgradeFee(5, 'bronze')).toThrow();
   });
 });
 

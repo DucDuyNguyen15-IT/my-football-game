@@ -267,7 +267,7 @@ describe('tamper: bán thẻ', () => {
 });
 
 describe('tamper: ép thẻ', () => {
-  it('gửi success / level / fee / rate → kết quả vẫn do server quay, phí vẫn trừ đủ', async () => {
+  it('gửi success / level / fee / rate → kết quả vẫn do server quay, xu không đổi, nguyên liệu vẫn mất', async () => {
     const user = await api.signup('tham_lam', 1000);
     const target = await giveCard(user.userId, 'bronze', { level: 1 });
     const material = await giveCard(user.userId, 'bronze');
@@ -282,17 +282,15 @@ describe('tamper: ép thẻ', () => {
       toLevel: 5,
     });
     expect(res.statusCode).toBe(200);
-    const fee = UPGRADE.steps[1].baseFee * UPGRADE.rarityFeeMultiplier.bronze;
     expect(UpgradeCardResponse.parse(res.json()).data).toMatchObject({
       success: false,
       level: 1,
       luck: UPGRADE.luckPerFail,
       rate: UPGRADE.steps[1].baseRate,
-      fee,
-      balance: 1000 - fee,
+      balance: 1000,
     });
     const s = await dbState(user.userId);
-    expect(s.coins).toBe(1000 - fee);
+    expect(s.coins).toBe(1000);
     expect(s.cards.find((c) => c.id === target)).toMatchObject({ level: 1 });
     expect(s.cards.some((c) => c.id === material)).toBe(false); // nguyên liệu vẫn mất
     await expectLedgerConsistent(user.userId);
@@ -319,11 +317,10 @@ describe('tamper: ép thẻ', () => {
     expect([await snapshot(user), await snapshot(victim)]).toEqual(before);
   });
 
-  it('nguyên liệu kém độ hiếm / chính thẻ đó / không đủ xu → từ chối, không đổi gì', async () => {
+  it('nguyên liệu kém độ hiếm / chính thẻ đó → từ chối, không đổi gì', async () => {
     const user = await api.signup('tham_lam', 10);
     const gold = await giveCard(user.userId, 'gold');
     const bronze = await giveCard(user.userId, 'bronze');
-    const bronze2 = await giveCard(user.userId, 'bronze');
     const before = await snapshot(user);
 
     expect(errorCode(await api.upgrade(user, gold, { materialId: String(bronze) }))).toBe(
@@ -332,8 +329,6 @@ describe('tamper: ép thẻ', () => {
     expect(errorCode(await api.upgrade(user, gold, { materialId: String(gold) }))).toBe(
       'invalid_material',
     );
-    const poor = await api.upgrade(user, bronze, { materialId: String(bronze2), fee: 0 });
-    expect(errorCode(poor)).toBe('insufficient_coins');
     expect(await snapshot(user)).toEqual(before);
   });
 });

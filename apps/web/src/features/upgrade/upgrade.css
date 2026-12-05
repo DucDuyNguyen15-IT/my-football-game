@@ -198,27 +198,10 @@
 .upg__key--luck {
   background: var(--c-coin);
 }
-.upg__fee {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--sp-3);
-  padding: var(--sp-3);
-  background: var(--c-surface-2);
-  border: 1px solid var(--c-line);
-  border-radius: var(--radius-md);
-  font-size: var(--fs-sm);
-}
 .upg__note {
   margin: 0;
   font-size: var(--fs-xs);
   line-height: 1.5;
-}
-.upg__short {
-  margin: 0;
-  color: var(--c-danger);
-  font-size: var(--fs-sm);
-  font-weight: 600;
 }
 .upg__sum .btn--primary .hold__fill {
   background: rgb(255 229 143 / 0.38);

@@ -8,13 +8,12 @@ const cfg: UpgradeConfig = {
   maxLevel: 5,
   luckPerFail: 10,
   steps: [
-    { toLevel: 1, baseRate: 100, baseFee: 50 },
-    { toLevel: 2, baseRate: 80, baseFee: 100 },
-    { toLevel: 3, baseRate: 60, baseFee: 200 },
-    { toLevel: 4, baseRate: 40, baseFee: 400 },
-    { toLevel: 5, baseRate: 25, baseFee: 800 },
+    { toLevel: 1, baseRate: 100 },
+    { toLevel: 2, baseRate: 80 },
+    { toLevel: 3, baseRate: 60 },
+    { toLevel: 4, baseRate: 40 },
+    { toLevel: 5, baseRate: 25 },
   ],
-  rarityFeeMultiplier: { bronze: 1, silver: 2, gold: 3, legend: 5 },
 };
 
 const base = {
