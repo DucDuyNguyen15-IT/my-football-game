@@ -3,7 +3,8 @@
 Game bóng đá chơi trên trình duyệt: điều khiển trận đấu + sưu tầm/mở thẻ cầu thủ (gacha) + xây đội hình.
 
 ## Trạng thái hiện tại
-- **Vừa xong (24/11/2026): PvP đá trực tiếp đã gộp main (47ab50d)** (`docs/specs/pvp-realtime/`); còn T045 (chạy toàn bộ quickstart + đo SC-001/002) và T046 (playtest ≥ 3 người).
+- **Vừa xong (06/12/2026): sửa gameplay theo `note.txt` + playtest (17 cơ chế, gồm clip Mixamo đi/chạy/đỡ bóng), đã gộp main; sổ tay `docs/GAMEPLAY-NOTES.md`.**
+- **Trước đó (24/11/2026): PvP đá trực tiếp đã gộp main (47ab50d)** (`docs/specs/pvp-realtime/`); còn T045 (chạy toàn bộ quickstart + đo SC-001/002) và T046 (playtest ≥ 3 người).
 - **Đang làm: review C (rà lại toàn đồ án sau ~60 commit mới), xem `.claude/collab/plan-review-C.md`**; Phần B đã xong. GĐ8 xong (2026-11-14), giao diện v3 xong.
 - **Việc tiếp theo:** GĐ9: 9.1 Docker xong, pháp lý + xoá tài khoản xong, README có bản đầu. Còn 9.2 deploy (chờ người dùng chọn VPS/domain) và Sonnet review chéo các commit Opus 16/11. Việc còn tồn: `docs/QA-REPORT.md` §6
 - Cập nhật 2 dòng trên mỗi khi xong một giai đoạn.
@@ -15,6 +16,7 @@ Game bóng đá chơi trên trình duyệt: điều khiển trận đấu + sưu
 4. Spec gốc là `docs/PRD.md`. Mâu thuẫn giữa code và PRD → hỏi người dùng, không tự đoán.
 5. Kết thúc giai đoạn: tick checklist "Hoàn thành khi" trong ROADMAP, cập nhật "Trạng thái hiện tại" ở trên, ghi tóm tắt 3–5 dòng vào `docs/PROGRESS.md`.
 6. Trả lời người dùng bằng tiếng Việt, ngắn gọn.
+7. **Sửa gameplay (sim, AI, animation, camera, luật):** đọc `docs/GAMEPLAY-NOTES.md` trước (hằng số, test bảo vệ, chỗ dễ vỡ của từng cơ chế); sửa xong cập nhật mục tương ứng hoặc thêm mục mới, cùng commit với code.
 
 ## Ràng buộc cố định
 - **Không dùng tên/ảnh cầu thủ thật, logo CLB, thương hiệu FIFA/EA** — dùng dữ liệu hư cấu.
