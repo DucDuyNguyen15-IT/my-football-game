@@ -1,0 +1,281 @@
+# Sổ tay bảo trì gameplay
+
+Ghi chú các cơ chế gameplay vừa sửa theo `note.txt` (đợt 06/12/2026, từ `5f45bb8` tới HEAD). Mục đích: người sau sửa một chỗ thì biết chỗ đó kéo theo gì. Tên hằng số, file, test lấy từ code hiện tại.
+
+## Quy tắc khi sửa gameplay
+
+- `packages/sim` phải tất định: không `Math.random`, không DOM, không import Three.js. ESLint chặn các lỗi này. Không dùng `rng` mới ngoài luồng `rng` đã có.
+- PvP chạy lockstep, hai client cùng chạy một `packages/sim`. Mọi thay đổi sim phải được build lại và chạy ở cả hai phía (web và server) cùng lúc; không để client cũ và mới lệch nhau.
+- Đổi hành vi sim thì golden hash đổi. Sau khi sửa, chạy trong `packages/sim`:
+  `pnpm --filter @pitch/sim exec tsx scripts/golden-hash.ts > src/golden-hash.json`
+  Phải redirect vào file. Nếu test `golden hash (tất định số học)` trong `packages/sim/src/replay.test.ts` đỏ vì đổi có chủ đích, cập nhật hằng `toBe(...)` ở đó.
+- Khi merge hai nhánh cùng đổi `packages/sim/src/golden-hash.json`, không tự gộp tay. Lấy bản của nhánh đích rồi chạy lại script.
+- `pnpm check` (lint + typecheck + test) phải xanh trước mỗi commit. Test `apps/server/src/routes/matches.replay.test.ts` có timeout 30 s; khi máy tải nó có thể chập chờn, chạy lại riêng file đó trước khi kết luận lỗi.
+- `apps/web/src/game` (render) chỉ hiển thị trạng thái sim, không quyết định luật. Luật, va chạm, lỗi, phạt nằm trong `packages/sim`.
+- Clip Mixamo và `apps/web/public/models/player.glb` không commit (giấy phép). Dựng lại bằng `pnpm assets` từ `assets-src/mixamo/`. Thiếu file thì trận dùng cầu thủ khối.
+
+## Các cơ chế
+
+### 1. Ép thẻ không tốn xu
+
+**Hành vi:** ép thẻ (+1 → +5) không mất xu. Trượt vẫn mất thẻ nguyên liệu. Nguyên liệu phải cùng độ hiếm trở lên so với thẻ được ép. Mở gói được ra thẻ trùng (đã có từ trước, PRD §6.5: thẻ trùng dùng làm phôi) — `pickCard` trong apps/server/src/domain/gacha.ts không lọc trùng, đừng thêm lọc.
+
+**Code:** `apps/server/src/services/upgrade.ts` (`upgradeInTx`), `apps/server/src/domain/upgrade.ts` (`rollUpgrade`, `upgradeRate`, `isValidMaterial`), `apps/server/src/config/economy.ts` (`UPGRADE`), `packages/shared/src/api/config.ts` (`UpgradeStep`, `UpgradeConfig`).
+
+**Hằng số chỉnh:**
+- `UPGRADE.maxLevel` = 5: cấp tối đa.
+- `UPGRADE.luckPerFail` = 10: trượt cộng thêm may mắn cho thẻ.
+- `UPGRADE.steps[i].baseRate` = 100, 80, 60, 40, 25 (%): tỉ lệ cơ bản từ cấp `i` lên `i+1`. Tỉ lệ thật = min(100, baseRate + may mắn).
+
+**Test bảo vệ:** `apps/server/src/domain/upgrade.test.ts`, `apps/server/src/routes/upgrade.test.ts`, `apps/web/src/features/upgrade/upgrade.test.ts`, `apps/web/src/features/upgrade/UpgradeStats.test.tsx`.
+
+**Dễ vỡ / lưu ý:**
+- Enum ledger `upgrade_fee` vẫn giữ cho bản ghi cũ. Đừng xoá enum này, nếu xoá thì bản ghi cũ lỗi khi đọc sổ cái.
+- Không thêm lại trường phí vào `UpgradeStep` hay `UpgradeConfig`. Sau mỗi lần đổi, chạy `pnpm --filter @pitch/server ledger:check`.
+
+### 2. Banner hết hiệp 1 và dòng nhắc dưới màn hình
+
+**Hành vi:** hết hiệp 1 hiện banner chữ to "HẾT HIỆP 1" giữa màn hình, khoảng 3 giây, cả trận máy và PvP. Dòng nhắc nhỏ nằm sát đáy màn hình, phía trên thanh phím gợi ý.
+
+**Code:** `apps/web/src/features/play/PlayPage.tsx`, `apps/web/src/features/pvp/PvpMatchPage.tsx` (dùng `BigBanner`), `apps/web/src/features/play/MatchHud.tsx` (`BigBanner`), `apps/web/src/features/play/screens.tsx` (`HalfTimeStrip`), `apps/web/src/features/play/play.css` (`.hud-half-strip`).
+
+**Hằng số chỉnh:**
+- `HALF_BANNER_MS` = 3000 (`apps/web/src/features/play/matchShared.ts`): thời gian banner.
+- `.hud-half-strip` `bottom: 72px`: khoảng cách tới đáy, tránh đè thanh phím.
+
+**Test bảo vệ:** không có test tự động riêng cho banner hay dòng nhắc. Kiểm bằng mắt khi chạy trận.
+
+**Dễ vỡ / lưu ý:**
+- Hai trang PvP và máy đều dùng `BigBanner`. Sửa một chỗ thì kiểm cả hai.
+
+### 3. Thay người: chờ bóng chết và bảng THAY NGƯỜI
+
+**Hành vi:** bấm thay người khi đang đá thì lệnh được xếp chờ. Thay thật khi bóng chết. Khi đó hiện bảng THAY NGƯỜI khoảng 4 giây. Nút thay người vẫn bật, dòng gợi ý "Sẽ thay khi bóng ra ngoài cuộc". Không thay trong phạt đền, luân lưu hoặc sau hết trận.
+
+**Code:** `packages/sim/src/rules/substitution.ts` (`canSubstituteNow`), `apps/web/src/game/render/pendingSub.ts` (`queueSub`, `flushPendingSub`), `apps/web/src/features/play/MatchHud.tsx` (`SubBoard`), `apps/web/src/features/play/matchShared.ts` (`SUB_BOARD_MS`).
+
+**Hằng số chỉnh:**
+- `SUB_BOARD_MS` = 4000: thời gian bảng THAY NGƯỜI hiện.
+
+**Test bảo vệ:** `apps/web/src/game/render/pendingSub.test.ts`, `apps/web/src/features/play/MatchHud.test.tsx`.
+
+**Dễ vỡ / lưu ý:**
+- Luật "chỉ thay khi bóng chết" nằm ở sim (`canSubstituteNow`), không ở UI. Đừng chỉ sửa UI.
+- Chỉ có một lệnh chờ. Lệnh mới thay lệnh cũ. Lệnh sai cấu trúc thì giữ lệnh cũ (`queueSub`).
+- `flushPendingSub` trả về `applied` để ghi input log đúng tick trước khi thay.
+
+### 4. Hướng mặt cầu thủ khi chuyền, sút và tình huống cố định
+
+**Hành vi:** cầu thủ máy xoay mặt về hướng định chuyền/sút trước khi đá, không đá khi hướng đá lệch quá xa hướng mặt. Máy thực hiện tình huống cố định chọn hướng trước giờ đá và xoay sẵn. Thủ môn không cầm bóng nhìn về phía bóng. Ở giao bóng, mũi tên không xoay người lúc chờ; chỉ khi bấm S/A mới quay về hướng chuyền.
+
+**Code:** `packages/sim/src/match.ts` (`kickAim`, `keeperFacing`, `cpuAim` trong bước xử lý tình huống chết, `kickFacing` cho giao bóng), `packages/sim/src/ai/player.ts` (`decideRestartKick`).
+
+**Hằng số chỉnh:**
+- `AI_KICK_FACING_COS` = 0.85 (`packages/sim/src/match.ts`): cos ≈ 32°. Lệch hơn thì máy xoay trước, tick sau mới đá.
+- `CPU_AIM_TICKS` = 12 (`packages/sim/src/match.ts`): số tick xoay sẵn trước giờ đá của máy.
+- `AI_TURN_MOVE` = 0.3: độ lớn analog khi máy xoay người để đá.
+
+**Test bảo vệ:** `packages/sim/src/match.facing.test.ts` (giữ mũi tên khi chờ không đổi hướng mặt; máy đá bóng chết quay mặt về bóng; thủ môn không cầm bóng nhìn về bóng).
+
+**Dễ vỡ / lưu ý:**
+- Thủ môn do người điều khiển không bị ép nhìn theo bóng (`keeperFacing` chỉ áp dụng khi `p.id !== human[p.team]`, xem commit `31edb60`).
+- Đổi `AI_KICK_FACING_COS` đổi hành vi AI và golden hash cùng lúc.
+
+### 5. Luật chạm bóng hai lần
+
+**Hành vi:** người vừa thực hiện phạt, ném biên hoặc phạt góc chạm bóng lần hai trước khi người khác chạm thì đội kia được đá phạt gián tiếp tại chỗ bóng (không phạt đền). HUD báo "chạm hai lần". Máy thực hiện tránh bóng. Khi máy thực hiện không có người nhận tốt, nó chuyền cho đồng đội gần nhất thay vì đá vào khoảng trống.
+
+**Code:** `packages/sim/src/match.ts` (`trackDoubleTouch`, trường `restartToucher` trong `MatchState`, gọi từ `step`), `packages/sim/src/rules/fouls.ts` (`indirectFreeKick`), `packages/sim/src/ai/team.ts` (`avoidId` trong `planTeam`), `packages/sim/src/ai/player.ts` (nhánh chuyền đồng đội trong `decideRestartKick`), `apps/web/src/features/play/hud.ts` (`doubleTouch` → `hud.evDoubleTouch`).
+
+**Hằng số chỉnh:** không có hằng riêng; `trackDoubleTouch` dùng `FOUL_HOLD_TICKS`.
+
+**Test bảo vệ:** `packages/sim/src/match.doubletouch.test.ts` (gồm test quét 24 trận autopilot không có lỗi chạm hai lần).
+
+**Dễ vỡ / lưu ý:**
+- "Chạm" là đổi chủ bóng, hoặc có `kickLock` mới (đánh đầu, móc bóng, cản phá, bật chân). Người khác chạm trước thì xoá `restartToucher`.
+- Sim chưa phân biệt phạt trực tiếp và gián tiếp, nên dùng đá phạt thường.
+
+### 6. Ném biên: xoay tại chỗ, kẹp góc, thanh lực và lấy đà
+
+**Hành vi:** ném biên xoay người bằng mũi tên nhưng cầu thủ đứng yên, không dịch chuyển. Hướng ném kẹp trong ±80° quanh hướng vào sân, không ném thẳng ra ngoài. Nhả nút với lực dưới 0,5 thì ném ngay. Từ 0,5 trở lên thì lấy đà: lùi tối đa 2 m trong nửa đầu, chạy lại trong nửa sau (0,8 s tổng). Tốc độ ném từ 9 đến 18 m/s theo lực.
+
+**Code:** `packages/sim/src/rules/restarts.ts` (nhánh `throw_in` trong `holdRestart`, `throwBack`), `packages/sim/src/rules/setPieceAim.ts` (`clampThrowAim`, `AIMED_RESTARTS` có `throw_in`), `packages/sim/src/match.ts` (kẹp hướng, khởi tạo `throwRunUp`, tốc độ theo `THROW_SPEED_RANGE`), `apps/web/src/game/three/playerModel.ts` (`THROW_IN_HOLD_SEC`, `maskClip`: thân trên giữ bóng, chân chạy).
+
+**Hằng số chỉnh:**
+- `THROW_RUNUP_MIN_POWER` = 0.5: ngưỡng lực để lấy đà.
+- `THROW_RUNUP_TICKS` = round(0,8 × 60): tổng thời gian lấy đà.
+- `THROW_RUNUP_BACK` = 2 (m): quãng lùi tối đa.
+- `THROW_SPEED_RANGE` = [9, 18] (m/s): tốc độ ném theo lực.
+- `THROW_IN_RELEASE_Z` = 2 (m): độ cao bóng rời tay.
+- Góc kẹp 80°: hai hằng `THROW_MAX_COS`, `THROW_MAX_SIN` trong `setPieceAim.ts` (không export).
+- `THROW_IN_HOLD_SEC` = 1.2 (render).
+
+**Test bảo vệ:** `packages/sim/src/match.throwin.test.ts` (xoay tại chỗ; không quá ±80°; lực thấp ném ngay; lực cao lùi ~2 m rồi chạy lại; autopilot không ném ra ngoài sân).
+
+**Dễ vỡ / lưu ý:**
+- Khi đứng yên, vị trí người ném lấy theo hướng vào sân (`home`), không theo `aim`. Đừng đổi về theo `aim`, nếu không người ném sẽ dịch chuyển như trước.
+- Hai hằng cos/sin của góc kẹp là hằng cứng để tất định. Đổi góc phải tính lại cả hai.
+
+### 7. Sút xoáy: nhắm đích, bóng cong từ chân
+
+**Hành vi:** sút xoáy nhắm cùng điểm đích như sút thường. Nếu đích lệch một bên khung, bóng đi chếch ra ngoài rồi cong vào. Nếu đích ở giữa, bóng cong theo chân thuận. Lực tối đa chỉ bằng 85% sút thường.
+
+**Code:** `packages/sim/src/actions/shoot.ts` (`finesseShot`, `crossY`), gọi từ `packages/sim/src/match.ts` (nhánh sút có `finesse`, và nhánh đánh đầu/sút một chạm).
+
+**Hằng số chỉnh:**
+- `FINESSE_POWER_MULT` = 0.85, `FINESSE_ERROR_MULT` = 0.8, `FINESSE_SPIN` = 0.8.
+- `FINESSE_AIM_DEADZONE` = 0.3 (không export): |aimY| trên mức này thì xoáy theo phía đích.
+- `FINESSE_SOLVE_ITERS` = 3 (không export): số vòng giải lặp góc phát.
+
+**Test bảo vệ:** `packages/sim/src/actions/shoot.test.ts` (đích giữa: chân phải cong sang trái; sút xoáy nhẹ hơn sút thường cùng lực).
+
+**Dễ vỡ / lưu ý:**
+- `crossY` mô phỏng bằng `stepBall` và không dùng rng. Đừng thêm ngẫu nhiên vào đây, sẽ hỏng tất định.
+- Vòng giải lặp chạy mỗi cú sút xoáy. Đổi số vòng đổi kết quả góc phát, kéo theo golden hash.
+
+### 8. Đánh đầu bằng D, sút một chạm và lệnh chờ
+
+**Hành vi:** khi bóng bổng vào tầm đầu, giữ D để nạp lực (thanh lực như sút). Thả D lúc bóng ngang đầu thì đánh đầu. Thả D lúc bóng thấp trong tầm thì sút một chạm. Không nạp lực thì không đánh đầu; bóng rơi xuống chân và được bắt. Lệnh chờ sau khi thả D hết hạn sau 0,3 s thì huỷ.
+
+**Code:** `packages/sim/src/match.ts` (`aerialPending`, nhánh thả D trong bước xử lý người chơi, `aerialOk`, `holdsKick`), `packages/sim/src/actions/header.ts` (`headerKick`, `tryHeader`, `keeperClaim`, `HumanHeader`).
+
+**Hằng số chỉnh:**
+- `AERIAL_PENDING_TICKS` = 18 (0,3 s): thời hạn lệnh chờ.
+- `AERIAL_INCOMING_RADIUS` = 8 (m): bóng/đường chuyền cách người chơi trong bán kính này thì giữ D chuyển sang nạp lực đón bóng.
+- `HEADER_MAX_Z` = 2.5 (m), `HEADER_REACH` = 0.9 (m): cửa sổ độ cao và tầm với đánh đầu.
+- `HEADER_SHOT_POWER` = 0.5, `HEADER_SHOT_ERROR_MULT` = 1.6: đánh đầu ghi bàn của máy.
+- `HEADER_PASS_SPEED` = 11 (m/s), `HEADER_PASS_VZ` = 3, `HEADER_PASS_SPREAD` = 0.25: đánh đầu chuyền/phá. Người chơi nhân tốc độ với (0,5 + lực).
+- `KEEPER_CLAIM_REACH` = 1.3 (m): thủ môn băng ra bắt bóng bổng.
+
+**Test bảo vệ:** `packages/sim/src/actions/header.match.test.ts` (nạp lực rồi thả khi bóng bổng thì đánh đầu; thả khi bóng thấp thì sút một chạm; không nạp thì không đánh đầu; lệnh chờ hết hạn thì huỷ), `packages/sim/src/actions/header.test.ts`.
+
+**Dễ vỡ / lưu ý:**
+- Đội có người chơi chỉ người đang điều khiển đánh đầu (xem mục 9).
+- Đánh đầu lặp mỗi tick bị chặn bởi khoá chạm `touch: 'header'` còn hạn (`aerialLocked`), test trong `header.match.test.ts`.
+
+### 9. Đội có người chơi không tự đánh đầu
+
+**Hành vi:** trong đội có người chơi, cả đồng đội do máy điều khiển cũng không tự đánh đầu hay sút một chạm bóng bổng. Chỉ người đang điều khiển mới làm việc đó. Đội máy và chế độ autopilot vẫn tự đánh đầu.
+
+**Code:** `packages/sim/src/match.ts`: `aerialOk` = `human[p.team] === null` (và các điều kiện khoá, người vừa thực hiện tình huống cố định).
+
+**Hằng số chỉnh:** không có.
+
+**Test bảo vệ:** `packages/sim/src/actions/header.match.test.ts` ("đội có người chơi: đồng đội máy gần bóng bổng không tự đánh đầu").
+
+**Dễ vỡ / lưu ý:** đổi điều kiện `aerialOk` là thay đổi lớn về trải nghiệm, phải kiểm cả trận có người và trận autopilot.
+
+### 10. Nhận bóng mượt và tư thế đỡ bóng
+
+**Hành vi:** bóng vào chân không dính thẳng. Trong 0,15 s (9 tick) bóng được nội suy từ chỗ chạm về điểm dẫn bóng. Khi đang đỡ, người nhận chạy chậm hơn (còn 50% tốc độ). Trên render, chân nâng lên đỉnh đúng lúc bóng tới, rồi hạ xuống.
+
+**Code:** `packages/sim/src/match.ts` (`firstTouch`, đoạn nội suy trong bước bóng sống), `apps/web/src/game/three/playerModel.ts` (`receiveAmp`, `receivePose`, `RECEIVE_*`).
+
+**Hằng số chỉnh:**
+- Sim: `RECEIVE_TICKS` = 9 (tick), `RECEIVE_MOVE_SCALE` = 0.5.
+- Render: `RECEIVE_UP_SEC` = 0.15, `RECEIVE_HOLD_SEC` = 0.08, `RECEIVE_DOWN_SEC` = 0.25, `RECEIVE_THIGH_Z` = 0.5.
+
+**Test bảo vệ:** `packages/sim/src/actions/header.match.test.ts` ("đỡ bóng: bóng nội suy mượt, tới điểm dẫn bóng sau 9 tick"), `apps/web/src/game/three/playerModel.test.ts`.
+
+**Dễ vỡ / lưu ý:** `RECEIVE_TICKS` (sim) và `RECEIVE_UP_SEC` (render) phải khớp nhau, cùng khoảng 0,15 s. Đổi một bên thì đổi bên kia.
+
+### 11. Móc bóng chỉ khi quay lưng về khung thành
+
+**Hành vi:** móc bóng (volley/scissor) bổng chỉ thử khi cầu thủ quay lưng về khung thành. Xác suất thử tăng theo chỉ số Sút từ 70 đến 99.
+
+**Code:** `packages/sim/src/actions/volley.ts` (`tryScissor`, `scissorChance`), gọi từ `packages/sim/src/match.ts`.
+
+**Hằng số chỉnh:**
+- `SCISSOR_MAX_FACING_DOT` = -0.3: dot(hướng mặt, hướng tới khung) phải nhỏ hơn ngưỡng này.
+- `SCISSOR_MIN_SHOOTING` = 70, `SCISSOR_CHANCE_RANGE` = [0.2, 0.55].
+- `SCISSOR_REACH` = 1 (m), `SCISSOR_MAX_Z` = 1.9 (m), `SCISSOR_ERROR_MULT` = 1.8.
+
+**Test bảo vệ:** `packages/sim/src/actions/volley.test.ts`.
+
+**Dễ vỡ / lưu ý:** dấu của dot dễ đảo. Quay lưng thì dot âm. Đổi ngưỡng là đổi tần suất móc bóng của cả người chơi và máy.
+
+### 12. Hàng rào đá phạt
+
+**Hành vi:** đá phạt cách khung trong 30 m (góc đủ mở) thì đội phòng ngự xếp hàng rào 2 đến 4 người tuỳ khoảng cách. Hàng rào cách bóng 9,15 m trên đường bóng tới khung, lệch về cột gần, cách nhau 0,6 m, quay mặt về bóng và đứng yên tới khi bóng được đá. Thủ môn đứng lệch về phía không có rào. Sim chưa có va chạm bóng với người nên hàng rào chưa cản được bóng.
+
+**Code:** `packages/sim/src/rules/wall.ts` (`buildWall`), `packages/sim/src/rules/restarts.ts` (`setupRestart` gắn `restart.wall`, `holdRestart` giữ từng ô), `packages/sim/src/types.ts` (`WallSlot`, `Restart.wall`).
+
+**Hằng số chỉnh:**
+- `WALL_DISTANCE` = 9.15 (m), `WALL_SPACING` = 0.6 (m).
+- `WALL_TIERS` = [[20, 4], [25, 3], [30, 2]]: khoảng cách tới số người.
+- `WALL_MIN_OPENING` = 0.5: góc tới khung đủ mở (≈ 60°).
+
+**Test bảo vệ:** `packages/sim/src/rules/wall.test.ts` (3 test: vị trí và mặt; số người theo khoảng cách và xa 40 m không xếp; thủ môn lệch phía, rào đứng yên tới khi đá).
+
+**Dễ vỡ / lưu ý:**
+- Người đang điều khiển nếu là thành viên hàng rào vẫn bị giữ ở ô đó. Đã chấp nhận (chú thích trong `types.ts`).
+- Vị trí thủ môn trong `buildWall` là hằng cứng (`goal.x - sign * 0.8`, `-side * GOAL_WIDTH * 0.25`).
+- Đổi `WALL_TIERS` hay hình học hàng rào đổi golden hash.
+
+### 13. Đồng đội xâm nhập vòng cấm khi dẫn bóng ở cánh
+
+**Hành vi:** đội đang tấn công, người giữ bóng ở hành lang cánh và trong 1/3 cuối sân: 3 tiền đạo/tiền vệ trên cùng chạy vào vòng cấm (cột gần, cột xa, điểm penalty) để đón cross. Một người hỗ trợ gần lùi về chuyền. Đội không dồn về phía bóng quá mức.
+
+**Code:** `packages/sim/src/ai/team.ts` (`planTeam`, nhánh `wing`).
+
+**Hằng số chỉnh:**
+- `WING_BAND` = 7 (m): bề rộng hành lang cánh tính từ biên.
+- `BOX_THIRD` = 20 (m): cách vạch cuối tối đa để tính là 1/3 cuối.
+- `BOX_RUNNERS` = 3, `BOX_SPOTS` (điểm đón tương đối), `SUPPORT_GAP` = 7 (m).
+- `followY` = 0.1 khi cánh (thay cho `BALL_FOLLOW_Y` = 0.35).
+
+**Test bảo vệ:** `packages/sim/src/match.wing.test.ts`.
+
+**Dễ vỡ / lưu ý:** nhánh chỉ bật khi `mode === 'attack'`, không bóng chết và đúng đội giữ bóng. Đổi `WING_BAND` hay `BOX_THIRD` thì đội hình AI đổi toàn bộ, không chỉ tình huống cánh.
+
+### 14. Camera phạt đền kiểu truyền hình, ẩn cầu thủ chắn khung
+
+**Hành vi:** phạt đền (cả đội khách và loạt luân lưu) dùng góc truyền hình: camera sau người sút, cao, lệch một bên, nhìn về khung. Cầu thủ đứng giữa camera và khung bị ẩn, trừ người sút và thủ môn.
+
+**Code:** `apps/web/src/game/render/camera.ts` (`setPieceCamera`, `penaltyCamera`, `penaltyBlockers`), `apps/web/src/game/three/MatchRenderer.ts` (gọi `penaltyBlockers` và `setPieceCamera`).
+
+**Hằng số chỉnh:**
+- `PEN_BACK` = 8 (m), `PEN_HEIGHT` = 3.2 (m), `PEN_SIDE` = 1.8 (m).
+- `PEN_AHEAD` = `PENALTY_SPOT_DIST`, `PEN_LOOK_Y` = 0.6.
+- `PEN_BLOCK_RADIUS` = 1.5 (m, export).
+
+**Test bảo vệ:** `apps/web/src/game/render/camera.test.ts` (dùng góc phạt đền cho cả đội khách và khi autopilot; ẩn người đứng trên đường nhìn, giữ người sút và thủ môn).
+
+**Dễ vỡ / lưu ý:** đây là render, không đổi luật. Camera luôn lệch về phía +z để mọi hướng sân giống nhau.
+
+### 15. Thủ môn ôm bóng: kẹp vòng cấm, W thả bóng, tư thế ôm
+
+**Hành vi:** thủ môn cầm bóng bằng tay không rời được vòng cấm nhà. Muốn ra thì bấm W để thả bóng xuống chân; sau đó không được cầm tay lại cho tới khi người khác chạm bóng. Giữ bóng quá 10 s thì máy tự phát bóng như thủ môn AI. Khi chạy, thân trên ôm bóng trước ngực.
+
+**Code:** `packages/sim/src/match.ts` (`clampToOwnPenaltyArea`, `keeperHoldsNow`, nhánh W trong bước người chơi, `backPass`), `packages/sim/src/rules/fouls.ts` (`isKeeperHandling`), `packages/sim/src/rules/limits.ts` (`KEEPER_HOLD_MAX_TICKS`), `apps/web/src/game/three/playerModel.ts` (`KEEPER_HOLD_SEC`, clip `gk_catch`, `CARRY_LOWER`), `apps/web/src/features/play/screens.tsx` (gợi ý phím W).
+
+**Hằng số chỉnh:**
+- `KEEPER_AREA_MARGIN` = 1 (m, `packages/sim/src/match.ts`): biên an toàn trong vòng cấm để bóng trong tay vẫn nằm trong vòng cấm.
+- `KEEPER_HOLD_MAX_TICKS` = 10 s (`packages/sim/src/rules/limits.ts`).
+- `KEEPER_HOLD_SEC` = 0.9 (render): khung cuối của clip `gk_catch`.
+
+**Test bảo vệ:** `packages/sim/src/match.gkhold.test.ts` (giữ mũi tên ra ngoài 3 s vẫn trong vòng cấm; bấm W thì bóng xuống chân và dẫn ra được; người chơi giữ mũi tên về sân đối thủ 3 s dừng ở vạch giữa sân).
+
+**Dễ vỡ / lưu ý:**
+- `backPass` là trạng thái qua các tick. Đổi chỗ đặt hay xoá nó ảnh hưởng `isKeeperHandling` và `keeperClaim` (thủ môn băng ra bắt bóng bổng).
+- Mọi thay đổi `backPass` cần chạy lại `match.gkhold.test.ts`.
+
+### 16. Giao bóng: mọi cầu thủ kẹp phần sân nhà
+
+**Hành vi:** từ lúc chờ giao bóng tới khi bóng được đá, mọi cầu thủ (kể cả người chơi đang điều khiển) đứng ở phần sân nhà. Không ai vượt vạch giữa sân.
+
+**Code:** `packages/sim/src/rules/restarts.ts` (`keepOwnHalf`, gọi trong `holdRestart` khi `restart.type === 'kickoff'`).
+
+**Hằng số chỉnh:** `CENTER_CIRCLE_RADIUS` = 6 (m, `packages/sim/src/pitch.ts`) là bán kính vòng tròn giữa sân, dùng cho khoảng cách giữ.
+
+**Test bảo vệ:** không có test riêng cho `keepOwnHalf`. Test gián tiếp: `packages/sim/src/match.gkhold.test.ts` (test "dừng ở vạch giữa sân").
+
+**Dễ vỡ / lưu ý:** `keepOwnHalf` không chỉ đặt lại vị trí mà còn bỏ vận tốc hướng sang đối phương. Lý do xem commit `9f2f4c0`.
+
+## Việc còn bỏ ngỏ
+
+- Hàng rào đá phạt chưa chặn được bóng: sim chưa có va chạm bóng với người.
+- AI chưa tạt có chủ đích từ cánh; hiện chỉ xâm nhập vòng cấm để đón bóng.
+- Chưa tự đổi người điều khiển sang người đón bóng bổng.
+- Vòng tròn giữa sân 6 m và giữ bóng thủ môn 10 s là số cho sân 11 người; chưa xét cho sân 7v7 thu nhỏ.
+- Số liệu camera phạt đền và ngưỡng hành lang cánh (`WING_BAND`, `BOX_THIRD`) chưa playtest kỹ.
