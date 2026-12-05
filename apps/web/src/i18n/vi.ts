@@ -713,6 +713,7 @@ export const vi = {
   'hud.evShootoutHit': 'Vào!',
   'hud.evShootoutMiss': 'Hỏng',
   'hud.evRestart': '{clock} {type} · {team}',
+  'hud.evDoubleTouch': '{clock} Chạm bóng 2 lần · {type} · {team}',
   'hud.foulPenalty': 'PHẠM LỖI TRONG VÒNG CẤM',
   'hud.foul': 'PHẠM LỖI',
   'hud.cardRedUpper': 'THẺ ĐỎ',

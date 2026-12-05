@@ -177,6 +177,8 @@ export interface Restart {
    * vạch cuối) và tick bóng rời chân (`rules/setPieceAim.ts`).
    */
   penaltyRunUp?: { power: number; y: number; releaseTick: number };
+  /** Đá phạt do người thực hiện chạm bóng hai lần (HUD ghi lý do). */
+  doubleTouch?: true;
 }
 
 /**
@@ -341,6 +343,12 @@ export interface MatchState {
    * null khi không.
    */
   backPass: TeamSide | null;
+  /**
+   * Người vừa thực hiện tình huống cố định (bóng rời chân/tay): chạm bóng lần nữa trước khi người
+   * khác chạm = lỗi chạm hai lần (đá phạt gián tiếp cho đội kia). null khi không; xoá khi người khác
+   * chạm bóng hoặc bóng chết.
+   */
+  restartToucher: string | null;
   /**
    * Kế hoạch AI tầng đội của từng đội (null = chưa lập). Cả trường null = tắt AI, mọi cầu thủ
    * không do người chơi điều khiển đứng yên — chỉ dùng trong test cơ chế.

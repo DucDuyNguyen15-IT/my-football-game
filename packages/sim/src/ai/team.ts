@@ -55,6 +55,8 @@ export interface TeamPlanInput {
   /** 0–1, xem `AiProfile.aggression`. */
   aggression: number;
   controlledId: string | null;
+  /** Người vừa thực hiện tình huống cố định: không được cử đi áp sát/đuổi bóng (chạm hai lần). */
+  avoidId?: string | null;
 }
 
 /** Bóng chết của đối phương: AI đứng cách bóng chừng này (m), xa hơn khoảng cách luật một chút. */
@@ -184,6 +186,7 @@ export function planTeam(input: TeamPlanInput): TeamPlan {
     const target = owner ? owner.pos : ball.pos;
     let best = Infinity;
     for (const p of outfield) {
+      if (p.id === input.avoidId) continue;
       const d = dist(p.pos, target);
       if (d < best) {
         best = d;

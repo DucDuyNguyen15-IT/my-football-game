@@ -66,7 +66,7 @@ import { separatePlayers, stepPlayer } from './physics/player';
 import { nextFloat, type RngState, seedRng } from './rng';
 import { TICK_DT } from './tick';
 import { advanceClock, regulationTicks, RESTART_GRACE_TICKS } from './rules/clock';
-import { isKeeperHandling, judgeFoul } from './rules/fouls';
+import { indirectFreeKick, isKeeperHandling, judgeFoul } from './rules/fouls';
 import {
   HALF_TIME_MAX_TICKS,
   KEEPER_HOLD_MAX_TICKS,
@@ -308,6 +308,7 @@ function enterDeadBall(
     windup: null,
     passReceiver: noReceivers(),
     backPass: null,
+    restartToucher: null,
     controlledId: { home: controlOf('home'), away: controlOf('away') },
   };
 }
@@ -379,6 +380,7 @@ export function createMatch(setup: MatchSetup): MatchState {
     windup: null,
     passReceiver: noReceivers(),
     backPass: null,
+    restartToucher: null,
     input: { home: NO_INPUT, away: NO_INPUT },
     ai: { home: null, away: null },
   };
@@ -663,6 +665,7 @@ function runTeamAi(
         restartTeam,
         aggression: profile.aggression,
         controlledId: humanIds[team],
+        avoidId: state.restartToucher,
       },
       tick,
       profile.reactionDelayTicks,
@@ -785,7 +788,7 @@ function advance(state: MatchState, rawInputs: TeamInputs): MatchState {
   if (state.phase === 'shootout') return stepShootout(state, inputs, pressed, tick);
   const played = state.restart
     ? stepDeadBall(state, inputs, pressed, tick)
-    : stepPlay(state, inputs, pressed, tick);
+    : trackDoubleTouch(state, stepPlay(state, inputs, pressed, tick), tick);
   const next = runClock(trackSetPiece(state, trackShot(state.shotInFlight, played)));
   if (!next.ballDead || state.ballDead) return next;
   // Bóng vừa chết: đội máy (và đội người chơi khi tự đá) thay cầu thủ kiệt sức.
@@ -873,6 +876,7 @@ function whistle(state: MatchState, phase: 'half_time' | 'full_time'): MatchStat
     windup: null,
     passReceiver: noReceivers(),
     backPass: null,
+    restartToucher: null,
     lastShot: null,
     shotInFlight: null,
     setPieceThreat: null,
@@ -1216,6 +1220,7 @@ function stepDeadBall(
       windup: null,
       backPass: kickedBy(taker),
       kickLock: { playerId: taker.id, untilTick: tick + KICK_LOCK_TICKS },
+      restartToucher: state.shootout ? null : taker.id,
       lastTouchTeam: restart.team,
       shotChargeTicks: { home: 0, away: 0 },
       passCharge: { home: null, away: null },
@@ -1275,6 +1280,34 @@ function stepDeadBall(
     stoppage: { ...state.stoppage, overrunTicks: state.stoppage.overrunTicks + overrun },
     input: inputs,
   };
+}
+
+/**
+ * Luật chạm hai lần: người thực hiện tình huống cố định chạm bóng lần nữa trước khi người khác chạm
+ * → đá phạt gián tiếp (ở đây là đá phạt thường) cho đội kia tại chỗ bóng. Chạm = bóng dính chân
+ * (đổi chủ) hoặc có khoá chạm mới (đánh đầu, móc bóng, cản phá, bật chân); người khác chạm thì xoá.
+ */
+function trackDoubleTouch(prev: MatchState, next: MatchState, tick: number): MatchState {
+  const taker = prev.restartToucher;
+  if (taker === null || next.ballDead) return next;
+  const toucher =
+    next.ballOwnerId !== null && next.ballOwnerId !== prev.ballOwnerId
+      ? next.ballOwnerId
+      : next.kickLock && next.kickLock !== prev.kickLock
+        ? next.kickLock.playerId
+        : null;
+  if (toucher === null) return next;
+  if (toucher !== taker) return { ...next, restartToucher: null };
+  const offender = next.players.find((p) => p.id === taker);
+  if (!offender) return { ...next, restartToucher: null };
+  const dead = enterDeadBall(
+    { ...next, lastTouchTeam: other(offender.team) },
+    next.players,
+    indirectFreeKick(offender.team, next.ball.pos),
+    tick,
+    FOUL_HOLD_TICKS,
+  );
+  return { ...dead, restart: dead.restart && { ...dead.restart, doubleTouch: true } };
 }
 
 /**
@@ -1817,10 +1850,15 @@ function stepPlay(
     // Vừa có cú đánh đầu / móc bóng: chờ hết khoá rồi mới ai đó chạm bóng bổng tiếp, không thì
     // hai người sát bóng đánh đầu qua lại mỗi tick (review Fable V1).
     const aerialLocked = kickLock?.touch !== undefined;
+    // Người vừa thực hiện tình huống cố định mà do máy điều khiển thì né bóng (không tự gây lỗi chạm
+    // hai lần); người chơi đang cầm người đó mà chạm thì bị phạt.
+    const rt = state.restartToucher;
+    const shunned = rt !== null && rt !== human.home && rt !== human.away ? rt : null;
     // Người đang điều khiển chỉ đánh đầu / móc bóng khi giữ D; không bấm thì để bóng rơi xuống chân đỡ.
     const aerialOk = (p: PlayerState) =>
       !aerialLocked &&
       p.id !== kickLock?.playerId &&
+      p.id !== shunned &&
       (p.id !== human[p.team] || inputs[p.team].shoot);
     // Bóng bổng ngang hông–vai sát cầu thủ tấn công giỏi trong vòng cấm: có thể móc bóng.
     const volley = tryScissor(
@@ -1847,7 +1885,7 @@ function stepPlay(
         lastShot: shotFrom(true, k.team, tick),
       };
     }
-    const up = players.filter((p) => !down(p));
+    const up = players.filter((p) => !down(p) && p.id !== shunned);
     // Bóng bổng quá tầm chân: thủ môn trong vòng cấm nhà bắt dính, không thì đánh đầu.
     // Cú sút thì đã xét cản phá ở 3b (bắt / đẩy / bị đánh bại), không bắt lại ở đây.
     const claim = lastShot

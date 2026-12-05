@@ -61,6 +61,14 @@ export function foulRestart(offender: TeamSide, spot: Vec2, half: 1 | 2): Restar
       spot: vec2(ownGoalSide * (HALF_LENGTH - PENALTY_SPOT_DIST), 0),
     };
   }
+  return indirectFreeKick(offender, spot);
+}
+
+/**
+ * Đá phạt cho đội kia tại `spot` kể cả trong vòng cấm (lỗi chạm hai lần: gián tiếp, không phạt đền;
+ * sim chưa phân biệt trực tiếp / gián tiếp nên dùng đá phạt thường).
+ */
+export function indirectFreeKick(offender: TeamSide, spot: Vec2): RestartPlan {
   const maxX = HALF_LENGTH - FREE_KICK_EDGE_GAP;
   const maxY = HALF_WIDTH - FREE_KICK_EDGE_GAP;
   return {

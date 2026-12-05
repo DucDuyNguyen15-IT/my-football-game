@@ -57,7 +57,12 @@ export interface HudSnapshot {
   bookings: HudBooking[];
   shots: Score;
   /** Đá phạt / phạt đền đang chờ thực hiện (sau phạm lỗi), null nếu không có. */
-  foulRestart: { type: 'free_kick' | 'penalty'; team: TeamSide; startTick: number } | null;
+  foulRestart: {
+    type: 'free_kick' | 'penalty';
+    team: TeamSide;
+    startTick: number;
+    doubleTouch?: true;
+  } | null;
   /** Bóng chết. */
   ballDead: boolean;
   /** Đội nhà lúc này được thay người không (sim quyết định). */
@@ -159,7 +164,7 @@ export function toHudSnapshot(
     halfTimeReady: state.halfTimeReady.includes(side),
     foulRestart:
       r && (r.type === 'free_kick' || r.type === 'penalty')
-        ? { type: r.type, team: r.team, startTick: r.startTick }
+        ? { type: r.type, team: r.team, startTick: r.startTick, doubleTouch: r.doubleTouch }
         : null,
   };
 }
@@ -283,10 +288,7 @@ export function hudEvents(
         team,
         text: formatMessage(locale, 'hud.evShootout', {
           team: teamLabel(team, locale),
-          result: formatMessage(
-            locale,
-            scored ? 'hud.evShootoutHit' : 'hud.evShootoutMiss',
-          ),
+          result: formatMessage(locale, scored ? 'hud.evShootoutHit' : 'hud.evShootoutMiss'),
         }),
       });
     }
@@ -296,7 +298,7 @@ export function hudEvents(
     events.push({
       kind: 'foul',
       team: foul.team,
-      text: formatMessage(locale, 'hud.evRestart', {
+      text: formatMessage(locale, foul.doubleTouch ? 'hud.evDoubleTouch' : 'hud.evRestart', {
         clock: next.clock,
         type: restartLabel(foul.type, locale),
         team: teamLabel(foul.team, locale),
