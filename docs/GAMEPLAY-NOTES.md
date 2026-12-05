@@ -272,6 +272,22 @@ Ghi chú các cơ chế gameplay vừa sửa theo `note.txt` (đợt 06/12/2026,
 
 **Dễ vỡ / lưu ý:** `keepOwnHalf` không chỉ đặt lại vị trí mà còn bỏ vận tốc hướng sang đối phương. Lý do xem commit `9f2f4c0`.
 
+### 17. Clip đi/chạy hai dáng, quay người, chạy chéo, đỡ bóng bằng clip
+
+**Hành vi:** chỉ ở render, không đụng sim. Mỗi cầu thủ có một trong hai dáng chạy (`run` / `run_alt`), chọn tất định theo hash id nên hai máy PvP và các lần xem lại giống nhau. Đổi hướng gấp từ 60° thì phát clip quay trái/phải, từ 135° thì quay đầu 180°. Hướng chạy lệch 30–60° so với mặt thì dùng clip chạy chéo. Đỡ bóng: bóng cao hơn đùi thì đỡ bằng gối, thấp thì má trong hoặc giữ bóng; đang chạy nhanh thì dùng tư thế dựng bằng code (mục 10) để khỏi khựng.
+
+**Code:** `apps/web/scripts/build-player-model.mjs` (nạp clip, mirror trái-phải, bỏ xoay dọc hông), `apps/web/src/game/render/animation.ts` (`runStyleFor`, `turnClipFor`, `locomotionFor`), `apps/web/src/game/three/playerModel.ts` (`receiveClipFor`, logic chọn clip trong `ModelActor`).
+
+**Hằng số chỉnh:**
+- `TURN_MIN` = 60°, `TURN_180_MIN` = 135° (`animation.ts`).
+- `STRIDE_DWELL_SEC` = 0.5: giữ clip bước tối thiểu, chống nhấp nháy giữa đi/chạy.
+- `TURN_COOLDOWN_SEC` = 0.5, `TURN_MIN_SPEED` = 1.2.
+- `RECEIVE_CLIP_MAX_SPEED` = 2.5: nhanh hơn thì đỡ bóng bằng tư thế code.
+
+**Test bảo vệ:** `apps/web/src/game/render/animation.test.ts` (dáng chạy, clip quay, chạy chéo), `apps/web/src/game/three/playerModel.test.ts` (chọn clip đỡ bóng).
+
+**Dễ vỡ / lưu ý:** FBX gốc ở `assets-src/mixamo/extra/` (gitignore), máy mới phải chép lại rồi `pnpm assets`. Thiếu clip nào thì `turnClipFor` trả null và cầu thủ chỉ xoay người như cũ. Không dùng `Math.random` khi chọn clip, vì PvP và replay cần kết quả giống nhau.
+
 ## Việc còn bỏ ngỏ
 
 - Hàng rào đá phạt chưa chặn được bóng: sim chưa có va chạm bóng với người.
