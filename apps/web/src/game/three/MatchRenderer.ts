@@ -806,7 +806,7 @@ export class MatchRenderer {
         this.accumulator -= TICK_DT;
         ticked = true;
         for (const e of animationEvents(this.prev, this.curr))
-          this.models.get(e.playerId)?.trigger(e.clip);
+          if (e.clip !== 'receive') this.models.get(e.playerId)?.trigger(e.clip);
         if (isGoal(this.prev, this.curr)) {
           this.onGoal();
         } else {
@@ -869,7 +869,8 @@ export class MatchRenderer {
       // Khung vẽ chậm hơn 1/60 s hoặc con trỏ đuổi kịp thì nhảy qua vài tick: xét sự kiện từng cặp
       // để không mất clip sút/chuyền và hiệu ứng bàn thắng (C4 G1). Nhảy xa (rejoin) thì chỉ cặp cuối.
       for (const [a, b] of eventPairs(this.curr.tick, d, (t) => net.stateAt(t))) {
-        for (const e of animationEvents(a, b)) this.models.get(e.playerId)?.trigger(e.clip);
+        for (const e of animationEvents(a, b))
+          if (e.clip !== 'receive') this.models.get(e.playerId)?.trigger(e.clip);
         if (isGoal(a, b)) this.goalFx(a, b);
       }
       this.bridge?.onState(d.curr);
@@ -979,7 +980,8 @@ export class MatchRenderer {
       const a = r.frames[i - 1];
       const b = r.frames[i];
       if (!a || !b) continue;
-      for (const e of animationEvents(a, b)) this.models.get(e.playerId)?.trigger(e.clip);
+      for (const e of animationEvents(a, b))
+        if (e.clip !== 'receive') this.models.get(e.playerId)?.trigger(e.clip);
     }
     if (r.crossedGoal) {
       const { ball } = r.frames[r.goalIndex] ?? this.curr;

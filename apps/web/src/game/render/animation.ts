@@ -235,10 +235,23 @@ function deflected(a: { x: number; y: number }, b: { x: number; y: number }): bo
   return (a.x * b.x + a.y * b.y) / (la * lb) < 0.9;
 }
 
-export interface AnimEvent {
+export interface ClipEvent {
   playerId: string;
   clip: ClipName;
 }
+
+/**
+ * Cầu thủ vừa bắt bóng tự do và bắt đầu đỡ bóng mượt (`MatchState.firstTouch`): chân đỡ và độ cao
+ * bóng lúc chạm (m; > 0.5 → đỡ bằng đùi/ngực, thấp hơn → má trong). Chưa có clip: render xử lý sau.
+ */
+export interface ReceiveEvent {
+  playerId: string;
+  clip: 'receive';
+  foot: KickFoot;
+  z: number;
+}
+
+export type AnimEvent = ClipEvent | ReceiveEvent;
 
 /** Clip chạm bóng của người vừa rời bóng (`kicker`), theo loại tình huống và chân đá (như sim chọn). */
 function kickClip(prev: MatchState, curr: MatchState, kicker: string): ClipName {
@@ -278,6 +291,12 @@ export function animationEvents(prev: MatchState, curr: MatchState): AnimEvent[]
     } else if (lock.touch === 'header') {
       events.push({ playerId: kicker, clip: 'header' });
     }
+  }
+
+  // Bắt bóng tự do: bắt đầu đỡ bóng mượt.
+  const ft = curr.firstTouch;
+  if (ft && ft.startTick !== prev.firstTouch?.startTick && curr.ballOwnerId === ft.playerId) {
+    events.push({ playerId: ft.playerId, clip: 'receive', foot: ft.foot, z: ft.height });
   }
 
   // Thủ môn bắt đầu lấy đà ném / phát bóng (sim nhả bóng sau KEEPER_WINDUP_TICKS).
