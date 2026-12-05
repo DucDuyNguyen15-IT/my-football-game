@@ -151,7 +151,7 @@ export function KeyHints({ showPause = true }: { showPause?: boolean }) {
 export function HalfTimeStrip() {
   const { t } = useI18n();
   return (
-    <div className="event-strip hud-event hud-event--half" role="status">
+    <div className="event-strip hud-event hud-event--half hud-half-strip" role="status">
       <span className="event-strip__mark" aria-hidden="true">
         ■
       </span>

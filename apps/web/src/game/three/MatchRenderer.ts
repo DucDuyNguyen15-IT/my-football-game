@@ -37,6 +37,7 @@ import {
   initialCamera,
   setPieceAim,
   setPieceCamera,
+  penaltyBlockers,
   type CameraState,
 } from '../render/camera';
 import { COLORS } from '../render/colors';
@@ -1120,6 +1121,11 @@ export class MatchRenderer {
 
     // Góc máy sau lưng: ẩn cầu thủ đứng sát camera (trừ người đá) để không che khung hình.
     const near = this.setPieceW > 0.5 && !cameraOverride ? this.camera.position : null;
+    // Phạt đền: thêm ẩn cầu thủ nằm trên đường nhìn camera → khung (vẫn giữ vị trí sim).
+    const blockers =
+      near && curr.restart?.type === 'penalty'
+        ? penaltyBlockers(this.setPieceCam, curr.players, curr.restart.takerId)
+        : null;
     for (const p of curr.players) {
       const actor = this.actors.get(p.id) ?? this.addActor(p);
       onPitch.add(p.id);
@@ -1128,7 +1134,8 @@ export class MatchRenderer {
       actor.visible =
         !near ||
         p.id === curr.restart?.takerId ||
-        Math.hypot(pos.x - near.x, pos.y - near.z) > SET_PIECE_HIDE_RADIUS;
+        (Math.hypot(pos.x - near.x, pos.y - near.z) > SET_PIECE_HIDE_RADIUS &&
+          !blockers?.has(p.id));
       const model = this.models.get(p.id);
       if (model) model.update(animDt, p, curr, headingFromFacing(p.facing));
       else actor.rotation.y = headingFromFacing(p.facing);
@@ -1211,7 +1218,7 @@ export class MatchRenderer {
       1,
       Math.max(0, this.setPieceW + (setPiece ? dt : -dt) / SET_PIECE_BLEND_SEC),
     );
-    if (setPiece) this.setPieceCam = setPieceCamera(setPiece.spot, setPiece.aim);
+    if (setPiece) this.setPieceCam = setPieceCamera(setPiece.spot, setPiece.aim, setPiece.type);
     const flip = this.side === 'away' ? -1 : 1;
     const match = flip < 0 ? flipCamera(this.cam) : this.cam;
     const view =

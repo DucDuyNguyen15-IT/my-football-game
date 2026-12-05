@@ -293,22 +293,22 @@ export function PvpMatchPage({
                 })}
               </div>
             )}
-            {hud.phase === 'half_time' && !autopilot && (
-              <div className="event-strip hud-event hud-event--half" role="status">
-                <span className="event-strip__mark" aria-hidden="true">
-                  ■
-                </span>
-                <span>
-                  {t(hud.halfTimeReady ? 'pvp.halfTimeWaiting' : 'pvp.halfTime', {
-                    seconds: HALF_TIME_MAX_TICKS / TICK_RATE,
-                  })}
-                </span>
-              </div>
-            )}
             <StoppageBoard minutes={hud.stoppage} show={stoppageBoard} />
             <EventStrip events={events} />
             {hud.shootout && <ShootoutPanel shootout={hud.shootout} />}
           </div>
+          {hud.phase === 'half_time' && !autopilot && (
+            <div className="event-strip hud-event hud-event--half hud-half-strip" role="status">
+              <span className="event-strip__mark" aria-hidden="true">
+                ■
+              </span>
+              <span>
+                {t(hud.halfTimeReady ? 'pvp.halfTimeWaiting' : 'pvp.halfTime', {
+                  seconds: HALF_TIME_MAX_TICKS / TICK_RATE,
+                })}
+              </span>
+            </div>
+          )}
           <Minimap stateRef={latestState} side={side} />
           <div className="hud-tl">
             {hints && !autopilot && !hud.shootout && <PowerLegend />}

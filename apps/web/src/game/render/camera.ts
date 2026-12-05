@@ -4,8 +4,8 @@
  * phía người xem). Camera đứng trên khán đài phía +z nhìn chéo xuống, nên mũi tên lên/xuống vẫn là
  * sim −y/+y như bản 2D.
  */
-import { HALF_LENGTH, restartAim } from '@pitch/sim';
-import type { MatchState, RestartType, TeamSide, Vec2 } from '@pitch/sim';
+import { HALF_LENGTH, PENALTY_SPOT_DIST, restartAim, restartFacing } from '@pitch/sim';
+import type { MatchState, PlayerState, RestartType, TeamSide, Vec2 } from '@pitch/sim';
 
 export interface Vec3 {
   x: number;
@@ -77,16 +77,71 @@ const SET_PIECE_LOOK_Y = 1;
 export function setPieceAim(
   state: Pick<MatchState, 'restart' | 'half' | 'autopilot'>,
   team: TeamSide = 'home',
-): { spot: Vec2; aim: Vec2 } | null {
+): { spot: Vec2; aim: Vec2; type: RestartType } | null {
   const r = state.restart;
-  if (!r || r.team !== team || state.autopilot || !SET_PIECE_TYPES.has(r.type)) return null;
-  return { spot: r.spot, aim: restartAim(r, state.half) };
+  if (!r) return null;
+  // Phạt đền (cả đội khách và loạt luân lưu): luôn góc truyền hình sau người sút, hướng cố định về khung.
+  if (r.type === 'penalty')
+    return { spot: r.spot, aim: restartFacing(r, state.half), type: r.type };
+  if (r.team !== team || state.autopilot || !SET_PIECE_TYPES.has(r.type)) return null;
+  return { spot: r.spot, aim: restartAim(r, state.half), type: r.type };
+}
+
+/** Phạt đền kiểu truyền hình: lùi sau người sút, cao, lệch một bên để thân người sút không che thủ môn. */
+const PEN_BACK = 8;
+const PEN_HEIGHT = 3.2;
+const PEN_SIDE = 1.8;
+/** Điểm nhìn: vạch gôn (cách chấm PENALTY_SPOT_DIST), cao ngang thân thủ môn. */
+const PEN_AHEAD = PENALTY_SPOT_DIST;
+const PEN_LOOK_Y = 0.6;
+/** Cầu thủ cách đoạn camera→khung dưới chừng này (m) bị ẩn. */
+export const PEN_BLOCK_RADIUS = 1.5;
+
+export function penaltyCamera(spot: Vec2, aim: Vec2): CameraState {
+  // Lệch về phía +z (phía khán đài camera trận) cho mọi hướng sân.
+  const side = aim.x >= 0 ? 1 : -1;
+  const px = -aim.y * side;
+  const pz = aim.x * side;
+  return {
+    pos: {
+      x: spot.x - aim.x * PEN_BACK + px * PEN_SIDE,
+      y: PEN_HEIGHT,
+      z: spot.y - aim.y * PEN_BACK + pz * PEN_SIDE,
+    },
+    look: { x: spot.x + aim.x * PEN_AHEAD, y: PEN_LOOK_Y, z: spot.y + aim.y * PEN_AHEAD },
+  };
+}
+
+/** Cầu thủ chắn tầm nhìn camera phạt đền → khung (trừ người sút và thủ môn). Dùng để ẩn ở render. */
+export function penaltyBlockers(
+  cam: CameraState,
+  players: readonly Pick<PlayerState, 'id' | 'pos' | 'position'>[],
+  takerId: string | undefined,
+): Set<string> {
+  const ax = cam.pos.x;
+  const az = cam.pos.z;
+  const dx = cam.look.x - ax;
+  const dz = cam.look.z - az;
+  const len2 = dx * dx + dz * dz || 1;
+  const out = new Set<string>();
+  for (const p of players) {
+    if (p.id === takerId || p.position === 'GK') continue;
+    const t = clamp(((p.pos.x - ax) * dx + (p.pos.y - az) * dz) / len2, 0, 1);
+    if (Math.hypot(p.pos.x - (ax + dx * t), p.pos.y - (az + dz * t)) < PEN_BLOCK_RADIUS)
+      out.add(p.id);
+  }
+  return out;
 }
 
 /** Camera sau bóng ngược hướng ngắm, ngang tầm người, nhìn theo hướng ngắm. */
-export function setPieceCamera(spot: Vec2, aim: Vec2): CameraState {
+export function setPieceCamera(spot: Vec2, aim: Vec2, type?: RestartType): CameraState {
+  if (type === 'penalty') return penaltyCamera(spot, aim);
   return {
-    pos: { x: spot.x - aim.x * SET_PIECE_BACK, y: SET_PIECE_HEIGHT, z: spot.y - aim.y * SET_PIECE_BACK },
+    pos: {
+      x: spot.x - aim.x * SET_PIECE_BACK,
+      y: SET_PIECE_HEIGHT,
+      z: spot.y - aim.y * SET_PIECE_BACK,
+    },
     look: {
       x: spot.x + aim.x * SET_PIECE_AHEAD,
       y: SET_PIECE_LOOK_Y,

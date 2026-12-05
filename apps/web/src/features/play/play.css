@@ -292,6 +292,21 @@
   color: var(--c-card-ink);
 }
 
+/* Dòng "Hết hiệp 1" nằm sát đáy giữa màn hình, trên thanh phím gợi ý (không đè HUD khác) */
+.hud-half-strip {
+  position: absolute;
+  left: 50%;
+  bottom: 72px;
+  transform: translateX(-50%);
+  height: auto;
+  min-height: 40px;
+  padding: 6px 18px 6px 0;
+  max-width: calc(100% - 32px);
+  font-size: var(--fs-md);
+  background: rgb(14 26 21 / 0.82);
+  backdrop-filter: blur(6px);
+}
+
 /* Góc trên-trái: chú thích lực & nút tạm dừng */
 .hud-tl {
   position: absolute;
