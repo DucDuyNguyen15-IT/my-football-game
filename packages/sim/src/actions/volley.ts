@@ -1,5 +1,5 @@
-import { length, sub } from '../math/vec2';
-import { isInPenaltyArea } from '../pitch';
+import { dot, length, normalize, sub, vec2 } from '../math/vec2';
+import { HALF_LENGTH, isInPenaltyArea } from '../pitch';
 import { nextFloat, type RngState } from '../rng';
 import { CONTROL_HEIGHT } from '../rules/possession';
 import type { BallState, PlayerState } from '../types';
@@ -17,6 +17,8 @@ export const SCISSOR_REACH = 1;
 export const SCISSOR_MIN_SHOOTING = 70;
 /** Tỉ lệ thử móc bóng ở Sút 70 → 99. */
 export const SCISSOR_CHANCE_RANGE = [0.2, 0.55] as const;
+/** Chỉ móc bóng khi quay lưng về khung thành: dot(hướng mặt, hướng tới khung) < ngưỡng này. */
+export const SCISSOR_MAX_FACING_DOT = -0.3;
 /** Động tác khó: sai số lớn hơn sút thường. */
 export const SCISSOR_ERROR_MULT = 1.8;
 export const SCISSOR_POWER = 0.85;
@@ -53,6 +55,9 @@ export function tryScissor(
     const sign = attackSign(p.team, half);
     if (scissorChance(p.stats.shooting) === 0 || !eligible(p)) continue;
     if (!isInPenaltyArea(p.pos, sign) || !inReach(p, ball)) continue;
+    // Mặt hướng vào khung thì không xe đạp chổng ngược (phi thực tế): đánh đầu / sút thẳng thay vào.
+    const toGoal = normalize(sub(vec2(sign * HALF_LENGTH, 0), p.pos));
+    if (dot(p.facing, toGoal) >= SCISSOR_MAX_FACING_DOT) continue;
     const prev = before.find((b) => b.id === p.id);
     if (prev && inReach(prev, prevBall)) continue;
     const [roll, r1] = nextFloat(rng);
