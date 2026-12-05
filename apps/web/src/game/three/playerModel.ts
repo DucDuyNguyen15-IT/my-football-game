@@ -345,6 +345,8 @@ export const RECEIVE_HOLD_SEC = 0.08;
 export const RECEIVE_DOWN_SEC = 0.25;
 /** Bóng cao hơn mức này (m) → đỡ bằng đùi, không thì má trong (khớp `ReceiveEvent.z`). */
 export const RECEIVE_THIGH_Z = 0.5;
+/** Nhanh hơn mức này (m/s) lúc nhận bóng thì không phát clip đỡ đứng (xem `receive`). */
+export const RECEIVE_CLIP_MAX_SPEED = 2.5;
 
 /** Clip đỡ bóng theo độ cao `z` (m) và chân; `seed` chọn biến thể tất định (bóng cao → gối, thấp → má trong / giữ bóng). */
 export function receiveClipFor(z: number, foot: 'left' | 'right', seed: number): ClipName {
@@ -617,7 +619,10 @@ export class ModelActor {
   receive(foot: 'left' | 'right', z: number): void {
     const clip = receiveClipFor(z, foot, this.variant++);
     // Model có clip đỡ bóng: phát clip (không đè clip một lần khác đang chạy); không thì dựng tư thế bằng code.
-    if (this.actions.has(baseClip(clip))) {
+    // Đang chạy nhanh: clip đỡ bóng là động tác đứng, phát cả clip thì người khựng mà vẫn trôi →
+    // dùng tư thế dựng bằng code chồng lên dáng chạy.
+    const running = this.sinceMoving < 0.1 && this.recentSpeed > RECEIVE_CLIP_MAX_SPEED;
+    if (!running && this.actions.has(baseClip(clip))) {
       if (!this.oneShot) this.play(clip, 1);
       return;
     }
