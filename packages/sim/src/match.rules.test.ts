@@ -8,6 +8,7 @@ import {
   RESTART_DELAY_TICKS,
   RESTART_SETTLE_DIST,
   RESTART_SETUP_MAX_TICKS,
+  THROW_RUNUP_TICKS,
 } from './rules/restarts';
 import { TICK_RATE } from './tick';
 import {
@@ -197,7 +198,9 @@ describe('thực hiện lại bóng', () => {
     const before = repeat(dead, NO_INPUT, RESTART_DELAY_TICKS - waitedTicks - 1);
     expect(before.phase).toBe('dead_ball');
     expect(before.ball.pos).toEqual(dead.restart!.spot);
-    const after = step(before, NO_INPUT);
+    // Ném xa thì lấy đà THROW_RUNUP_TICKS rồi bóng mới rời tay.
+    let after = step(before, NO_INPUT);
+    for (let i = 0; i < THROW_RUNUP_TICKS && after.phase !== 'play'; i++) after = step(after, NO_INPUT);
     expect(after.phase).toBe('play');
     expect(length(after.ball.vel)).toBeGreaterThan(0);
     expect(after.lastTouchTeam).toBe('away');

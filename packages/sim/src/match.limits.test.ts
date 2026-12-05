@@ -417,7 +417,9 @@ describe('hạn 15 s cho mọi tình huống cố định, tính từ lúc chuy�
   it('bấm chuyền trước hạn thì người chơi tự thực hiện, hạn chót mất', () => {
     let s = run(untilDead(vec2(5, HALF_WIDTH - 0.5), vec2(0, 10)), 5 * TICK_RATE);
     expect(s.actionDeadline.home).not.toBeNull();
+    // Ném biên: bấm S nạp lực, nhả ngay (lực thấp) thì ném luôn.
     s = step(s, { ...NO_INPUT, pass: true });
+    s = step(s, NO_INPUT);
     expect(s.phase).toBe('play');
     expect(s.actionDeadline.home).toBeNull();
   });

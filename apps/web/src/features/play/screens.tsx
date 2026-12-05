@@ -46,6 +46,7 @@ const CONTROLS_ADVANCED: readonly ControlRow[] = [
   [{ raw: 'W' }, 'ctrl.through', null],
   [{ raw: 'Q + W' }, 'ctrl.throughLob', null],
   [{ raw: 'Z + D' }, 'ctrl.curlShot', null],
+  [{ k: 'ctrl.throwKey' }, 'ctrl.throwDesc', null],
   [{ k: 'ctrl.aimKey' }, 'ctrl.aimDesc', null],
   [{ raw: 'Esc' }, 'ctrl.pause', 'ctrl.pause'],
 ];

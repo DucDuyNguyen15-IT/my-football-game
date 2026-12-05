@@ -29,9 +29,21 @@ export const AIMED_RESTARTS: ReadonlySet<RestartType> = new Set([
   'free_kick',
   'corner',
   'goal_kick',
+  'throw_in',
 ]);
 /** Tình huống chọn được điểm chạm bóng. */
 export const CONTACT_RESTARTS: ReadonlySet<RestartType> = new Set(['free_kick', 'corner']);
+
+/** Ném biên: hướng ném lệch hướng vào sân tối đa 80° (cos/sin hằng số cho tất định). */
+const THROW_MAX_COS = 0.17364817766693033;
+const THROW_MAX_SIN = 0.984807753012208;
+
+/** Kẹp hướng ném `aim` vào trong ±80° quanh hướng vào sân `base` (không ném ra ngoài sân). */
+export function clampThrowAim(aim: Vec2, base: Vec2): Vec2 {
+  if (aim.x * base.x + aim.y * base.y >= THROW_MAX_COS) return aim;
+  const side = base.x * aim.y - base.y * aim.x >= 0 ? 1 : -1;
+  return add(scale(base, THROW_MAX_COS), scale(vec2(-base.y, base.x), side * THROW_MAX_SIN));
+}
 
 /** Mỗi tick giữ mũi tên, hướng ngắm xoay ≈ atan(AIM_TURN_PER_TICK) ≈ 1° (≈ 60°/s). */
 export const AIM_TURN_PER_TICK = 0.0175;
