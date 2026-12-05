@@ -8,7 +8,7 @@ import {
   type MotionIssue,
   type MotionLog,
 } from '../apps/web/src/game/render/motionLog';
-import { cutClip, sheetsEnabled, type ClipResult } from './motionMedia';
+import { cutClip, cutFocusClips, sheetsEnabled, type ClipResult } from './motionMedia';
 
 /**
  * Soi chuyển động (review C5): đá một trận autopilot có quay video + ghi từng khung (`?motion=1`),
@@ -24,7 +24,11 @@ const GFX = process.env.MOTION_GFX ?? 'high';
 const REPLAY = process.env.MOTION_REPLAY !== '0';
 const MAX_CLIPS = Number(process.env.MOTION_MAX_CLIPS ?? 20);
 const TH = { ...DEFAULT_THRESHOLDS, ...JSON.parse(process.env.MOTION_THRESHOLDS ?? '{}') };
-const VIEW = { width: 1280, height: 720 };
+const [VW, VH] = (process.env.MOTION_VIEW ?? '1280x720').split('x').map(Number) as [number, number];
+const VIEW = { width: VW, height: VH };
+/** `MOTION_FOCUS=receive,throw`: thêm clip cận cảnh (crop + chậm 0.5x) quanh lúc đỡ bóng / lấy đà ném biên. */
+const FOCUS = (process.env.MOTION_FOCUS ?? '').split(',').filter(Boolean);
+const FOCUS_CLIPS = Number(process.env.MOTION_FOCUS_CLIPS ?? 4);
 
 const stamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
 const OUT = resolve(process.env.MOTION_OUT ?? join('motion-out', stamp));
@@ -117,6 +121,14 @@ test('soi chuyển động: trận autopilot → log + báo cáo + clip', async 
       }
     }
   }
+  // Clip cận cảnh (`MOTION_FOCUS`): xem `cutFocusClips` ở motionMedia.ts.
+  const focusNotes: string[] =
+    video && FOCUS.length
+      ? cutFocusClips(frames, video, OUT, videoStart, VIEW, FOCUS, FOCUS_CLIPS, consoleErrors)
+      : [];
+  if (focusNotes.length)
+    console.info(`[motion] clip cận cảnh:
+${focusNotes.join('\n')}`);
   /** Vị trí (x,z) các đối tượng lúc bắt đầu đoạn nghi, để tìm trên ảnh. */
   const posAt = (who: string, tick: number): string => {
     const f = frames.find((x) => x.tick >= tick) ?? frames[frames.length - 1]!;
@@ -178,6 +190,7 @@ test('soi chuyển động: trận autopilot → log + báo cáo + clip', async 
       ? '## Lỗi console\n\n' + consoleErrors.map((e) => `- ${e}`).join('\n')
       : '',
   ];
+  if (focusNotes.length) lines.push('', '## Clip cận cảnh', '', ...focusNotes);
   writeFileSync(join(OUT, 'report.md'), lines.join('\n'));
   console.info(
     `[motion] ${issues.length} phát hiện, ${windows.length} đoạn → ${join(OUT, 'report.md')}`,

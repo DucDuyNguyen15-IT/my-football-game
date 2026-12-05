@@ -16,7 +16,7 @@ import {
 } from '@pitch/sim';
 import { eventPairs } from '../../features/pvp/netCore';
 import type { NetMatch } from '../../features/pvp/useNetMatch';
-import { motionEnabled, MotionRecorder } from '../render/motionLog';
+import { motionEnabled, MotionRecorder, type MotionFrame } from '../render/motionLog';
 import type { GraphicsSettings, MatchBridge } from '../bridge';
 import {
   CONTROL_KEYS,
@@ -40,7 +40,7 @@ import {
   type CameraState,
 } from '../render/camera';
 import { COLORS } from '../render/colors';
-import { animationEvents, heldBall, type HeldBall } from '../render/animation';
+import { animationEvents, heldBall, type AnimEvent, type HeldBall } from '../render/animation';
 import {
   chargeMeter,
   countdownRing,
@@ -236,6 +236,7 @@ export class MatchRenderer {
   /** Soi chuyển động (`?motion=1`, review C5): ghi từng khung đã vẽ vào `window.__motionLog`. */
   private motion: MotionRecorder | null = null;
   private frameMs = 0;
+  private focusHold: { id: string; until: number } | null = null;
   private camLook = { x: 0, y: 0, z: 0 };
   private readonly stingerEnabled =
     typeof window === 'undefined' ||
@@ -518,8 +519,7 @@ export class MatchRenderer {
     this.replayLabel?.remove();
     this.foulCall?.remove();
     delete (this.parent as HTMLElement & { __matchRenderer?: MatchRenderer }).__matchRenderer;
-    const w = window as Window & { __motionLog?: MotionRecorder };
-    if (this.motion && w.__motionLog === this.motion) delete w.__motionLog;
+    // Không xoá `window.__motionLog`: màn kết quả huỷ renderer ngay sau full_time, công cụ soi vẫn cần đọc log.
   }
 
   /**
@@ -527,6 +527,13 @@ export class MatchRenderer {
    * diễn tiếp khung bóng sống trước đó (`CutHold`) cho thấy pha bóng rồi mới khép stinger; còn lại khép
    * stinger ngay.
    */
+  /** Sự kiện hoạt ảnh của sim → model; cầu thủ khối (không có model) bỏ qua. */
+  private playAnim(e: AnimEvent): void {
+    const m = this.models.get(e.playerId);
+    if (e.clip === 'receive') m?.receive(e.foot, e.z);
+    else m?.trigger(e.clip);
+  }
+
   private triggerTransition(spec: TransitionSpec): void {
     if (!this.stingerEnabled) {
       // `?stinger=0`: không ai xoá khung giữ bàn thắng nữa → bỏ ngay, không kẹt hình (review L2).
@@ -805,8 +812,7 @@ export class MatchRenderer {
         this.curr = step(this.curr, input);
         this.accumulator -= TICK_DT;
         ticked = true;
-        for (const e of animationEvents(this.prev, this.curr))
-          if (e.clip !== 'receive') this.models.get(e.playerId)?.trigger(e.clip);
+        for (const e of animationEvents(this.prev, this.curr)) this.playAnim(e);
         if (isGoal(this.prev, this.curr)) {
           this.onGoal();
         } else {
@@ -869,8 +875,7 @@ export class MatchRenderer {
       // Khung vẽ chậm hơn 1/60 s hoặc con trỏ đuổi kịp thì nhảy qua vài tick: xét sự kiện từng cặp
       // để không mất clip sút/chuyền và hiệu ứng bàn thắng (C4 G1). Nhảy xa (rejoin) thì chỉ cặp cuối.
       for (const [a, b] of eventPairs(this.curr.tick, d, (t) => net.stateAt(t))) {
-        for (const e of animationEvents(a, b))
-          if (e.clip !== 'receive') this.models.get(e.playerId)?.trigger(e.clip);
+        for (const e of animationEvents(a, b)) this.playAnim(e);
         if (isGoal(a, b)) this.goalFx(a, b);
       }
       this.bridge?.onState(d.curr);
@@ -899,6 +904,19 @@ export class MatchRenderer {
       players[id] = [a.position.x, a.position.z, a.rotation.y, this.models.get(id)?.clipName ?? ''];
     const c = this.camera.position;
     const b = this.ball.position;
+    let focus: MotionFrame['focus'];
+    const thrower = this.curr.restart?.throwRunUp ? this.curr.restart.takerId : undefined;
+    const now = Date.now();
+    for (const id of this.actors.keys())
+      if (this.models.get(id)?.isReceiving) this.focusHold = { id, until: now + 1300 };
+    // Giữ người đỡ trong khung ~1,3 s sau lúc chạm để clip cận cảnh bám theo được cả pha.
+    const recv = this.focusHold && this.focusHold.until > now ? this.focusHold.id : undefined;
+    const fid = recv ?? thrower;
+    const fa = fid ? this.actors.get(fid) : undefined;
+    if (fid && fa) {
+      const v = new THREE.Vector3(fa.position.x, 0.9, fa.position.z).project(this.camera);
+      focus = { kind: recv ? 'receive' : 'throw', id: fid, sx: (v.x + 1) / 2, sy: (1 - v.y) / 2 };
+    }
     this.motion!.record({
       t: Date.now(),
       ms: this.frameMs,
@@ -914,6 +932,7 @@ export class MatchRenderer {
       look: [this.camLook.x, this.camLook.y, this.camLook.z],
       ball: [b.x, b.y, b.z],
       players,
+      focus,
     });
   }
 
@@ -980,8 +999,7 @@ export class MatchRenderer {
       const a = r.frames[i - 1];
       const b = r.frames[i];
       if (!a || !b) continue;
-      for (const e of animationEvents(a, b))
-        if (e.clip !== 'receive') this.models.get(e.playerId)?.trigger(e.clip);
+      for (const e of animationEvents(a, b)) this.playAnim(e);
     }
     if (r.crossedGoal) {
       const { ball } = r.frames[r.goalIndex] ?? this.curr;
