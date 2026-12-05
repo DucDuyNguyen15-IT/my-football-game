@@ -428,7 +428,6 @@ function MatchView({ difficulty, match, halfLengthSec, autopilot, onEnd, onQuit 
         <div className="hud">
           <div className="hud-top">
             <Scoreboard hud={hud} />
-            {hud.phase === 'half_time' && !autopilot && !paused && <HalfTimeStrip />}
             <StoppageBoard minutes={hud.stoppage} show={stoppageBoard} />
             <SubBoard info={subBoard} />
             {subQueued && (
@@ -439,6 +438,7 @@ function MatchView({ difficulty, match, halfLengthSec, autopilot, onEnd, onQuit 
             <EventStrip events={events} />
             {hud.shootout && <ShootoutPanel shootout={hud.shootout} />}
           </div>
+          {hud.phase === 'half_time' && !autopilot && !paused && <HalfTimeStrip />}
           <Minimap stateRef={latestState} />
           <div className="hud-tl">
             {hints && !autopilot && !hud.shootout && <PowerLegend />}
