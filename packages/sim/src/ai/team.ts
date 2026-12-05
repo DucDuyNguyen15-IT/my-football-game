@@ -73,6 +73,14 @@ const GK_MAX_Y = 2;
 /** Khối đội hình dịch theo bóng: x theo chừng này phần x của bóng, y theo chừng này phần y. */
 const BALL_FOLLOW_X = 0.55;
 const BALL_FOLLOW_Y = 0.35;
+/** Người giữ bóng ở hành lang cánh (|y| ≥ HALF_WIDTH − WING_BAND) và 1/3 cuối (cách vạch cuối ≤ BOX_THIRD; sân 60×40 m): đồng đội vào vòng cấm đón cross. */
+const WING_BAND = 7;
+const BOX_THIRD = 20;
+/** Số người xâm nhập tối đa; điểm đón (tương đối, y nhân dấu phía bóng s): cột gần, cột xa, điểm penalty. */
+const BOX_RUNNERS = 3;
+const BOX_SPOTS = [vec2(-4.5, 2), vec2(-4.5, -2.5), vec2(-9, -0.5)] as const;
+/** Người hỗ trợ gần: cách người giữ bóng chừng này (m), lùi về phía sau/trong. */
+const SUPPORT_GAP = 7;
 /** Dịch x thêm theo chế độ (m). */
 const MODE_SHIFT_X: Record<TeamMode, number> = { attack: 5, defend: -3, transition: 0 };
 /** Độ hung hăng 0 → lùi AGGRESSION_SHIFT_X/2, 1 → dâng AGGRESSION_SHIFT_X/2 (m). */
@@ -158,6 +166,13 @@ export function planTeam(input: TeamPlanInput): TeamPlan {
   const shiftX =
     ballRel.x * BALL_FOLLOW_X + MODE_SHIFT_X[mode] + (input.aggression - 0.5) * AGGRESSION_SHIFT_X;
   const widthK = mode === 'defend' ? DEFEND_WIDTH : 1;
+  const wing =
+    mode === 'attack' &&
+    !deadBall &&
+    owner?.team === team &&
+    Math.abs(ballRel.y) >= HALF_WIDTH - WING_BAND &&
+    ballRel.x >= HALF_LENGTH - BOX_THIRD;
+  const followY = wing ? 0.1 : BALL_FOLLOW_Y; // cánh: không dồn cả đội về phía bóng
   const anchors: Record<string, Vec2> = {};
   const roles: Record<string, AiRole> = {};
   for (const p of ai) {
@@ -170,7 +185,7 @@ export function planTeam(input: TeamPlanInput): TeamPlan {
       rel = vec2(
         clamp(at.x + shiftX, -HALF_LENGTH + OUTFIELD_MIN_DEPTH, HALF_LENGTH - ANCHOR_MARGIN),
         clamp(
-          at.y * widthK + ballRel.y * BALL_FOLLOW_Y,
+          at.y * widthK + ballRel.y * followY,
           -HALF_WIDTH + ANCHOR_MARGIN,
           HALF_WIDTH - ANCHOR_MARGIN,
         ),
@@ -178,6 +193,35 @@ export function planTeam(input: TeamPlanInput): TeamPlan {
       roles[p.id] = p.id === owner?.id ? 'carry' : 'hold';
     }
     anchors[p.id] = flip(rel, sign);
+  }
+
+  // Tấn công cánh: tiền đạo/tiền vệ trên cùng vào vòng cấm, một người hỗ trợ gần chuyền về.
+  if (wing) {
+    const s = ballRel.y >= 0 ? 1 : -1;
+    const lead = (p: PlayerState) => shape.get(p.slot)?.x ?? 0;
+    const runners = [...outfield]
+      .sort((a, b) => lead(b) - lead(a))
+      .slice(0, BOX_RUNNERS)
+      .sort((a, b) => (shape.get(b.slot)?.y ?? 0) * s - (shape.get(a.slot)?.y ?? 0) * s);
+    // Gần bóng nhất → cột gần, xa nhất → cột xa, giữa → penalty.
+    const order = runners.length === 2 ? [0, 1] : [0, 2, 1];
+    runners.forEach((p, i) => {
+      const spot = BOX_SPOTS[order[i]!]!;
+      anchors[p.id] = flip(vec2(HALF_LENGTH + spot.x, spot.y * s), sign);
+    });
+    const spot = flip(
+      vec2(
+        clamp(ballRel.x - SUPPORT_GAP * 0.8, -HALF_LENGTH, HALF_LENGTH),
+        ballRel.y - s * SUPPORT_GAP * 0.6,
+      ),
+      sign,
+    );
+    let sup: PlayerState | null = null;
+    for (const p of outfield) {
+      if (runners.includes(p)) continue;
+      if (sup === null || dist(p.pos, spot) < dist(sup.pos, spot)) sup = p;
+    }
+    if (sup) anchors[sup.id] = spot;
   }
 
   // Người áp sát: phòng ngự → gần người dẫn bóng nhất; bóng tự do → gần bóng nhất.
