@@ -237,6 +237,7 @@ export class MatchRenderer {
   /** Soi chuyển động (`?motion=1`, review C5): ghi từng khung đã vẽ vào `window.__motionLog`. */
   private motion: MotionRecorder | null = null;
   private frameMs = 0;
+  private locoFocusId: string | undefined;
   private focusHold: { id: string; until: number } | null = null;
   private camLook = { x: 0, y: 0, z: 0 };
   private readonly stingerEnabled =
@@ -531,7 +532,7 @@ export class MatchRenderer {
   /** Sự kiện hoạt ảnh của sim → model; cầu thủ khối (không có model) bỏ qua. */
   private playAnim(e: AnimEvent): void {
     const m = this.models.get(e.playerId);
-    if (e.clip === 'receive') m?.receive(e.foot, e.z);
+    if (e.clip === 'first_touch') m?.receive(e.foot, e.z);
     else m?.trigger(e.clip);
   }
 
@@ -917,6 +918,24 @@ export class MatchRenderer {
     if (fid && fa) {
       const v = new THREE.Vector3(fa.position.x, 0.9, fa.position.z).project(this.camera);
       focus = { kind: recv ? 'receive' : 'throw', id: fid, sx: (v.x + 1) / 2, sy: (1 - v.y) / 2 };
+    } else {
+      // Không có đỡ bóng / ném biên: soi di chuyển — người đang quay đầu, đi bộ, hoặc chạy dáng 1/2.
+      const kinds = ['walk', 'run', 'run_alt'] as const;
+      const want = kinds[Math.floor(now / 3000) % kinds.length]!;
+      let found: { kind: NonNullable<MotionFrame['focus']>['kind']; id: string } | undefined;
+      for (const id of this.actors.keys()) {
+        const c = this.models.get(id)?.clipName ?? '';
+        if (c.includes('_turn_')) found = { kind: 'turn', id };
+        else if (!found && c === want && (!this.locoFocusId || this.locoFocusId === id))
+          found = { kind: want, id };
+        if (found?.kind === 'turn' && c.endsWith('_180')) break;
+      }
+      this.locoFocusId = found && found.kind !== 'turn' ? found.id : undefined;
+      const a = found ? this.actors.get(found.id) : undefined;
+      if (found && a) {
+        const v = new THREE.Vector3(a.position.x, 0.9, a.position.z).project(this.camera);
+        focus = { kind: found.kind, id: found.id, sx: (v.x + 1) / 2, sy: (1 - v.y) / 2 };
+      }
     }
     this.motion!.record({
       t: Date.now(),

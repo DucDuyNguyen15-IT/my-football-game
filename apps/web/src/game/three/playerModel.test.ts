@@ -10,6 +10,7 @@ import {
   RECEIVE_UP_SEC,
   maskClip,
   receiveAmp,
+  receiveClipFor,
   receivePose,
   type PlayerModel,
 } from './playerModel';
@@ -252,5 +253,18 @@ describe('đỡ bóng dựng bằng code', () => {
     actor.trigger('pass');
     actor.update(0.1, p, state, 0);
     expect(left.quaternion.angleTo(new THREE.Quaternion())).toBeLessThan(0.01);
+  });
+});
+
+describe('receiveClipFor', () => {
+  it('bóng thấp → receive/stall, bóng cao → đỡ gối; chân trái dùng bản _l; tất định theo seed', () => {
+    expect(receiveClipFor(0.1, 'right', 0)).toBe('receive');
+    expect(receiveClipFor(0.1, 'right', 1)).toBe('stall');
+    expect(receiveClipFor(0.1, 'left', 2)).toBe('stall_alt_l');
+    expect(receiveClipFor(0.1, 'left', 3)).toBe('receive_l');
+    expect(receiveClipFor(RECEIVE_THIGH_Z, 'right', 0)).toBe('receive');
+    expect(receiveClipFor(1, 'right', 0)).toBe('knee_trap');
+    expect(receiveClipFor(1, 'left', 1)).toBe('knee_trap_alt_l');
+    expect(receiveClipFor(1, 'left', 3)).toBe(receiveClipFor(1, 'left', 3));
   });
 });

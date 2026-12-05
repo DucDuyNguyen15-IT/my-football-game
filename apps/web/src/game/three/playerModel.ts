@@ -13,9 +13,13 @@ import {
   diveClip,
   heldBall,
   locomotionFor,
+  turnClipFor,
+  withFoot,
+  TURN_MIN,
   type ClipName,
   type ClipSpeeds,
   type HeldBall,
+  type FootedClip,
 } from '../render/animation';
 import { KIT_REGION_BOUNDS, REGION, kitColors } from '../render/kit';
 import { COLORS } from '../render/colors';
@@ -213,7 +217,46 @@ const ONE_SHOT: Partial<Record<ClipName, OneShot>> = {
   gk_dive_high_right: { start: 0.35, speed: 1.4, fallback: 'gk_dive_right' },
   gk_throw: { start: 0.9, speed: 1.3 },
   gk_kick: { start: 1.47, speed: 1.3 },
+  // Clip quay (hông đã bỏ phần xoay dọc ở `pnpm assets`, web tự xoay người): phát nhanh để không trễ điều khiển.
+  walk_turn_left: { start: 0, speed: 1.6 },
+  walk_turn_right: { start: 0, speed: 1.6 },
+  walk_turn_180: { start: 0, speed: 1.5 },
+  run_turn_left: { start: 0, speed: 1.3 },
+  run_turn_right: { start: 0, speed: 1.3 },
+  run_turn_180: { start: 0, speed: 1.3 },
+  // Đỡ bóng bằng clip thật; bóng nội suy vào chân 0,15 s (`RECEIVE_UP_SEC`) nên `start` chọn để chân
+  // chạm bóng ~0,15–0,2 s sau khi phát (đo chân lên đỉnh): receive ~1,1 s, stall ~0,4 s, gối ~0,5 / 0,3 s.
+  receive: { start: 0.85, speed: 1.3, stop: 1.6 },
+  stall: { start: 0.1, speed: 1.5, stop: 0.9 },
+  stall_alt: { start: 0.1, speed: 1.5, stop: 0.9 },
+  knee_trap: { start: 0.15, speed: 1.8 },
+  knee_trap_alt: { start: 0.05, speed: 1.4 },
 };
+/** Clip quay: đang phát thì xoay người chậm hơn (khớp bước quay của clip) và không phát thêm clip quay. */
+const TURN_CLIPS = new Set<ClipName>([
+  'walk_turn_left',
+  'walk_turn_right',
+  'walk_turn_180',
+  'run_turn_left',
+  'run_turn_right',
+  'run_turn_180',
+]);
+const TURN_RATE_CLIP = 7;
+/** Clip bước (đi / jog / chạy) phải phát ít nhất chừng này (s) mới đổi sang clip bước khác. */
+const STRIDE_DWELL_SEC = 0.5;
+/** Sau mỗi clip quay nghỉ chừng này (s) mới được quay tiếp. */
+const TURN_COOLDOWN_SEC = 0.5;
+/** Đổi hướng gấp chỉ tính khi vừa di chuyển trong chừng này (s) — vận tốc sim qua 0 lúc quay đầu. */
+const TURN_RECENT_SEC = 0.4;
+/** Tốc độ (m/s) coi là đang di chuyển để có thể quay. */
+const TURN_MIN_SPEED = 1.2;
+const RECEIVE_CLIPS = new Set<ClipName>([
+  'receive',
+  'stall',
+  'stall_alt',
+  'knee_trap',
+  'knee_trap_alt',
+]);
 const FADE_SEC = 0.15;
 /** Clip có bản thay thế: phát xen kẽ để động tác lặp lại không giống hệt nhau. */
 const ALTERNATES: Partial<Record<ClipName, ClipName>> = {
@@ -229,7 +272,7 @@ const SPEED_JITTER = 0.08;
 const GROUNDED = new Set<ClipName>(['tackle', 'trip', 'get_up']);
 const MOVING_SPEED = 1;
 /** Clip chạy tiến (cùng kiểu chu kỳ bước): đổi qua lại thì giữ pha. */
-const STRIDE = new Set<ClipName>(['walk', 'jog', 'run']);
+const STRIDE = new Set<ClipName>(['walk', 'jog', 'run', 'run_alt']);
 /** Khung của clip `throw_in` giữ nguyên lúc chờ ném: hai tay cầm bóng trên đầu. */
 const THROW_IN_HOLD_SEC = 1.2;
 /** Khung cuối của clip `gk_catch`: hai tay khép ôm bóng trước ngực (đo: hai cổ tay cách 0,26 m, cao ~1 m). */
@@ -274,7 +317,21 @@ export function maskClip(clip: THREE.AnimationClip, lower: boolean): THREE.Anima
 }
 
 /** Clip di chuyển được lọc lấy chân cho người ném biên lấy đà (bóng giữ trên đầu). */
-const CARRY_LOWER = ['idle', 'gk_idle', 'walk', 'jog', 'run', 'jog_back'] as const;
+const CARRY_LOWER = [
+  'idle',
+  'gk_idle',
+  'walk',
+  'jog',
+  'run',
+  'run_alt',
+  'jog_back',
+  'strafe_left',
+  'strafe_right',
+  'jog_diag_fwd_left',
+  'jog_diag_fwd_right',
+  'jog_diag_back_left',
+  'jog_diag_back_right',
+] as const;
 
 const wrapAngle = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
 const tmpHand = new THREE.Vector3();
@@ -288,6 +345,13 @@ export const RECEIVE_HOLD_SEC = 0.08;
 export const RECEIVE_DOWN_SEC = 0.25;
 /** Bóng cao hơn mức này (m) → đỡ bằng đùi, không thì má trong (khớp `ReceiveEvent.z`). */
 export const RECEIVE_THIGH_Z = 0.5;
+
+/** Clip đỡ bóng theo độ cao `z` (m) và chân; `seed` chọn biến thể tất định (bóng cao → gối, thấp → má trong / giữ bóng). */
+export function receiveClipFor(z: number, foot: 'left' | 'right', seed: number): ClipName {
+  const kinds: readonly FootedClip[] =
+    z > RECEIVE_THIGH_Z ? ['knee_trap', 'knee_trap_alt'] : ['receive', 'stall', 'stall_alt'];
+  return withFoot(kinds[seed % kinds.length]!, foot);
+}
 
 const smooth = (x: number) => x * x * (3 - 2 * x);
 
@@ -353,6 +417,12 @@ export class ModelActor {
   private variant: number;
   /** Số giây liên tục sim báo đứng yên trong lúc clip lặp vẫn là clip di chuyển. */
   private slowSec = 0;
+  /** Số giây clip lặp hiện tại đã phát. */
+  private loopSec = 0;
+  /** Tốc độ gần nhất lúc còn di chuyển, và số giây trôi qua từ đó (cho clip quay). */
+  private recentSpeed = 0;
+  private sinceMoving = Infinity;
+  private turnCooldown = 0;
   private readonly team: TeamSide;
   private readonly isKeeper: boolean;
   private readonly playerId: string;
@@ -538,18 +608,34 @@ export class ModelActor {
 
   /** Đang trong động tác đỡ bóng (cho công cụ soi chuyển động). */
   get isReceiving(): boolean {
-    return this.receiving !== null;
+    return (
+      this.receiving !== null || (!!this.oneShot && RECEIVE_CLIPS.has(baseClip(this.oneShot.clip)))
+    );
   }
 
   /** Bắt đầu động tác đỡ bóng (sự kiện `receive` của sim); `z` = độ cao bóng lúc chạm. */
   receive(foot: 'left' | 'right', z: number): void {
+    const clip = receiveClipFor(z, foot, this.variant++);
+    // Model có clip đỡ bóng: phát clip (không đè clip một lần khác đang chạy); không thì dựng tư thế bằng code.
+    if (this.actions.has(baseClip(clip))) {
+      if (!this.oneShot) this.play(clip, 1);
+      return;
+    }
     this.receiving = { foot, z, t: 0 };
   }
 
   /** Mỗi khung hình: xoay người, chọn clip lặp theo vận tốc, chạy mixer. `dt` = 0 khi tạm dừng. */
   update(dt: number, p: PlayerState, state: MatchState, heading: number): void {
     const turn = wrapAngle(heading - this.root.rotation.y);
-    this.root.rotation.y += turn * Math.min(1, TURN_RATE * dt);
+    const turning = !!this.oneShot && TURN_CLIPS.has(this.oneShot.clip);
+    this.root.rotation.y += turn * Math.min(1, (turning ? TURN_RATE_CLIP : TURN_RATE) * dt);
+    const speed = Math.hypot(p.vel.x, p.vel.y);
+    if (speed >= TURN_MIN_SPEED) {
+      this.recentSpeed = speed;
+      this.sinceMoving = 0;
+    } else this.sinceMoving += dt;
+    // Đang quay thì chưa đếm nghỉ: thời gian nghỉ tính từ lúc clip quay kết thúc.
+    this.turnCooldown = turning ? TURN_COOLDOWN_SEC : Math.max(0, this.turnCooldown - dt);
 
     const held = heldBall(state);
     const throwing = isThrowing(held, p);
@@ -584,6 +670,21 @@ export class ModelActor {
       const dive = diveClip(p, state);
       if (dive) this.trigger(dive);
     }
+    // Đổi hướng gấp lúc đang chạy/đi: người còn lệch hướng mới quá `TURN_MIN` → clip quay (sim đã đặt vị trí, chỉ là hiển thị).
+    if (
+      !this.oneShot &&
+      !carrying &&
+      dt > 0 &&
+      this.turnCooldown === 0 &&
+      this.sinceMoving < TURN_RECENT_SEC &&
+      Math.abs(turn) >= TURN_MIN
+    ) {
+      const clip = turnClipFor(turn, this.recentSpeed, (c) => this.actions.has(c));
+      if (clip) {
+        this.play(clip, 1);
+        this.turnCooldown = TURN_COOLDOWN_SEC;
+      }
+    }
     let lean = 0;
     // Clip một lần (bắt bóng, sút…) chen vào thì đếm lại thời gian đứng từ đầu.
     if (this.oneShot && !carrying) this.slowSec = 0;
@@ -595,8 +696,17 @@ export class ModelActor {
       const stopping =
         IDLE_CLIPS.has(loco.clip) && current !== undefined && !IDLE_CLIPS.has(current);
       this.slowSec = stopping ? this.slowSec + dt : 0;
+      this.loopSec += dt;
+      // Đi ↔ jog ↔ chạy: tốc độ dao động quanh ngưỡng thì giữ clip hiện tại tới khi đã phát đủ lâu.
+      const dwell =
+        !!current &&
+        current !== loco.clip &&
+        STRIDE.has(current) &&
+        STRIDE.has(loco.clip) &&
+        this.loopSec < STRIDE_DWELL_SEC;
       // Dừng thoáng qua: giữ clip đang chạy (không đổi tốc độ phát) tới khi đứng đủ lâu.
-      const action = stopping && this.slowSec < IDLE_ENTER_SEC ? this.loop : table.get(loco.clip);
+      const action =
+        (stopping && this.slowSec < IDLE_ENTER_SEC) || dwell ? this.loop : table.get(loco.clip);
       if (action && action !== this.loop) {
         action.reset().setLoop(THREE.LoopRepeat, Infinity);
         // Đi ↔ chạy ↔ chạy nhanh: giữ nhịp bước (cùng pha chu kỳ) để chân không giật khi trộn.
@@ -607,8 +717,13 @@ export class ModelActor {
         action.fadeIn(FADE_SEC).play();
         this.loop?.fadeOut(FADE_SEC);
         this.loop = action;
+        this.loopSec = 0;
       }
       if (action && action === table.get(loco.clip)) action.timeScale = loco.timeScale;
+      else if (dwell && action) {
+        const base = this.speeds[current!] ?? 2.5;
+        action.timeScale = Math.min(2.2, Math.max(0.5, Math.hypot(p.vel.x, p.vel.y) / base));
+      }
     }
     this.mixer.update(dt);
     // Mixer ghi đè xoay xương mỗi khung nên cộng thêm sau đó; +X cục bộ của Spine = cúi về trước.

@@ -23,7 +23,12 @@ export interface MotionFrame {
   /** id → [x, z, rot, clip]. */
   players: Record<string, [number, number, number, string]>;
   /** Cầu thủ đang đỡ bóng / lấy đà ném biên + toạ độ màn hình (0..1) — để cắt clip cận cảnh (`MOTION_FOCUS`). */
-  focus?: { kind: 'receive' | 'throw'; id: string; sx: number; sy: number };
+  focus?: {
+    kind: 'receive' | 'throw' | 'turn' | 'walk' | 'run' | 'run_alt';
+    id: string;
+    sx: number;
+    sy: number;
+  };
 }
 
 export interface MotionLog {

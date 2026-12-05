@@ -15,7 +15,14 @@ import { GLTFExporter } from 'three/examples/jsm/exporters/GLTFExporter.js';
 import { mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { NodeIO } from '@gltf-transform/core';
 import { ALL_EXTENSIONS } from '@gltf-transform/extensions';
-import { dedup, meshopt, prune, resample, simplifyPrimitive, weld } from '@gltf-transform/functions';
+import {
+  dedup,
+  meshopt,
+  prune,
+  resample,
+  simplifyPrimitive,
+  weld,
+} from '@gltf-transform/functions';
 import { MeshoptEncoder, MeshoptSimplifier } from 'meshoptimizer';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
@@ -80,10 +87,23 @@ const FOOTED = {
   tackle: 'left',
   gk_kick: 'right',
   pass_alt: 'right',
+  // Đỡ bóng bằng chân (bản gốc đo ở soccer-pack): chạm bóng ~1,1 s (receive), ~0,4 s (stall), ~0,5 s (knee_trap).
+  receive: 'left',
+  stall: 'right',
+  stall_alt: 'right',
+  knee_trap: 'left',
+  knee_trap_alt: 'right',
 };
 
-/** Clip lật gương từ clip khác (không có bản đối xứng trong gói). */
-const MIRRORED = { gk_block_alt_right: 'gk_block_alt_left' };
+/**
+ * Clip lật gương từ clip khác (không có bản đối xứng trong gói). Clip quay chỉ tải một bên
+ * (Walking Left Turn, Running Right Turn) → bên kia lật gương.
+ */
+const MIRRORED = {
+  gk_block_alt_right: 'gk_block_alt_left',
+  walk_turn_right: 'walk_turn_left',
+  run_turn_left: 'run_turn_right',
+};
 
 /**
  * Bay người vươn cao (đẩy bóng sát xà) — không có trong gói Mixamo: chế từ clip bay người, nâng
@@ -100,7 +120,8 @@ function liftClip(clip, name) {
     const v = Float32Array.from(tr.values);
     for (let i = 0; i < tr.times.length; i++) {
       const t = tr.times[i];
-      if (t > t0 && t < t1) v[i * 3 + 1] += HIGH_DIVE_LIFT_CM * Math.sin((Math.PI * (t - t0)) / (t1 - t0));
+      if (t > t0 && t < t1)
+        v[i * 3 + 1] += HIGH_DIVE_LIFT_CM * Math.sin((Math.PI * (t - t0)) / (t1 - t0));
     }
     return new tr.constructor(tr.name, tr.times, v);
   });
@@ -131,12 +152,52 @@ function mirrorClip(clip, name) {
  */
 const OPTIONAL_CLIPS = {
   walk: ['walking', 'walk'],
-  run: ['fast run', 'running', 'run'],
+  // Hai dáng chạy: web chọn tất định theo id cầu thủ (`runStyleFor`). `run` = dáng 1 (có thể đặt `fast run`).
+  run: ['running-1', 'fast run', 'running', 'run'],
+  run_alt: ['running-2'],
+  walk_start: ['start walking'],
+  walk_stop: ['stop walking'],
+  walk_turn_left: ['walking left turn'],
+  walk_turn_180: ['walking turn 180'],
+  run_turn_right: ['running right turn'],
+  run_turn_180: ['running turn 180'],
+  // Trong soccer-pack, web chưa dùng từ trước. Chéo: (1) = tiến/lùi sang PHẢI nhân vật, (2) = sang TRÁI (đo hướng hông).
+  jog_diag_fwd_right: ['jog forward diagonal'],
+  jog_diag_fwd_left: ['jog forward diagonal (2)'],
+  jog_diag_back_right: ['jog backward diagonal'],
+  jog_diag_back_left: ['jog backward diagonal (2)'],
+  receive: ['receive soccerball'],
+  stall: ['stall soccerball (4)'],
+  stall_alt: ['stall soccerball (2)'],
+  knee_trap: ['kneeing soccerball'],
+  knee_trap_alt: ['kneeing soccerball (2)'],
 };
+
+/**
+ * Clip quay: Mixamo xoay hông quanh trục dọc (đến 180°) nhưng web đã tự xoay cả người về hướng chạy
+ * mới → bỏ phần xoay dọc của hông (giữ cúi/nghiêng và chân bước) kẻo quay hai lần rồi giật về.
+ */
+const TURN_CLIPS = new Set(['walk_turn_left', 'walk_turn_180', 'run_turn_right', 'run_turn_180']);
+function stripHipsYaw(clip) {
+  const hips = clip.tracks.find((t) => t.name.endsWith('Hips.quaternion'));
+  if (!hips) return;
+  const v = hips.values;
+  const q = new THREE.Quaternion();
+  const twist = new THREE.Quaternion();
+  for (let i = 0; i < v.length; i += 4) {
+    q.set(v[i], v[i + 1], v[i + 2], v[i + 3]);
+    twist.set(0, v[i + 1], 0, v[i + 3]).normalize();
+    q.premultiply(twist.invert());
+    v[i] = q.x;
+    v[i + 1] = q.y;
+    v[i + 2] = q.z;
+    v[i + 3] = q.w;
+  }
+}
 
 /** File `<tên>.fbx` đầu tiên khớp (không phân biệt hoa thường) trong các thư mục clip thêm. */
 function findOptional(names) {
-  for (const dir of [SRC, join(SRC, 'extra')]) {
+  for (const dir of [SRC, join(SRC, 'extra'), PACK]) {
     if (!existsSync(dir)) continue;
     const files = readdirSync(dir);
     for (const name of names) {
@@ -147,7 +208,19 @@ function findOptional(names) {
   return null;
 }
 /** Clip chạy/đi: đo tốc độ bước (m/s) từ dịch chuyển hông trước khi ghim, để web phát khớp chân. */
-const LOCOMOTION = new Set(['jog', 'jog_back', 'strafe_left', 'strafe_right', 'walk', 'run']);
+const LOCOMOTION = new Set([
+  'jog',
+  'jog_back',
+  'strafe_left',
+  'strafe_right',
+  'walk',
+  'run',
+  'run_alt',
+  'jog_diag_fwd_left',
+  'jog_diag_fwd_right',
+  'jog_diag_back_left',
+  'jog_diag_back_right',
+]);
 
 /** Node không có FileReader; GLTFExporter (binary) chỉ cần readAsArrayBuffer + onloadend. */
 globalThis.FileReader ??= class {
@@ -219,6 +292,7 @@ function addClip(name, path) {
     if (speed > 0.3) clipSpeeds[name] = Number(speed.toFixed(2));
   }
   pinInPlace(clip);
+  if (TURN_CLIPS.has(name)) stripHipsYaw(clip);
   if (!FOOTED[name]) {
     clips.push(clip);
     return;
@@ -238,12 +312,16 @@ for (const [name, file] of Object.entries(CLIPS)) {
   addClip(name, path);
 }
 const byName = (n) => clips.find((c) => c.name === n);
-for (const [name, from] of Object.entries(MIRRORED)) clips.push(mirrorClip(byName(from), name));
 for (const [name, from] of Object.entries(HIGH_DIVES)) clips.push(liftClip(byName(from), name));
 for (const [name, files] of Object.entries(OPTIONAL_CLIPS)) {
   const path = findOptional(files);
   if (path) addClip(name, path);
   else console.warn(`Bỏ qua clip "${name}": chưa có ${files.map((f) => `${f}.fbx`).join(' / ')}`);
+}
+for (const [name, from] of Object.entries(MIRRORED)) {
+  const src = byName(from);
+  if (src) clips.push(mirrorClip(src, name));
+  else console.warn(`Bỏ qua clip "${name}": thiếu clip gốc "${from}"`);
 }
 
 // Mixamo dùng cm; bọc ngoài một nhóm thu nhỏ 0,01 để model cao ~1,8 m.

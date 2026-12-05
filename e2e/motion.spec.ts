@@ -26,7 +26,7 @@ const MAX_CLIPS = Number(process.env.MOTION_MAX_CLIPS ?? 20);
 const TH = { ...DEFAULT_THRESHOLDS, ...JSON.parse(process.env.MOTION_THRESHOLDS ?? '{}') };
 const [VW, VH] = (process.env.MOTION_VIEW ?? '1280x720').split('x').map(Number) as [number, number];
 const VIEW = { width: VW, height: VH };
-/** `MOTION_FOCUS=receive,throw`: thêm clip cận cảnh (crop + chậm 0.5x) quanh lúc đỡ bóng / lấy đà ném biên. */
+/** `MOTION_FOCUS=receive,throw,turn,walk,run,run_alt`: thêm clip cận cảnh (crop + chậm 0.5x) quanh lúc đỡ bóng / lấy đà ném biên. */
 const FOCUS = (process.env.MOTION_FOCUS ?? '').split(',').filter(Boolean);
 const FOCUS_CLIPS = Number(process.env.MOTION_FOCUS_CLIPS ?? 4);
 

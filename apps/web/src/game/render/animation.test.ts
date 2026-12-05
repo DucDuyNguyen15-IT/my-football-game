@@ -15,6 +15,8 @@ import {
   diveClip,
   heldBall,
   locomotionFor,
+  runStyleFor,
+  turnClipFor,
 } from './animation';
 
 const base = (): MatchState => ({
@@ -109,6 +111,57 @@ describe('locomotionFor', () => {
     expect(back(-0.55, 'strafe_right')).toBe('strafe_right');
     expect(back(-0.2, 'jog_back')).toBe('strafe_right');
     expect(back(-0.8, 'strafe_right')).toBe('jog_back');
+  });
+});
+
+describe('dáng chạy / clip quay / chạy chéo', () => {
+  const p = (vel: { x: number; y: number }, id = 'home-P3') =>
+    ({ ...player(base(), 'home-P3'), id, vel, facing: v(1, 0) }) as PlayerState;
+
+  it('dáng chạy chọn tất định theo id và có cả hai dáng trong một đội', () => {
+    expect(runStyleFor('home-P3')).toBe(runStyleFor('home-P3'));
+    const ids = base().players.map((x) => x.id);
+    const styles = new Set(ids.map(runStyleFor));
+    expect(styles).toEqual(new Set(['run', 'run_alt']));
+    const alt = ids.find((id) => runStyleFor(id) === 'run_alt')!;
+    const speeds = { run: 4.5, run_alt: 5.7 };
+    expect(locomotionFor(p(v(5, 0), alt), speeds).clip).toBe('run_alt');
+    expect(locomotionFor(p(v(5, 0), alt), { run: 4.5 }).clip).toBe('run');
+  });
+
+  it('clip quay theo góc và tốc độ: trái/phải/180, đi bộ hay chạy', () => {
+    const all = () => true;
+    const deg = (d: number) => (d * Math.PI) / 180;
+    expect(turnClipFor(deg(40), 3, all)).toBeNull();
+    expect(turnClipFor(deg(90), 1.5, all)).toBe('walk_turn_left');
+    expect(turnClipFor(deg(-90), 1.5, all)).toBe('walk_turn_right');
+    expect(turnClipFor(deg(-90), 5, all)).toBe('run_turn_right');
+    expect(turnClipFor(deg(170), 5, all)).toBe('run_turn_180');
+    expect(turnClipFor(deg(-170), 1, all)).toBe('walk_turn_180');
+    // Thiếu clip của dáng đó thì dùng clip bên kia; thiếu cả hai thì không quay.
+    expect(turnClipFor(deg(90), 5, (c) => c === 'walk_turn_left')).toBe('walk_turn_left');
+    expect(turnClipFor(deg(90), 5, () => false)).toBeNull();
+  });
+
+  it('chạy chéo 30–60° dùng clip chéo khi có, không có thì như cũ', () => {
+    const speeds = {
+      jog_diag_fwd_left: 2.6,
+      jog_diag_fwd_right: 2.7,
+      jog_diag_back_left: 2.4,
+      jog_diag_back_right: 2.2,
+    };
+    const c = Math.SQRT1_2; // 45°
+    // Mặt +x: trái nhân vật là −y sim.
+    expect(locomotionFor(p(v(3 * c, -3 * c)), speeds).clip).toBe('jog_diag_fwd_left');
+    expect(locomotionFor(p(v(3 * c, 3 * c)), speeds).clip).toBe('jog_diag_fwd_right');
+    expect(locomotionFor(p(v(-3 * c, -3 * c)), speeds).clip).toBe('jog_diag_back_left');
+    expect(locomotionFor(p(v(-3 * c, 3 * c)), speeds).clip).toBe('jog_diag_back_right');
+    // Lệch ngang rung quanh 0: giữ bên đang phát, không lật trái/phải.
+    const wob = locomotionFor(p(v(3 * c, 0.3)), speeds, 'jog_diag_fwd_left');
+    expect(wob.clip).toBe('jog_diag_fwd_left');
+    expect(locomotionFor(p(v(3, 0.3)), speeds).clip).toBe('jog');
+    expect(locomotionFor(p(v(-3, 0.3)), speeds).clip).toBe('jog_back');
+    expect(locomotionFor(p(v(3 * c, 3 * c))).clip).toBe('jog');
   });
 });
 
