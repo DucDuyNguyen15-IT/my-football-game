@@ -56,7 +56,7 @@ describe('replayMatch', () => {
       const s = setup(seed, seed === 4);
       const { log, final } = playScriptedMatch(s, seed, { subAtTick: 3000 });
       expect(final.phase).toBe('full_time');
-      expect(final.substitutions).toHaveLength(1);
+      expect(final.substitutions.length).toBeGreaterThanOrEqual(1); // + thay người tự động của máy
       const r = replayMatch(s, log);
       expect(r.phase).toBe('full_time');
       expect(r.score).toEqual(final.score);
@@ -85,6 +85,6 @@ describe('golden hash (tất định số học)', () => {
     for (let i = 0; i < 3000; i++) {
       s = step(s, decodeInput((Math.imul((i >> 4) + 1, 2654435761) >>> 0) % 4608));
     }
-    expect(stateHash(s)).toBe(2432924556);
+    expect(stateHash(s)).toBe(4141665798);
   });
 });

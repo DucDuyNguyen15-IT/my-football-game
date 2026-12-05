@@ -718,6 +718,7 @@ export const en: Record<TranslationKey, string> = {
   'hud.evShootoutHit': 'Goal!',
   'hud.evShootoutMiss': 'Miss',
   'hud.evRestart': '{clock} {type} · {team}',
+  'hud.evDoubleTouch': '{clock} Double touch · {type} · {team}',
   'hud.foulPenalty': 'PENALTY FOUL',
   'hud.foul': 'FOUL',
   'hud.cardRedUpper': 'RED CARD',

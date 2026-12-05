@@ -297,6 +297,19 @@ export function decideRestartKick(
   }
   const pass = best(passOptions(taker, from, players, half));
   if (pass) return { action: passAction(pass), rng };
+  // Không có người nhận tốt: chuyền cho đồng đội gần nhất, không đá vào khoảng trống để tự đuổi
+  // theo bóng (chạm hai lần).
+  const mate = nearest(
+    from,
+    players.filter((p) => p.team === restart.team && p.id !== taker.id),
+  );
+  if (mate) {
+    const far = dist(from, mate.pos) > LOOSE_GROUND_DIST * 2;
+    return {
+      action: { type: 'pass', kind: far ? 'lob' : 'ground', to: mate.pos, targetId: mate.id },
+      rng,
+    };
+  }
   const kick = cpuRestartKick(restart, taker);
   const reach =
     kick.kind === 'lob'
