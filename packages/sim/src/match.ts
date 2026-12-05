@@ -1516,7 +1516,7 @@ function stepPlay(
         const sign = attackSign(me.team, state.half);
         const power = shotPower(shotChargeTicks);
         ({ ball, rng } = input.finesse
-          ? finesseShot(asKicker(me), ball.pos, sign, power, rng)
+          ? finesseShot(asKicker(me), ball.pos, sign, power, rng, input.move.y)
           : shootBall(asKicker(me), ball.pos, shotTarget(sign, input.move.y), power, rng));
         ballOwnerId = null;
         kickLock = lock(me.id);

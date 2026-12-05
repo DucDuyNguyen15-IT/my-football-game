@@ -1,6 +1,6 @@
-import { add, dot, length, scale, sub, vec2, type Vec2 } from '../math/vec2';
-import { GRAVITY, SPIN_CURL } from '../physics/ball';
-import { GOAL_WIDTH, HALF_LENGTH } from '../pitch';
+import { length, scale, sub, vec2, type Vec2 } from '../math/vec2';
+import { GRAVITY, stepBall } from '../physics/ball';
+import { HALF_LENGTH } from '../pitch';
 import { nextGaussian, type RngState } from '../rng';
 import { fatigueFactor, shotAngleErrFor, shotHeightErrFor, shotSpeedFor } from '../stats/params';
 import type { BallState, PlayerState, TeamSide } from '../types';
@@ -76,17 +76,44 @@ export function shootBall(
   };
 }
 
-/** Sút xoáy (Z+D): nhắm cách cột xa chừng này mét về phía trong khung thành. */
-export const FINESSE_POST_INSET = 0.9;
 /** Sút xoáy: lực tối đa chỉ bằng phần này của cú sút thường, sai số nhân hệ số này. */
 export const FINESSE_POWER_MULT = 0.85;
 export const FINESSE_ERROR_MULT = 0.8;
 /** Độ xoáy cạnh của cú sút xoáy (`BallSpin.side`). */
 export const FINESSE_SPIN = 0.8;
+/** |aimY| trên mức này thì đích lệch hẳn một bên: xoáy cong từ ngoài vào; dưới mức này xoáy theo chân thuận. */
+const FINESSE_AIM_DEADZONE = 0.3;
+/** Số vòng giải lặp góc phát (mỗi vòng mô phỏng một quỹ đạo không sai số). */
+const FINESSE_SOLVE_ITERS = 3;
+
+/** y của bóng khi tâm cắt vạch cuối phía `sign` (mô phỏng bằng chính stepBall, không rng). */
+function crossY(
+  from: Vec2,
+  aimY: number,
+  speed: number,
+  vz: number,
+  side: number,
+  sign: 1 | -1,
+): number {
+  const dir = sub(vec2(sign * HALF_LENGTH, aimY), from);
+  const d = scale(dir, speed / length(dir));
+  let b: BallState = { pos: from, vel: d, z: 0, vz, spin: { side, top: 0 } };
+  for (let i = 0; i < 6 * 60; i++) {
+    const next = stepBall(b, 'home').ball;
+    if (sign * next.pos.x >= HALF_LENGTH) {
+      const t = (sign * HALF_LENGTH - sign * b.pos.x) / (sign * (next.pos.x - b.pos.x) || 1);
+      return b.pos.y + (next.pos.y - b.pos.y) * t;
+    }
+    if (next.vel.x === 0 && next.vel.y === 0) return next.pos.y;
+    b = next;
+  }
+  return b.pos.y;
+}
 
 /**
- * Sút xoáy về góc xa (so với vị trí người sút) của khung thành phía `sign`: bóng được đá chếch ra
- * ngoài rồi cong vào nhờ xoáy cạnh. Độ lệch bù ≈ ½·SPIN_CURL·side·d²/v (bỏ qua xoáy giảm dần).
+ * Sút xoáy nhắm cùng điểm đích như sút thường (`shotTarget(sign, aimY)`). Đích lệch một bên khung
+ * thì bóng đá chếch ra NGOÀI phía đó rồi cong VÀO; đích giữa thì cong theo chân thuận (chân phải
+ * cong sang trái người sút). Góc phát giải lặp bằng mô phỏng quỹ đạo để bóng cắt vạch cuối sát đích.
  */
 export function finesseShot(
   shooter: PlayerState,
@@ -94,22 +121,33 @@ export function finesseShot(
   sign: 1 | -1,
   power: number,
   rng: RngState,
+  aimY = 0,
 ): { ball: BallState; rng: RngState } {
-  const farY = from.y >= 0 ? -1 : 1;
-  const target = vec2(sign * HALF_LENGTH, farY * (GOAL_WIDTH / 2 - FINESSE_POST_INSET));
-  const offset = sub(target, from);
-  const dist = length(offset);
+  const target = shotTarget(sign, aimY);
+  const dist = length(sub(target, from));
   const p = Math.max(MIN_SHOT_POWER, Math.min(1, Number.isFinite(power) ? power : 0));
   const pow = p * FINESSE_POWER_MULT;
-  if (dist === 0) return shootBall(shooter, from, target, pow, rng, FINESSE_ERROR_MULT);
-  const dir = scale(offset, 1 / dist);
-  const left = vec2(-dir.y, dir.x);
-  // Cong về phía giữa khung thành.
-  const centre = vec2(sign * HALF_LENGTH, 0);
-  const side = (dot(left, sub(centre, target)) >= 0 ? 1 : -1) * FINESSE_SPIN;
+  if (dist < 2 || sign * (HALF_LENGTH - sign * from.x) <= 0) {
+    return shootBall(shooter, from, target, pow, rng, FINESSE_ERROR_MULT);
+  }
+  // Bên phải người sút (quy ước kickFoot) là +y khi tấn công về +x; Magnus side > 0 cong sang phải.
+  const rightCoord = sign * target.y;
+  let curveRight: boolean;
+  if (Math.abs(aimY) > FINESSE_AIM_DEADZONE) curveRight = rightCoord < 0;
+  else {
+    const foot =
+      shooter.foot === 'both' ? kickFoot(shooter, from, sub(target, from)) : shooter.foot;
+    curveRight = foot === 'left';
+  }
+  const side = (curveRight ? 1 : -1) * FINESSE_SPIN;
   const speed = shotSpeedFor(shooter.stats.shooting) * Math.max(MIN_SHOT_POWER, pow);
-  const drift = (0.5 * SPIN_CURL * side * dist * dist) / speed;
-  const launch = add(target, scale(left, -drift));
-  const kicked = shootBall(shooter, from, launch, pow, rng, FINESSE_ERROR_MULT);
+  // Mô phỏng dùng vz danh định (không sai số), cùng công thức shootBall.
+  let launchY = target.y;
+  for (let i = 0; i < FINESSE_SOLVE_ITERS; i++) {
+    const ft = Math.max(length(sub(vec2(target.x, launchY), from)), 1) / speed;
+    const vz = Math.min(SHOT_MAX_VZ, Math.max(0, SHOT_AIM_HEIGHT / ft + 0.5 * GRAVITY * ft));
+    launchY -= crossY(from, launchY, speed, vz, side, sign) - target.y;
+  }
+  const kicked = shootBall(shooter, from, vec2(target.x, launchY), pow, rng, FINESSE_ERROR_MULT);
   return { ball: { ...kicked.ball, spin: { side, top: 0 } }, rng: kicked.rng };
 }
