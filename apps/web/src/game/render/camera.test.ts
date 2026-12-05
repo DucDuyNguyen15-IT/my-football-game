@@ -6,6 +6,8 @@ import {
   blendCamera,
   followCamera,
   initialCamera,
+  penaltyBlockers,
+  penaltyCamera,
   setPieceAim,
   setPieceCamera,
   flipCamera,
@@ -22,7 +24,11 @@ describe('setPieceAim', () => {
     readyTick: 0,
     ...over,
   });
-  const state = (r: Restart | null, autopilot = false) => ({ restart: r, half: 1 as const, autopilot });
+  const state = (r: Restart | null, autopilot = false) => ({
+    restart: r,
+    half: 1 as const,
+    autopilot,
+  });
 
   it('chỉ dùng cho đá phạt/phạt đền/phạt góc/phát bóng của đội người chơi', () => {
     for (const type of ['free_kick', 'penalty', 'corner', 'goal_kick'] as const) {
@@ -113,5 +119,43 @@ describe('flipCamera', () => {
     const f = flipCamera(cam);
     expect(f.look).toEqual(cam.look);
     expect(f.pos).toEqual({ x: 40, y: 20, z: -36 });
+  });
+});
+
+describe('phạt đền', () => {
+  const pen = {
+    type: 'penalty',
+    team: 'away',
+    spot: { x: 22, y: 0 },
+    takerId: 'a9',
+    startTick: 0,
+    readyTick: 0,
+  } as Restart;
+
+  it('dùng góc phạt đền cho cả đội khách và khi autopilot', () => {
+    const r = setPieceAim({ restart: pen, half: 1, autopilot: true });
+    expect(r).toMatchObject({ type: 'penalty' });
+    expect(r?.aim.x).toBeCloseTo(-1); // đội khách hiệp 1 đá về x âm
+  });
+
+  it('camera sau lưng, cao 3–4 m, lệch ngang, nhìn vào khung', () => {
+    const cam = penaltyCamera({ x: 22, y: 0 }, { x: 1, y: 0 });
+    expect(cam.pos.x).toBeLessThan(22);
+    expect(cam.pos.y).toBeGreaterThanOrEqual(3);
+    expect(cam.pos.y).toBeLessThanOrEqual(4);
+    expect(Math.abs(cam.pos.z)).toBeGreaterThan(1);
+    expect(cam.look.x).toBeCloseTo(HALF_LENGTH);
+  });
+
+  it('ẩn người đứng trên đường nhìn, giữ người sút và thủ môn', () => {
+    const cam = penaltyCamera({ x: 22, y: 0 }, { x: 1, y: 0 });
+    const onLine = { x: (cam.pos.x + cam.look.x) / 2, y: (cam.pos.z + cam.look.z) / 2 };
+    const players = [
+      { id: 'block', pos: onLine, position: 'MF' as const },
+      { id: 'taker', pos: onLine, position: 'FW' as const },
+      { id: 'gk', pos: onLine, position: 'GK' as const },
+      { id: 'far', pos: { x: 30, y: -15 }, position: 'DF' as const },
+    ];
+    expect([...penaltyBlockers(cam, players, 'taker')]).toEqual(['block']);
   });
 });
