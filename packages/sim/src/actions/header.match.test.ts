@@ -164,11 +164,16 @@ describe('đánh đầu trong trận', () => {
         s = {
           ...s,
           players: s.players.map((p) =>
-            p.id === mate ? { ...p, pos: vec2(0.3, 0.1), vel: ZERO } : p.id === ME ? { ...p, pos: vec2(10, 10) } : p,
+            p.id === mate
+              ? { ...p, pos: vec2(0.3, 0.1), vel: ZERO }
+              : p.id === ME
+                ? { ...p, pos: vec2(10, 10) }
+                : p,
           ),
           controlledId: { home: ME, away: '' },
         };
-        if (team === 'away') s = { ...s, humans: ['home', 'away'], controlledId: { home: ME, away: 'away-P5' } };
+        if (team === 'away')
+          s = { ...s, humans: ['home', 'away'], controlledId: { home: ME, away: 'away-P5' } };
         for (let n = 0; n < 60; n++) {
           s = step(s, NO_INPUT);
           expect(s.kickLock?.touch).toBeUndefined();

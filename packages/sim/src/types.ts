@@ -150,6 +150,12 @@ export interface Substitution {
 }
 
 /** Tình huống bóng chết đang chờ thực hiện. */
+/** Ô đứng cố định trong lúc chờ bóng chết. */
+export interface WallSlot {
+  pos: Vec2;
+  facing: Vec2;
+}
+
 export interface Restart {
   type: RestartType;
   /** Đội được hưởng. */
@@ -182,6 +188,11 @@ export interface Restart {
    * tick bắt đầu, lực, hướng và kiểu ném (S sệt / A bổng) đã chốt (`rules/restarts.ts`).
    */
   throwRunUp?: { startTick: number; power: number; dir: Vec2; kind: 'ground' | 'lob' };
+  /**
+   * Hàng rào đá phạt (+ thủ môn đứng lệch): ô đứng cố định tới khi bóng được đá (`rules/wall.ts`).
+   * Người chơi điều khiển một thành viên hàng rào thì vẫn bị giữ ở ô đó (đơn giản, chấp nhận).
+   */
+  wall?: Record<string, WallSlot>;
   /** Đá phạt do người thực hiện chạm bóng hai lần (HUD ghi lý do). */
   doubleTouch?: true;
 }
