@@ -11,6 +11,8 @@ export interface MatchBridge {
   onState(state: MatchState): void;
   /** Lấy (và xoá) các lệnh đang chờ; renderer gọi mỗi khung hình. */
   takeCommands?(): MatchCommand[];
+  /** Renderer báo có/không còn lệnh thay người xếp chờ bóng chết. */
+  onPendingSub?(pending: boolean): void;
   /** Nơi renderer ghi input theo tick + thay người để nộp kèm kết quả (SEC-07); renderer tự `reset()` lúc dựng. */
   recorder?: InputRecorder;
 }

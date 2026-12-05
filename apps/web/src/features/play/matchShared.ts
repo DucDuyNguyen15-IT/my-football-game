@@ -5,10 +5,14 @@ import type { GraphicsSettings } from '../../game/bridge';
 import { DEFAULT_GRAPHICS, parseGraphicsSettings } from '../../game/render/quality';
 import { useI18n } from '../../i18n/I18nContext';
 import { hudEvents, sameHud, toHudSnapshot, type HudSnapshot } from './hud';
-import type { ShownEvent } from './MatchHud';
+import type { ShownEvent, SubBoardInfo } from './MatchHud';
 
 export const EVENT_SHOW_MS = 3000;
 export const GOAL_BANNER_MS = 1200;
+/** Banner to "HẾT HIỆP 1" hiện chừng này ms rồi tắt (dải HalfTimeStrip vẫn giữ). */
+export const HALF_BANNER_MS = 3000;
+/** Bảng "THAY NGƯỜI" hiện chừng này ms. */
+export const SUB_BOARD_MS = 4000;
 /** Bảng bù giờ hiện nổi bật chừng này ms lúc hiệp bước vào bù giờ. */
 export const STOPPAGE_BOARD_MS = 4000;
 export const HINTS_SHOW_MS = 10_000;
@@ -64,6 +68,9 @@ export function useMatchHud(side: TeamSide = 'home') {
   const [events, setEvents] = useState<ShownEvent[]>([]);
   const [goalBanner, setGoalBanner] = useState(0);
   const [stoppageBoard, setStoppageBoard] = useState(false);
+  const [halfBanner, setHalfBanner] = useState(false);
+  const [subBoard, setSubBoard] = useState<SubBoardInfo | null>(null);
+  const nextSubBoardId = useRef(1);
   const lastHud = useRef<HudSnapshot | null>(null);
   const latestState = useRef<MatchState | null>(null);
   const nextEventId = useRef(1);
@@ -96,6 +103,22 @@ export function useMatchHud(side: TeamSide = 'home') {
         setStoppageBoard(true);
         later(STOPPAGE_BOARD_MS, () => setStoppageBoard(false));
       }
+      if (snap.phase === 'half_time' && last && last.phase !== 'half_time') {
+        setHalfBanner(true);
+        later(HALF_BANNER_MS, () => setHalfBanner(false));
+      }
+      // Bảng thay người: lần thay mới nhất (cả đội nhà, CPU, đối thủ PvP).
+      const newSub = last ? snap.substitutions.slice(last.substitutions.length).at(-1) : undefined;
+      if (newSub) {
+        const id = nextSubBoardId.current++;
+        setSubBoard({
+          id,
+          team: newSub.team,
+          inNumber: newSub.inNumber,
+          outNumber: newSub.outNumber,
+        });
+        later(SUB_BOARD_MS, () => setSubBoard((b) => (b?.id === id ? null : b)));
+      }
       for (const e of last ? hudEvents(last, snap, localeRef.current) : []) {
         const shown = { ...e, id: nextEventId.current++ };
         setEvents((list) => [...list, shown]);
@@ -115,6 +138,8 @@ export function useMatchHud(side: TeamSide = 'home') {
     events,
     goalBanner,
     stoppageBoard,
+    halfBanner,
+    subBoard,
     lastHud,
     latestState,
     later,

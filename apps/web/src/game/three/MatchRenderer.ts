@@ -9,7 +9,6 @@ import {
   createMatch,
   encodeInput,
   step,
-  substitute,
   type MatchSetup,
   type MatchState,
   type PlayerState,
@@ -89,6 +88,7 @@ import {
 } from '../render/quality';
 import { buildTransitionSpec, detectTransition, type TransitionSpec } from '../render/transition';
 import { CutHold, snapshotHold } from '../render/cutHold';
+import { flushPendingSub, queueSub, type PendingSub } from '../render/pendingSub';
 import { MatchStinger } from './stinger';
 
 /** Khung hình bị treo lâu (tab ẩn, debugger) thì bỏ bớt thời gian, không chạy dồn hàng trăm tick. */
@@ -162,6 +162,8 @@ function disposeTree(root: THREE.Object3D): void {
 export class MatchRenderer {
   private prev: MatchState;
   private curr: MatchState;
+  /** Lệnh thay người của đội nhà chờ bóng chết. */
+  private pendingSub: PendingSub | null = null;
   private accumulator = 0;
   private lastTime = 0;
   private raf = 0;
@@ -388,20 +390,24 @@ export class MatchRenderer {
     }
   }
 
-  /** Lệnh từ React (thay người) áp vào sim; lệnh sai luật bị sim từ chối, bỏ qua. */
+  /**
+   * Lệnh thay người từ React: hợp lệ về cấu trúc thì xếp chờ (một lệnh, lệnh mới thay lệnh cũ), chỉ áp khi
+   * sim cho phép (bóng chết). Chạy cả lúc tạm dừng nên bóng đang chết thì áp ngay khung sau như trước.
+   */
   private applyCommands(): void {
     // PvP: thay người đi qua WS (server áp ở khung có tick), client không tự áp.
     if (this.net) return;
-    const commands = this.bridge?.takeCommands?.() ?? [];
-    if (commands.length === 0) return;
-    for (const c of commands) {
-      const r = substitute(this.curr, 'home', c.outId, c.benchSlot);
-      if (r.ok) {
-        // Log ghi tick áp dụng = tick của state ngay trước khi thay (server thay trước `step` của tick đó).
-        this.bridge?.recorder?.sub(this.curr.tick, c.outId, c.benchSlot);
-        this.curr = r.state;
-      }
+    const before = this.pendingSub;
+    for (const c of this.bridge?.takeCommands?.() ?? []) {
+      this.pendingSub = queueSub(this.curr, this.pendingSub, c);
     }
+    const r = flushPendingSub(this.curr, this.pendingSub);
+    this.pendingSub = r.pending;
+    if (before !== this.pendingSub) this.bridge?.onPendingSub?.(this.pendingSub !== null);
+    if (!r.applied) return;
+    // Log ghi tick áp dụng = tick của state ngay trước khi thay (server thay trước `step` của tick đó).
+    this.bridge?.recorder?.sub(this.curr.tick, r.applied.outId, r.applied.benchSlot);
+    this.curr = r.state;
     // Người vào đứng đúng chỗ người ra: không nội suy từ tick trước.
     this.prev = this.curr;
     this.bridge?.onState(this.curr);

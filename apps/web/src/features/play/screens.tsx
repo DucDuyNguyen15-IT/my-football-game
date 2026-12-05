@@ -162,8 +162,12 @@ export function HalfTimeStrip() {
 }
 
 export interface PauseSubs {
-  /** Sim đang cho thay người (bóng chết, không phải lúc chờ phạt đền — PRD §5). */
+  /** Được chọn thay người (không luân lưu/chờ phạt đền/hết trận); bóng sống thì lệnh xếp chờ bóng chết. */
   allowed: boolean;
+  /** Bóng đang chết: lệnh có hiệu lực ngay. */
+  deadBall?: boolean;
+  /** Đã có lệnh xếp chờ. */
+  queued?: boolean;
   /** Đang chờ phạt đền / luân lưu: bóng chết nhưng vẫn không được thay. */
   penaltyPending?: boolean;
   left: number;
@@ -475,15 +479,18 @@ export function PauseMenu({
           aria-describedby="subs-hint"
           {...pick('subs')}
         >
-          {t('subs.title')}{' '}
-          <span className="tag">{t('subs.leftTag', { left: subs.left })}</span>
+          {t('subs.title')} <span className="tag">{t('subs.leftTag', { left: subs.left })}</span>
         </button>
         <span id="subs-hint" className="muted pause__hint">
           {subs.left === 0
             ? t('pause.subsOut')
             : subs.penaltyPending
               ? t('pause.subsPenalty')
-              : t('pause.subsDeadBall')}
+              : subs.queued
+                ? t('pause.subsQueued')
+                : subs.deadBall
+                  ? t('pause.subsDeadBall')
+                  : t('pause.subsLive')}
         </span>
         <button
           type="button"
@@ -687,8 +694,7 @@ function RewardBlock({
       <Coin value={`+${formatNumber(status.reward, locale)}`} />
       <span className="muted">
         {caption}
-        {matches &&
-          t('result.rewardedNum', { today: matches.today, limit: matches.limit })}
+        {matches && t('result.rewardedNum', { today: matches.today, limit: matches.limit })}
         {t('result.walletInline', { balance: formatNumber(status.balance, locale) })}
       </span>
     </div>

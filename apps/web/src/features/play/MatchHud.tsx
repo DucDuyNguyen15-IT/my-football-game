@@ -95,6 +95,43 @@ export function StoppageBoard({ minutes, show }: { minutes: number | null; show:
   );
 }
 
+export interface SubBoardInfo {
+  id: number;
+  team: TeamSide;
+  inNumber: number;
+  outNumber: number;
+}
+
+/** Bảng "THAY NGƯỜI" cùng kiểu bảng bù giờ: #vào / #ra và tên đội. `aria-live` đọc câu sự kiện có sẵn ở EventStrip nên bảng ẩn với trình đọc. */
+export function SubBoard({ info }: { info: SubBoardInfo | null }) {
+  const { t } = useI18n();
+  if (!info) return null;
+  return (
+    <div className="stoppage-board sub-board" aria-hidden="true">
+      <span className="label stoppage-board__label">{t('hud.subBoardTitle')}</span>
+      <span className="label stoppage-board__unit">{teamLabel(info.team)}</span>
+      <span className="display num stoppage-board__num sub-board__num">
+        <span className="sub-board__in">▲{info.inNumber}</span>{' '}
+        <span className="sub-board__out">▼{info.outNumber}</span>
+      </span>
+    </div>
+  );
+}
+
+/** Banner to giữa màn hình (VÀO!, HẾT HIỆP 1): một component cho cả đá với máy và PvP. */
+export function BigBanner({ text, detail, ms }: { text: string; detail?: string; ms: number }) {
+  return (
+    <div
+      className="goal-banner"
+      aria-hidden="true"
+      style={{ '--banner-ms': `${ms}ms` } as CSSProperties}
+    >
+      <span className="display goal-banner__text">{text}</span>
+      {detail && <span className="display num goal-banner__detail">{detail}</span>}
+    </div>
+  );
+}
+
 const MAX_DOTS = 5;
 
 /** Một chấm mỗi lượt sút (đủ 5 chấm, chưa sút thì rỗng); sudden death thì hiện thêm chấm. */

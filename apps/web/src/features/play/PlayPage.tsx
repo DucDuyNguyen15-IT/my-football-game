@@ -31,10 +31,14 @@ import {
   PowerLegend,
   Scoreboard,
   StoppageBoard,
+  SubBoard,
+  BigBanner,
   ShootoutPanel,
 } from './MatchHud';
 import {
   FULL_TIME_HOLD_MS,
+  GOAL_BANNER_MS,
+  HALF_BANNER_MS,
   HINTS_SHOW_MS,
   loadGraphics,
   saveGraphics,
@@ -313,8 +317,20 @@ function MatchView({ difficulty, match, halfLengthSec, autopilot, onEnd, onQuit 
     [difficulty, match, halfLengthSec, autopilot],
   );
 
-  const { hud, events, goalBanner, stoppageBoard, lastHud, latestState, later, updateHud } =
-    useMatchHud('home');
+  const {
+    hud,
+    events,
+    goalBanner,
+    stoppageBoard,
+    halfBanner,
+    subBoard,
+    lastHud,
+    latestState,
+    later,
+    updateHud,
+  } = useMatchHud('home');
+  const [subQueued, setSubQueued] = useState(false);
+  const penaltyWait = hud?.foulRestart?.type === 'penalty';
   const [hints, setHints] = useState(true);
   const [paused, setPausedState] = useState(false);
   const [showTutorial, setShowTutorial] = useState(
@@ -390,6 +406,7 @@ function MatchView({ difficulty, match, halfLengthSec, autopilot, onEnd, onQuit 
       recorder,
       isPaused: () => pausedRef.current,
       takeCommands: () => commands.current.splice(0),
+      onPendingSub: setSubQueued,
       onState: (state) => {
         updateHud(state, (snap) => {
           // Vừa thay người trong menu: cập nhật danh sách.
@@ -413,6 +430,12 @@ function MatchView({ difficulty, match, halfLengthSec, autopilot, onEnd, onQuit 
             <Scoreboard hud={hud} />
             {hud.phase === 'half_time' && !autopilot && !paused && <HalfTimeStrip />}
             <StoppageBoard minutes={hud.stoppage} show={stoppageBoard} />
+            <SubBoard info={subBoard} />
+            {subQueued && (
+              <span className="label hud-sub-pending" role="status">
+                {t('hud.subPending')}
+              </span>
+            )}
             <EventStrip events={events} />
             {hud.shootout && <ShootoutPanel shootout={hud.shootout} />}
           </div>
@@ -449,10 +472,13 @@ function MatchView({ difficulty, match, halfLengthSec, autopilot, onEnd, onQuit 
           }}
         />
       )}
-      {goalBanner > 0 && (
-        <div className="goal-banner" aria-hidden="true">
-          <span className="display goal-banner__text">{t('play.goalBanner')}</span>
-        </div>
+      {goalBanner > 0 && <BigBanner text={t('play.goalBanner')} ms={GOAL_BANNER_MS} />}
+      {halfBanner && hud && (
+        <BigBanner
+          text={t('hud.halfBanner')}
+          detail={`${hud.score.home} - ${hud.score.away}`}
+          ms={HALF_BANNER_MS}
+        />
       )}
       {paused && (
         <PauseMenu
@@ -471,9 +497,11 @@ function MatchView({ difficulty, match, halfLengthSec, autopilot, onEnd, onQuit 
             setPaused(false);
           }}
           subs={{
-            allowed: hud !== null && hud.subWindow !== 'closed',
-            penaltyPending:
-              hud !== null && (hud.foulRestart?.type === 'penalty' || hud.shootout !== null),
+            allowed:
+              hud !== null && hud.phase !== 'full_time' && hud.shootout === null && !penaltyWait,
+            deadBall: hud?.subWindow === 'open',
+            queued: subQueued,
+            penaltyPending: hud !== null && (penaltyWait || hud.shootout !== null),
             left: hud?.subsLeft ?? 0,
             options: subs,
             onSubstitute: (outId, benchSlot) =>
