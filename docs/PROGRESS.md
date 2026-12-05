@@ -4,6 +4,12 @@ Mỗi giai đoạn xong ghi 3–5 dòng: đã làm gì, quyết định nào đ�
 
 ---
 
+## Sửa gameplay theo góp ý playtest (2026-12-06)
+- Sửa theo `note.txt` của người dùng, 21 commit từ `5f45bb8`: ép thẻ không tốn xu; banner "HẾT HIỆP 1" to và dòng nhắc dưới màn hình; thay người chờ bóng chết; cầu thủ và thủ môn máy quay mặt về hướng đá; giao bóng kẹp phần sân nhà.
+- Tình huống cố định: luật chạm bóng hai lần, hàng rào đá phạt, ném biên (xoay tại chỗ, thanh lực, lấy đà), sút xoáy nhắm đích, đánh đầu bằng D có thanh lực, nhận bóng mượt, camera phạt đền. Thủ môn ôm bóng kẹp vòng cấm, W thả bóng. AI đồng đội xâm nhập vòng cấm ở cánh.
+- Golden hash đổi có chủ đích (`packages/sim/src/golden-hash.json`). Chi tiết từng cơ chế, hằng số và test bảo vệ: `docs/GAMEPLAY-NOTES.md`.
+- Còn bỏ ngỏ: hàng rào chưa cản được bóng (sim chưa có va chạm bóng–người); AI chưa tạt có chủ đích.
+
 ## PvP đá trực tiếp (2026-11-24) ✅ gộp main 47ab50d
 - Hai người đá thời gian thực qua WebSocket: lockstep 60 Hz do server giữ nhịp, sim bóng trên server quyết tỉ số ([ADR-0012](adr/0012-pvp-lockstep.md)). Phòng bằng mã 6 ký tự (giao hữu) và hàng chờ (có thưởng như máy Khó); đội nhà/khách tung đồng xu.
 - Rớt mạng quá 30 s/lần hoặc 60 s/trận bị xử thua; lệch mã băm lần hai bị xử thua; nghỉ giữa hiệp cần cả hai bấm chuyền; thưởng đúng một lần (`UNIQUE (pvp_match_id, user_id)`). Bảng mới `pvp_matches` (migration 0008) nên DB có 14 bảng.
