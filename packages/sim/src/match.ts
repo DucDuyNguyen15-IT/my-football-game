@@ -34,7 +34,8 @@ import {
   type PassKind,
 } from './actions/pass';
 import { attackSign, finesseShot, shootBall, shotPower, shotTarget } from './actions/shoot';
-import { keeperClaim, tryHeader } from './actions/header';
+import { headerKick, keeperClaim, tryHeader } from './actions/header';
+import { kickFoot } from './actions/foot';
 import { tryScissor } from './actions/volley';
 import {
   isFromBehind,
@@ -131,6 +132,7 @@ import {
 import {
   AI_STAND_TACKLE_COOLDOWN_TICKS,
   CONTAIN_DIST,
+  controlRadiusAt,
   GK_REACH_HEIGHT,
   KEEPER_WINDUP_TICKS,
   keeperReactionTicks,
@@ -307,6 +309,8 @@ function enterDeadBall(
     lastShot: null,
     shotChargeTicks: { home: 0, away: 0 },
     passCharge: { home: null, away: null },
+    aerialPending: { home: null, away: null },
+    firstTouch: null,
     tackleRecovery: {},
     standTackleCooldown: {},
     windup: null,
@@ -380,6 +384,8 @@ export function createMatch(setup: MatchSetup): MatchState {
     kickLock: null,
     shotChargeTicks: { home: 0, away: 0 },
     passCharge: { home: null, away: null },
+    aerialPending: { home: null, away: null },
+    firstTouch: null,
     controlledId: { home: '', away: '' },
     windup: null,
     passReceiver: noReceivers(),
@@ -411,6 +417,13 @@ function sanitizeInput(input: PlayerInput): PlayerInput {
 
 /** Người vừa chuyền/sút/mất bóng không chạm lại được bóng trong bấy nhiêu tick (0,2 s). */
 export const KICK_LOCK_TICKS = 12;
+/** Lệnh chờ đánh đầu / sút một chạm sau khi thả D: tối đa chừng này tick (0.3 s). */
+export const AERIAL_PENDING_TICKS = 18;
+/** Bóng bổng/đường chuyền cách người chơi không quá chừng này (m) thì giữ D chuyển sang nạp lực đón bóng. */
+export const AERIAL_INCOMING_RADIUS = 8;
+/** Đỡ bóng mượt: số tick bóng nội suy về điểm dẫn bóng, và hệ số giảm tốc của người đỡ. */
+export const RECEIVE_TICKS = 9;
+export const RECEIVE_MOVE_SCALE = 0.5;
 /** Chuyền thấp không có người nhận trong hướng bấm thì bóng đi chừng này mét. */
 const LOOSE_PASS_DIST = 15;
 /** Chuyền bổng không có người nhận thì bóng đi chừng này phần tầm chuyền bổng. */
@@ -877,6 +890,8 @@ function whistle(state: MatchState, phase: 'half_time' | 'full_time'): MatchStat
     kickLock: null,
     shotChargeTicks: { home: 0, away: 0 },
     passCharge: { home: null, away: null },
+    aerialPending: { home: null, away: null },
+    firstTouch: null,
     windup: null,
     passReceiver: noReceivers(),
     backPass: null,
@@ -1278,6 +1293,8 @@ function stepDeadBall(
       lastTouchTeam: restart.team,
       shotChargeTicks: { home: 0, away: 0 },
       passCharge: { home: null, away: null },
+      aerialPending: { home: null, away: null },
+      firstTouch: null,
       shots: kicked.shot ? addShot(state.shots, restart.team) : state.shots,
       lastShot,
       input: inputs,
@@ -1334,6 +1351,8 @@ function stepDeadBall(
     ai,
     shotChargeTicks: { home: 0, away: 0, [restart.team]: shotChargeTicks },
     passCharge: { home: null, away: null, [restart.team]: passCharge },
+    aerialPending: { home: null, away: null },
+    firstTouch: null,
     stoppage: { ...state.stoppage, overrunTicks: state.stoppage.overrunTicks + overrun },
     input: inputs,
   };
@@ -1386,6 +1405,8 @@ function stepPlay(
   const controlledId = { ...state.controlledId };
   const shotChargeTicks = { ...state.shotChargeTicks };
   const passCharge = { ...state.passCharge };
+  const aerialPending = { ...state.aerialPending };
+  let firstTouch = state.firstTouch;
   let { lastShot, lastTouchTeam, lastTackle } = state;
   const byId = (id: string) => state.players.find((p) => p.id === id);
   const lock = (playerId: string) => ({ playerId, untilTick: tick + KICK_LOCK_TICKS });
@@ -1459,7 +1480,12 @@ function stepPlay(
     const me = myId === null ? undefined : byId(myId);
     let shotChargeTicks = shotCharge[team];
     let passCharge = passCharges[team];
+    const pend = aerialPending[team];
+    if (pend && (ballOwnerId !== null || tick > pend.untilTick || pend.playerId !== myId)) {
+      aerialPending[team] = null;
+    }
     if (me && ballOwnerId === me.id && !windup) {
+      aerialPending[team] = null;
       // S/A/W: bấm bắt đầu nạp lực chuyền/chọc khe, giữ thì lực tăng, nhả mới đá (đang nạp sút thì bỏ
       // qua). Thủ môn ôm bóng không chọc khe.
       const canStart = !passCharge && shotChargeTicks === 0;
@@ -1583,8 +1609,22 @@ function stepPlay(
         backPass = kickedBy(me);
       }
     } else {
+      const wasCharging = shotChargeTicks;
       shotChargeTicks = 0;
       passCharge = null;
+      // Đón bóng bổng: bóng tự do đang tới người này (đường chuyền nhắm cho họ, hoặc bóng cao ở gần)
+      // thì giữ D = nạp lực (bóng đang ở chân đối thủ thì giữ D vẫn là áp sát/tắc như cũ).
+      const aerial =
+        me !== undefined &&
+        me.position !== 'GK' &&
+        !keeperHolds &&
+        !windup &&
+        ballOwnerId === null &&
+        tackleRecovery[me.id] === undefined;
+      const incoming =
+        aerial &&
+        (passReceiver[team]?.playerId === me.id ||
+          (ball.z > CONTROL_HEIGHT && length(sub(ball.pos, me.pos)) <= AERIAL_INCOMING_RADIUS));
       // Nút chuyền bổng (A) khi không có bóng = xoạc.
       if (me && !keeperHolds && pressed('lob') && tackleRecovery[me.id] === undefined) {
         const tackle = resolveTackle(state.players, me, ball, ballOwnerId, rng, CONTROL_HEIGHT);
@@ -1628,6 +1668,19 @@ function stepPlay(
           }
         }
         lastTackle = tackleOf(reaction);
+      } else if (me && aerial && input.shoot && (wasCharging > 0 || incoming)) {
+        shotChargeTicks = wasCharging + 1;
+        aerialPending[team] = null;
+      } else if (me && aerial && !input.shoot && wasCharging > 0) {
+        // Thả D: đánh đầu / sút một chạm xét ở bước 6 khi bóng vào tầm, chờ tối đa AERIAL_PENDING_TICKS.
+        aerialPending[team] = {
+          playerId: me.id,
+          untilTick: tick + AERIAL_PENDING_TICKS,
+          power: shotPower(wasCharging),
+          aimY: input.move.y,
+          finesse: input.finesse,
+          dir: length(input.move) > 0 ? normalize(input.move) : null,
+        };
       } else if (
         me &&
         !keeperHolds &&
@@ -1783,6 +1836,9 @@ function stepPlay(
     passReceiver = noReceivers();
   }
   const receiving = passReceiver.home ?? passReceiver.away;
+  // Đang đỡ bóng: người giữ bóng giảm tốc.
+  const calm = (p: PlayerState, move: Vec2): Vec2 =>
+    firstTouch?.playerId === p.id && ballOwnerId === p.id ? scale(move, RECEIVE_MOVE_SCALE) : move;
   let players = separatePlayers(
     state.players.map((p) => {
       if (p.id === slidingId) return slideStep(slideTackle(p));
@@ -1798,12 +1854,15 @@ function stepPlay(
         const m = arrive(p, interceptPoint(ball, p, CONTROL_HEIGHT), true);
         return stepPlayer(p, m.move, m.sprint);
       }
-      if (p.id === human[p.team]) return stepPlayer(p, controlledMove(p), inputs[p.team].sprint);
-      if (p.id === carrierMove?.id) return stepPlayer(p, carrierMove.move, carrierMove.sprint);
+      if (p.id === human[p.team])
+        return stepPlayer(p, calm(p, controlledMove(p)), inputs[p.team].sprint);
+      if (p.id === carrierMove?.id) {
+        return stepPlayer(p, calm(p, carrierMove.move), carrierMove.sprint);
+      }
       const dive = diving(p);
       if (dive) return diveStep(p, dive);
       const m = moveOf(p);
-      const moved = stepPlayer(p, m.move, m.sprint);
+      const moved = stepPlayer(p, calm(p, m.move), m.sprint);
       return p.position === 'GK' && ballOwnerId !== p.id && p.id !== human[p.team]
         ? keeperFacing(moved, ball.pos, state.half)
         : moved;
@@ -1850,7 +1909,20 @@ function stepPlay(
   const owner = ballOwnerId === null ? undefined : players.find((p) => p.id === ballOwnerId);
   let event: BallEvent | null;
   if (owner) {
-    const dribbled = dribbleBall(owner);
+    let dribbled = dribbleBall(owner);
+    const age = firstTouch ? tick - firstTouch.startTick : RECEIVE_TICKS;
+    if (firstTouch && firstTouch.playerId === owner.id && age < RECEIVE_TICKS) {
+      // Đỡ bóng: ease-out từ chỗ chạm về điểm dẫn bóng, bóng hạ dần xuống cỏ.
+      const left = 1 - age / RECEIVE_TICKS;
+      const a = 1 - left * left;
+      dribbled = {
+        ...dribbled,
+        pos: add(scale(firstTouch.from.pos, 1 - a), scale(dribbled.pos, a)),
+        z: firstTouch.from.z * (1 - a),
+      };
+    } else {
+      firstTouch = null;
+    }
     event = exitEvent(ball, dribbled, attackingPlusX);
     ball = dribbled;
   } else {
@@ -1870,6 +1942,8 @@ function stepPlay(
     kickLock,
     shotChargeTicks,
     passCharge,
+    aerialPending,
+    firstTouch,
     controlledId,
     windup,
     passReceiver,
@@ -1911,12 +1985,14 @@ function stepPlay(
     // hai lần); người chơi đang cầm người đó mà chạm thì bị phạt.
     const rt = state.restartToucher;
     const shunned = rt !== null && rt !== human.home && rt !== human.away ? rt : null;
-    // Người đang điều khiển chỉ đánh đầu / móc bóng khi giữ D; không bấm thì để bóng rơi xuống chân đỡ.
+    // Người chơi không tự đánh đầu: chỉ đánh đầu / sút một chạm theo lệnh thả D (aerialPending);
+    // móc bóng (volley) thì vẫn khi đang giữ D nạp lực.
     const aerialOk = (p: PlayerState) =>
-      !aerialLocked &&
-      p.id !== kickLock?.playerId &&
-      p.id !== shunned &&
-      (p.id !== human[p.team] || inputs[p.team].shoot);
+      !aerialLocked && p.id !== kickLock?.playerId && p.id !== shunned && p.id !== human[p.team];
+    // Người chơi đang nạp lực đón bóng / giữ lệnh chờ thì không tự bắt dính bóng bằng chân.
+    const holdsKick = (p: PlayerState) =>
+      p.id === human[p.team] &&
+      (shotChargeTicks[p.team] > 0 || aerialPending[p.team]?.playerId === p.id);
     // Bóng bổng ngang hông–vai sát cầu thủ tấn công giỏi trong vòng cấm: có thể móc bóng.
     const volley = tryScissor(
       players,
@@ -1924,7 +2000,14 @@ function stepPlay(
       ball,
       state.ball,
       state.half,
-      (p) => aerialOk(p) && !down(p) && p.position !== 'GK',
+      (p) =>
+        (aerialOk(p) ||
+          (p.id === human[p.team] && shotChargeTicks[p.team] > 0 && inputs[p.team].shoot)) &&
+        !aerialLocked &&
+        p.id !== kickLock?.playerId &&
+        p.id !== shunned &&
+        !down(p) &&
+        p.position !== 'GK',
       rng,
     );
     rng = volley.rng;
@@ -1948,17 +2031,7 @@ function stepPlay(
     const claim = lastShot
       ? null
       : keeperClaim(up, ball, state.half, kickLock?.playerId ?? null, backPass);
-    const header = claim
-      ? null
-      : tryHeader(
-          up,
-          ball,
-          state.half,
-          aerialOk,
-          (p) =>
-            p.id === human[p.team] && length(inputs[p.team].move) > 0 ? inputs[p.team].move : null,
-          rng,
-        );
+    const header = claim ? null : tryHeader(up, ball, state.half, aerialOk, rng);
     if (header) {
       const h = header.header;
       return {
@@ -1973,7 +2046,56 @@ function stepPlay(
         lastShot: shotFrom(header.shot, h.team, tick),
       };
     }
-    const capturer = claim ? claim.id : findCapturer(up, ball, kickLock?.playerId ?? null);
+    // Lệnh chờ của người chơi (đã thả D): bóng vào tầm đầu → đánh đầu; vào tầm chân → sút một chạm.
+    for (const team of humanTeams) {
+      const pend = aerialPending[team];
+      const p = pend && up.find((q) => q.id === pend.playerId);
+      if (!pend || !p || claim || aerialLocked || p.id === kickLock?.playerId) continue;
+      const sign = attackSign(p.team, state.half);
+      if (ball.z > CONTROL_HEIGHT) {
+        const hk = headerKick(p, ball, state.half, rng, pend);
+        if (!hk) continue;
+        aerialPending[team] = null;
+        return {
+          ...played,
+          rng: hk.rng,
+          backPass: null,
+          ball: hk.ball,
+          kickLock: { ...lock(p.id), touch: 'header' },
+          passReceiver: noReceivers(),
+          lastTouchTeam: p.team,
+          shots: hk.shot ? addShot(shots, p.team) : shots,
+          lastShot: shotFrom(hk.shot, p.team, tick),
+        };
+      }
+      if (
+        length(sub(ball.pos, p.pos)) <=
+        controlRadiusAt(p.stats.dribbling, length(sub(ball.vel, p.vel)))
+      ) {
+        aerialPending[team] = null;
+        const kick = pend.finesse
+          ? finesseShot(asKicker(p), ball.pos, sign, pend.power, rng, pend.aimY)
+          : shootBall(asKicker(p), ball.pos, shotTarget(sign, pend.aimY), pend.power, rng);
+        return {
+          ...played,
+          rng: kick.rng,
+          backPass: kickedBy(p),
+          ball: { ...kick.ball, z: ball.z },
+          kickLock: lock(p.id),
+          passReceiver: noReceivers(),
+          lastTouchTeam: p.team,
+          shots: addShot(shots, p.team),
+          lastShot: shotFrom(true, p.team, tick),
+        };
+      }
+    }
+    const capturer = claim
+      ? claim.id
+      : findCapturer(
+          up.filter((p) => !holdsKick(p)),
+          ball,
+          kickLock?.playerId ?? null,
+        );
     let captured = capturer === null ? undefined : players.find((p) => p.id === capturer);
     // Bóng lao nhanh có thể chạm chân bật ra thay vì dính (chỉ gieo khi đủ nhanh để bóng chậm
     // không làm lệch chuỗi ngẫu nhiên). Thủ môn bắt bằng tay thì không.
@@ -2002,7 +2124,19 @@ function stepPlay(
       if (trapOut) return exitPlay(trapOut, captured.team);
       ballOwnerId = captured.id;
       lastShot = null;
-      ball = dribbled;
+      if (claim) {
+        ball = dribbled;
+      } else {
+        // Đỡ bóng mượt: bóng ở nguyên chỗ chạm, các tick sau nội suy về điểm dẫn bóng (bước 4).
+        firstTouch = {
+          playerId: captured.id,
+          startTick: tick,
+          from: { pos: ball.pos, z: ball.z },
+          foot: kickFoot(captured, ball.pos, captured.facing),
+          height: ball.z,
+        };
+        ball = { pos: ball.pos, z: ball.z, vel: captured.vel, vz: 0 };
+      }
       if (isHuman(state, captured.team)) controlledId[captured.team] = captured.id;
     }
   }
@@ -2016,6 +2150,7 @@ function stepPlay(
     backPass,
     ball,
     ballOwnerId,
+    firstTouch,
     ownerSinceTick: ballOwnerId === state.ballOwnerId ? state.ownerSinceTick : tick,
     kickLock,
     controlledId,

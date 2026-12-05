@@ -747,7 +747,10 @@ export const en: Record<TranslationKey, string> = {
   'ctrl.aimKey': 'Shift + Arrows',
   'ctrl.aimDesc': 'Free kick/corner: adjust ball contact point',
   'ctrl.throwKey': '← / → + S (hold)',
-  'ctrl.throwDesc': 'Throw-in: ←/→ turn, hold S to charge (high power = run-up), release to throw; A = high throw',
+  'ctrl.throwDesc':
+    'Throw-in: ←/→ turn, hold S to charge (high power = run-up), release to throw; A = high throw',
+  'ctrl.aerialKey': 'D (lofted ball)',
+  'ctrl.aerialDesc': 'Lofted ball: hold D to charge, release to head / one-touch shot',
   'ctrl.pause': 'Pause',
   'hint.soAngle': 'Aim angle',
   'hint.soShoot': 'Hold to charge, release to shoot',

@@ -745,7 +745,10 @@ export const vi = {
   'ctrl.aimKey': 'Shift + mũi tên',
   'ctrl.aimDesc': 'Đá phạt/phạt góc: chỉnh điểm chạm bóng',
   'ctrl.throwKey': '← / → + S (giữ)',
-  'ctrl.throwDesc': 'Ném biên: ←/→ xoay hướng, giữ S nạp lực (lực cao thì lấy đà), nhả để ném; A = ném bổng',
+  'ctrl.throwDesc':
+    'Ném biên: ←/→ xoay hướng, giữ S nạp lực (lực cao thì lấy đà), nhả để ném; A = ném bổng',
+  'ctrl.aerialKey': 'D (bóng bổng)',
+  'ctrl.aerialDesc': 'Bóng bổng: giữ D nạp lực, thả để đánh đầu / sút một chạm',
   'ctrl.pause': 'Tạm dừng',
   'hint.soAngle': 'Chọn góc',
   'hint.soShoot': 'Giữ để nạp lực, nhả để sút',

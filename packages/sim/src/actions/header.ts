@@ -42,16 +42,71 @@ export function keeperClaim(
   return null;
 }
 
+/** Người chơi nạp lực rồi thả D: lực 0.3–1, hướng sút `aimY` (-1…1), hướng mũi tên `dir` (null = hướng tấn công). */
+export interface HumanHeader {
+  power: number;
+  aimY: number;
+  dir: Vec2 | null;
+}
+
+/**
+ * Cầu thủ `p` đánh đầu bóng `ball` nếu bóng trong cửa sổ độ cao và tầm với, null nếu không. Trong
+ * vòng cấm đối phương: sút (đích ngẫu nhiên khi AI; `human` thì về `shotTarget(sign, aimY)` với lực
+ * đã nạp); ngoài đó: chuyền theo hướng tấn công / mũi tên, tốc độ theo lực của người chơi.
+ */
+export function headerKick(
+  p: PlayerState,
+  ball: BallState,
+  half: 1 | 2,
+  rng: RngState,
+  human?: HumanHeader,
+): { ball: BallState; shot: boolean; rng: RngState } | null {
+  if (ball.z <= CONTROL_HEIGHT || ball.z > HEADER_MAX_Z) return null;
+  if (length(sub(ball.pos, p.pos)) > HEADER_REACH) return null;
+  const sign = attackSign(p.team, half);
+  if (isInPenaltyArea(p.pos, sign)) {
+    let aimY: number;
+    let power = HEADER_SHOT_POWER;
+    if (human) {
+      aimY = human.aimY;
+      power = human.power;
+    } else {
+      const [aim, r0] = nextFloat(rng);
+      rng = r0;
+      aimY = aim * 2 - 1;
+    }
+    const target = shotTarget(sign, aimY);
+    const kicked = shootBall(p, ball.pos, target, power, rng, HEADER_SHOT_ERROR_MULT);
+    // Bóng rời đầu ở độ cao đang bay: bớt vận tốc đứng để bóng cắm xuống khung thành.
+    const flight = Math.max(length(sub(target, ball.pos)), 1) / length(kicked.ball.vel);
+    return {
+      ball: { ...kicked.ball, z: ball.z, vz: kicked.ball.vz - ball.z / flight },
+      shot: true,
+      rng: kicked.rng,
+    };
+  }
+  const wanted = (human ? human.dir : null) ?? add(vec2(sign, 0), p.facing);
+  const dir = normalize(length(wanted) > 0 ? wanted : vec2(sign, 0));
+  const [g, r1] = nextGaussian(rng);
+  const across = vec2(-dir.y, dir.x);
+  const out = normalize(add(dir, scale(across, g * HEADER_PASS_SPREAD)));
+  const speed = human ? HEADER_PASS_SPEED * (0.5 + human.power) : HEADER_PASS_SPEED;
+  return {
+    ball: { pos: ball.pos, z: ball.z, vz: HEADER_PASS_VZ, vel: scale(out, speed) },
+    shot: false,
+    rng: r1,
+  };
+}
+
 /**
  * Cầu thủ (không phải thủ môn) gần bóng nhất trong tầm đánh đầu. Trong vòng cấm đối phương thì đánh
- * đầu về khung thành, ngoài đó thì đánh đầu theo hướng tấn công (hoặc `dirOf` — hướng người chơi bấm).
+ * đầu về khung thành, ngoài đó thì đánh đầu theo hướng tấn công. Chỉ dùng cho AI: người chơi đánh đầu bằng `headerKick`.
  */
 export function tryHeader(
   players: readonly PlayerState[],
   ball: BallState,
   half: 1 | 2,
   eligible: (p: PlayerState) => boolean,
-  dirOf: (p: PlayerState) => Vec2 | null,
   rng: RngState,
 ): { header: PlayerState; ball: BallState; shot: boolean; rng: RngState } | null {
   if (ball.z <= CONTROL_HEIGHT || ball.z > HEADER_MAX_Z) return null;
@@ -66,29 +121,7 @@ export function tryHeader(
     }
   }
   if (!best) return null;
-  const sign = attackSign(best.team, half);
-  if (isInPenaltyArea(best.pos, sign)) {
-    const [aim, r1] = nextFloat(rng);
-    const target = shotTarget(sign, aim * 2 - 1);
-    const kicked = shootBall(best, ball.pos, target, HEADER_SHOT_POWER, r1, HEADER_SHOT_ERROR_MULT);
-    // Bóng rời đầu ở độ cao đang bay: bớt vận tốc đứng để bóng cắm xuống khung thành.
-    const flight = Math.max(length(sub(target, ball.pos)), 1) / length(kicked.ball.vel);
-    return {
-      header: best,
-      ball: { ...kicked.ball, z: ball.z, vz: kicked.ball.vz - ball.z / flight },
-      shot: true,
-      rng: kicked.rng,
-    };
-  }
-  const wanted = dirOf(best) ?? add(vec2(sign, 0), best.facing);
-  const dir = normalize(length(wanted) > 0 ? wanted : vec2(sign, 0));
-  const [g, r1] = nextGaussian(rng);
-  const across = vec2(-dir.y, dir.x);
-  const out = normalize(add(dir, scale(across, g * HEADER_PASS_SPREAD)));
-  return {
-    header: best,
-    ball: { pos: ball.pos, z: ball.z, vz: HEADER_PASS_VZ, vel: scale(out, HEADER_PASS_SPEED) },
-    shot: false,
-    rng: r1,
-  };
+  const kick = headerKick(best, ball, half, rng);
+  if (!kick) return null;
+  return { header: best, ...kick };
 }

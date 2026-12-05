@@ -336,6 +336,35 @@ export interface MatchState {
     TeamSide,
     { kind: 'ground' | 'lob'; ticks: number; dir: Vec2; through: boolean } | null
   >;
+  /**
+   * Lệnh chờ sau khi người chơi THẢ D lúc bóng bổng/đường chuyền chưa tới tầm (nạp lực không có bóng):
+   * tới `untilTick` mà bóng vào tầm đầu thì đánh đầu, vào tầm chân thì sút một chạm, hết hạn thì huỷ.
+   * `dir`: hướng mũi tên lúc thả (đánh đầu chuyền), `aimY`/`finesse`: hướng sút lúc thả.
+   */
+  aerialPending: Record<
+    TeamSide,
+    {
+      playerId: string;
+      untilTick: number;
+      power: number;
+      aimY: number;
+      finesse: boolean;
+      dir: Vec2 | null;
+    } | null
+  >;
+  /**
+   * Đỡ bóng mượt (~9 tick) sau khi một cầu thủ bắt được bóng tự do; null khi không đỡ. Quyền sở hữu
+   * (`ballOwnerId`) đã gán từ tick chạm; bóng nội suy từ `from` về điểm dẫn bóng. Cho phần hiển thị:
+   * `foot` = chân đỡ (phía bóng tới), `height` = độ cao bóng lúc chạm (> 0.5 m: đỡ bằng đùi/ngực,
+   * thấp hơn: má trong), `startTick` = tick chạm.
+   */
+  firstTouch: {
+    playerId: string;
+    startTick: number;
+    from: { pos: Vec2; z: number };
+    foot: 'left' | 'right';
+    height: number;
+  } | null;
   /** Cầu thủ người chơi đang điều khiển, theo đội ('' với đội máy). */
   controlledId: Record<TeamSide, string>;
   /** Thủ môn đang lấy đà ném/phát bóng; null khi không. */
