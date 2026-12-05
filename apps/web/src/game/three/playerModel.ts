@@ -232,6 +232,8 @@ const MOVING_SPEED = 1;
 const STRIDE = new Set<ClipName>(['walk', 'jog', 'run']);
 /** Khung của clip `throw_in` giữ nguyên lúc chờ ném: hai tay cầm bóng trên đầu. */
 const THROW_IN_HOLD_SEC = 1.2;
+/** Khung cuối của clip `gk_catch`: hai tay khép ôm bóng trước ngực (đo: hai cổ tay cách 0,26 m, cao ~1 m). */
+const KEEPER_HOLD_SEC = 0.9;
 /** Hai bàn tay gần hơn chừng này (m) thì bóng nằm giữa hai tay; xa hơn thì kẹp bên tay phải. */
 const TWO_HAND_GRIP = 0.45;
 /** Bóng lệch khỏi cổ tay ra ngoài chừng này (m) để nằm trong lòng bàn tay, không lún vào người. */
@@ -272,7 +274,7 @@ export function maskClip(clip: THREE.AnimationClip, lower: boolean): THREE.Anima
 }
 
 /** Clip di chuyển được lọc lấy chân cho người ném biên lấy đà (bóng giữ trên đầu). */
-const CARRY_LOWER = ['idle', 'walk', 'jog', 'run', 'jog_back'] as const;
+const CARRY_LOWER = ['idle', 'gk_idle', 'walk', 'jog', 'run', 'jog_back'] as const;
 
 const wrapAngle = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
 const tmpHand = new THREE.Vector3();
@@ -334,6 +336,8 @@ export class ModelActor {
   private readonly speeds: ClipSpeeds;
   /** Lấy đà ném biên: thân trên giữ bóng (`upperHold`), chân chạy clip thân dưới (`lowerActions`). */
   private upperHold: THREE.AnimationAction | null = null;
+  /** Thủ môn ôm bóng: thân trên giữ khung cuối `gk_catch`, chân chạy/đứng theo vận tốc. */
+  private upperCatch: THREE.AnimationAction | null = null;
   private readonly lowerActions = new Map<ClipName, THREE.AnimationAction>();
   private carrying = false;
   private readonly spine: THREE.Object3D | undefined;
@@ -387,6 +391,8 @@ export class ModelActor {
     }
     const throwIn = model.clips.get('throw_in');
     if (throwIn) this.upperHold = this.mixer.clipAction(maskClip(throwIn, false));
+    const catchClip = model.clips.get('gk_catch');
+    if (catchClip) this.upperCatch = this.mixer.clipAction(maskClip(catchClip, false));
     for (const name of CARRY_LOWER) {
       const clip = model.clips.get(name);
       if (clip) this.lowerActions.set(name, this.mixer.clipAction(maskClip(clip, true)));
@@ -547,21 +553,30 @@ export class ModelActor {
 
     const held = heldBall(state);
     const throwing = isThrowing(held, p);
-    if (this.oneShot && this.shouldEnd(this.oneShot, p, state, throwing)) {
+    // Thủ môn ôm bóng (không đang lấy đà ném/phát, không đang chạy clip bắt/lao): giữ tư thế ôm.
+    const keeping =
+      held?.grip === 'keeper' &&
+      held.playerId === p.id &&
+      !!this.upperCatch &&
+      state.windup?.playerId !== p.id &&
+      (!this.oneShot || this.oneShot.hold === true);
+    if (this.oneShot && this.shouldEnd(this.oneShot, p, state, throwing || keeping)) {
       this.oneShot.action.fadeOut(FADE_SEC);
       this.oneShot = null;
     }
     // Lấy đà / đi tới điểm ném với bóng trên đầu: thân trên giữ tư thế, chân bước theo vận tốc.
     const carrying =
-      throwing &&
-      !!this.upperHold &&
-      (!!state.restart?.throwRunUp || Math.hypot(p.vel.x, p.vel.y) > MOVING_SPEED);
+      keeping ||
+      (throwing &&
+        !!this.upperHold &&
+        (!!state.restart?.throwRunUp || Math.hypot(p.vel.x, p.vel.y) > MOVING_SPEED));
     if (carrying !== this.carrying) {
       this.carrying = carrying;
       this.loop?.fadeOut(FADE_SEC);
       this.loop = null;
     }
-    if (throwing) {
+    if (keeping) this.holdPose('gk_catch', KEEPER_HOLD_SEC, this.upperCatch!);
+    else if (throwing) {
       if (carrying) this.holdPose('throw_in', THROW_IN_HOLD_SEC, this.upperHold!);
       else this.holdPose('throw_in', THROW_IN_HOLD_SEC);
     }

@@ -199,6 +199,17 @@ function takerSpot(
   return add(behind, scale(vec2(-facing.y, facing.x), side * TAKER_SIDE_OFFSET));
 }
 
+/** Kẹp cầu thủ không vượt vạch giữa sân sang nửa đối thủ (bỏ vận tốc hướng ra ngoài). */
+function keepOwnHalf(p: PlayerState, half: 1 | 2): PlayerState {
+  const s = attackSign(p.team, half);
+  if (p.pos.x * s <= 0) return p;
+  return {
+    ...p,
+    pos: vec2(0, p.pos.y),
+    vel: vec2(Math.min(0, p.vel.x * s) * s, p.vel.y),
+  };
+}
+
 /**
  * Giữ tình huống trong lúc chờ: người thực hiện đứng yên sau bóng (hướng `aim` khác 0 thì xoay theo),
  * đối phương bị đẩy ra ngoài khoảng cách tối thiểu. Gọi mỗi tick khi bóng chết.
@@ -213,7 +224,9 @@ export function holdRestart(
 ): PlayerState[] {
   const clearance = restart.type === 'kickoff' ? CENTER_CIRCLE_RADIUS : RESTART_CLEARANCE;
   const goalSide = attackSign(restart.team, half);
-  return players.map((p) => {
+  return players.map((p0) => {
+    // Giao bóng: mọi người (cả người chơi điều khiển) phải ở phần sân nhà tới khi bóng được đá.
+    const p = restart.type === 'kickoff' ? keepOwnHalf(p0, half) : p0;
     if (p.id === restart.takerId && restart.type === 'throw_in') {
       // Ném biên: xoay hướng ném thì đứng yên tại chỗ (vị trí theo hướng vào sân, không theo aim);
       // lấy đà thì lùi ngược hướng ném rồi chạy lại.

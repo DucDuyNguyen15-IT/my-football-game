@@ -62,7 +62,7 @@ import {
   type Vec2,
 } from './math/vec2';
 import { exitEvent, stepBall, type BallEvent } from './physics/ball';
-import { HALF_LENGTH, PENALTY_SPOT_DIST } from './pitch';
+import { HALF_LENGTH, PENALTY_AREA_DEPTH, PENALTY_AREA_WIDTH, PENALTY_SPOT_DIST } from './pitch';
 import { separatePlayers, stepPlayer } from './physics/player';
 import { nextFloat, type RngState, seedRng } from './rng';
 import { TICK_DT } from './tick';
@@ -1012,6 +1012,19 @@ function startSecondHalf(state: MatchState, tick: number): MatchState {
  * hiện đứng yên sau bóng; cầu thủ người chơi đang cầm (nếu không phải người thực hiện) vẫn chạy được.
  * Chờ quá RESTART_GRACE_TICKS bị tính vào bù giờ.
  */
+/** Biên an toàn (m) trong vòng cấm cho thủ môn ôm bóng: bóng trước tay vẫn nằm trong vòng cấm. */
+const KEEPER_AREA_MARGIN = 1;
+
+/** Kẹp điểm vào vòng cấm nhà (trừ biên nhỏ để bóng trong tay cũng nằm trong vòng cấm). */
+function clampToOwnPenaltyArea(pos: Vec2, team: TeamSide, half: 1 | 2): Vec2 {
+  const side = -attackSign(team, half);
+  const maxDepth = HALF_LENGTH - KEEPER_AREA_MARGIN;
+  const minDepth = HALF_LENGTH - PENALTY_AREA_DEPTH + KEEPER_AREA_MARGIN;
+  const depth = Math.min(maxDepth, Math.max(minDepth, side * pos.x));
+  const wide = PENALTY_AREA_WIDTH / 2 - KEEPER_AREA_MARGIN;
+  return vec2(side * depth, Math.min(wide, Math.max(-wide, pos.y)));
+}
+
 function stepDeadBall(
   state: MatchState,
   inputs: TeamInputs,
@@ -1527,6 +1540,10 @@ function stepPlay(
         windup = startWindup(me.id, tick, style, forced);
         shotChargeTicks = 0;
         passCharge = null;
+      } else if (keeperHolds && !passCharge && pressed('through')) {
+        // W: thả bóng xuống chân. backPass = đội mình → thủ môn không cầm tay lại tới khi người khác chạm.
+        backPass = me.team;
+        shotChargeTicks = 0;
       } else if (!keeperHolds && losesBallOnTurn(me, input.move)) {
         // Thủ môn ôm bóng bằng tay thì xoay gắt cũng không tuột.
         // Bóng tuột chân, giữ vận tốc đang chạy.
@@ -1868,6 +1885,13 @@ function stepPlay(
         : moved;
     }),
   );
+
+  // Thủ môn ôm bóng bằng tay không rời được vòng cấm nhà (muốn ra thì bấm W thả bóng xuống chân).
+  if (keeperHoldsNow()) {
+    players = players.map((p) =>
+      p.id === ballOwnerId ? { ...p, pos: clampToOwnPenaltyArea(p.pos, p.team, state.half) } : p,
+    );
+  }
 
   // 3b. Thủ môn đội phòng ngự chạm được cú sút đang bay: trong tầm với (đã phản ứng) hoặc trúng
   // người (chưa kịp phản ứng) → bắt dính hoặc đẩy ra, tuỳ bóng trúng tay, thân hay chân.

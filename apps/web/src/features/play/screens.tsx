@@ -46,6 +46,7 @@ const CONTROLS_ADVANCED: readonly ControlRow[] = [
   [{ raw: 'W' }, 'ctrl.through', null],
   [{ raw: 'Q + W' }, 'ctrl.throughLob', null],
   [{ raw: 'Z + D' }, 'ctrl.curlShot', null],
+  [{ k: 'ctrl.keeperKey' }, 'ctrl.keeperDesc', null],
   [{ k: 'ctrl.aerialKey' }, 'ctrl.aerialDesc', null],
   [{ k: 'ctrl.throwKey' }, 'ctrl.throwDesc', null],
   [{ k: 'ctrl.aimKey' }, 'ctrl.aimDesc', null],
@@ -128,6 +129,7 @@ const KEY_HINTS: ReadonlyArray<readonly [string, TranslationKey]> = [
   ['W', 'hint.through'],
   ['Q+W', 'hint.throughLob'],
   ['Z+D', 'hint.curl'],
+  ['W (GK)', 'hint.keeperDrop'],
   ['Esc', 'ctrl.pause'],
 ];
 
