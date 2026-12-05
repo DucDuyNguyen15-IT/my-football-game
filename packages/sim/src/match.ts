@@ -90,7 +90,13 @@ import {
   turnAim,
 } from './rules/setPieceAim';
 import { autoSubstitute } from './rules/substitution';
-import { capTally, nextShooter, SHOOTOUT_KICK_TICKS, shooterFor, shootoutWinner } from './rules/shootout';
+import {
+  capTally,
+  nextShooter,
+  SHOOTOUT_KICK_TICKS,
+  shooterFor,
+  shootoutWinner,
+} from './rules/shootout';
 import {
   chooseDefensiveSwitchTarget,
   chooseSwitchTarget,
@@ -108,6 +114,7 @@ import {
   OUT_HOLD_TICKS,
   SHOOTOUT_HOLD_TICKS,
   holdRestart,
+  RESTART_DELAY_TICKS,
   RESTART_SETTLE_DIST,
   RESTART_SETUP_MAX_TICKS,
   restartFacing,
@@ -440,10 +447,20 @@ function kickPass(
   return { ...passBall(passer, from, to, kind, rng, errorMult, power), receiver };
 }
 
-/** AI chỉ đá khi hướng đá lệch hướng mặt không quá ~80° (cos); lệch hơn thì xoay người trước. */
-export const AI_KICK_FACING_COS = 0.2;
+/** Máy thực hiện tình huống cố định: số tick quay mặt về hướng đá trước khi bóng rời chân. */
+const CPU_AIM_TICKS = 12;
+
+/** AI chỉ đá khi hướng đá lệch hướng mặt không quá ~30° (cos); lệch hơn thì xoay người trước. */
+export const AI_KICK_FACING_COS = 0.85;
 /** Độ lớn cần analog khi AI xoay người để đá (chậm lại, giữ bóng trong chân). */
 const AI_TURN_MOVE = 0.3;
+
+/** Thủ môn không cầm bóng nhìn về phía bóng (không quay lưng ra sân khi lùi về vạch); quá gần thì nhìn ra sân. */
+function keeperFacing(gk: PlayerState, ball: Vec2, half: 1 | 2): PlayerState {
+  const d = sub(ball, gk.pos);
+  const facing = length(d) > 0.5 ? normalize(d) : vec2(attackSign(gk.team, half), 0);
+  return { ...gk, facing };
+}
 
 /** Hướng cần xoay tới trước khi đá, hoặc null nếu đã đủ thẳng hướng mặt. */
 function kickAim(
@@ -1037,10 +1054,34 @@ function stepDeadBall(
   // Mọi người đã được đặt vào vị trí lúc bóng chết (luật 2). Ai rời chỗ sau đó (người chơi chạy vào
   // khoảng cách cấm, bị chen) thì tự đi về; chưa xong thì chưa thực hiện được.
   // Phạt đền: hướng bấm chỉ dùng để nhắm lúc sút, người sút luôn quay mặt về khung thành.
-  const humanAim = setAim ?? (humanRestart && restart.type !== 'penalty' ? input.move : ZERO);
+  // Giao bóng: mũi tên không xoay người lúc chờ (khỏi lộ hướng chuyền), bấm S/A mới quay.
+  const humanAim =
+    setAim ??
+    (humanRestart && restart.type !== 'penalty' && restart.type !== 'kickoff' ? input.move : ZERO);
+  // Máy thực hiện: chọn hướng đá CPU_AIM_TICKS trước giờ đá, xoay mặt về đó và chờ rồi mới đá.
+  let cpuAim = humanRestart || penalty ? undefined : restart.aim;
+  if (
+    !cpuAim &&
+    !humanRestart &&
+    !penalty &&
+    !takerFar &&
+    tick - restart.startTick >= RESTART_DELAY_TICKS - CPU_AIM_TICKS
+  ) {
+    const a = decideRestartKick(restart, state.players, state.half, state.rng).action;
+    if (a.type !== 'dribble') {
+      const d = sub(a.type === 'shoot' ? a.target : a.to, restart.spot);
+      if (length(d) > 0) cpuAim = normalize(d);
+    }
+  }
   // Người thực hiện vừa đi tới bóng thì quay mặt về hướng thực hiện mặc định.
   const aim =
-    length(humanAim) > 0 ? humanAim : takerFar ? restartFacing(restart, state.half) : ZERO;
+    length(humanAim) > 0
+      ? humanAim
+      : cpuAim
+        ? cpuAim
+        : takerFar
+          ? restartFacing(restart, state.half)
+          : ZERO;
   const timedOut = tick - restart.startTick >= RESTART_SETUP_MAX_TICKS;
   // Người chơi chờ quá hạn: máy thực hiện hộ (đang nạp lực sút thì sút luôn).
   const expired = humanRestart && tick >= restart.readyTick + SET_PIECE_MAX_TICKS;
@@ -1056,6 +1097,7 @@ function stepDeadBall(
   } | null = null;
   let { rng, windup } = state;
   let shotChargeTicks = 0;
+  let kickFacing: Vec2 | null = null;
   let passCharge: MatchState['passCharge'][TeamSide] = null;
   // Phát bóng: thủ môn lấy đà rồi bóng mới đi.
   const goalKick = restart.type === 'goal_kick';
@@ -1123,6 +1165,8 @@ function stepDeadBall(
     } else if (canPass && (pressed('pass') || pressed('lob'))) {
       const dir = setAim ?? (length(input.move) > 0 ? input.move : taker.facing);
       const kind = pressed('pass') ? 'ground' : 'lob';
+      // Giao bóng: lúc bấm mới quay mặt về hướng chuyền.
+      if (restart.type === 'kickoff') kickFacing = dir;
       // Giao bóng, ném biên (camera TV) vẫn bấm là đá.
       if (aimed) passCharge = { kind, ticks: 1, dir, through: false };
       else kicked = { ...pass(kind, dir), shot: false };
@@ -1160,7 +1204,7 @@ function stepDeadBall(
       rng: kicked.rng,
       ball,
       // Người vừa tới sát chỗ ở tick trước: đứng đúng vị trí lúc bóng đi.
-      players: holdRestart(state.players, restart, state.half, ZERO, tick),
+      players: holdRestart(state.players, restart, state.half, kickFacing ?? ZERO, tick),
       ballOwnerId: null,
       ownerSinceTick: tick,
       // Người chơi chuyền bóng chết: đổi ngay sang người nhận, người nhận tự chạy đón (5.17).
@@ -1218,9 +1262,11 @@ function stepDeadBall(
     windup,
     restart: setAim
       ? { ...restart, aim: setAim, contact }
-      : penaltyRunUp
-        ? { ...restart, penaltyRunUp }
-        : restart,
+      : cpuAim && !restart.aim
+        ? { ...restart, aim: cpuAim }
+        : penaltyRunUp
+          ? { ...restart, penaltyRunUp }
+          : restart,
     players,
     controlledId,
     ai,
@@ -1651,7 +1697,13 @@ function stepPlay(
     state.players.map((p) => {
       if (p.id === slidingId) return slideStep(slideTackle(p));
       if (tackleRecovery[p.id] !== undefined) return slideStep(p);
-      if (p.id === windup?.playerId) return stepPlayer(p, ZERO, false);
+      if (p.id === windup?.playerId) {
+        // Lấy đà: quay mặt về hướng ném/phát (render làm mượt).
+        const k = windup.kick;
+        const d = k.type === 'assisted' ? k.dir : sub(k.type === 'shoot' ? k.target : k.to, p.pos);
+        const stopped = stepPlayer(p, ZERO, false);
+        return length(d) > 0 ? { ...stopped, facing: normalize(d) } : stopped;
+      }
       if (p.id === receiving?.playerId) {
         const m = arrive(p, interceptPoint(ball, p, CONTROL_HEIGHT), true);
         return stepPlayer(p, m.move, m.sprint);
@@ -1661,7 +1713,10 @@ function stepPlay(
       const dive = diving(p);
       if (dive) return diveStep(p, dive);
       const m = moveOf(p);
-      return stepPlayer(p, m.move, m.sprint);
+      const moved = stepPlayer(p, m.move, m.sprint);
+      return p.position === 'GK' && ballOwnerId !== p.id && p.id !== human[p.team]
+        ? keeperFacing(moved, ball.pos, state.half)
+        : moved;
     }),
   );
 
