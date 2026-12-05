@@ -262,6 +262,18 @@ export class ModelMaterials {
   }
 }
 
+/** Xương hông + chân (Mixamo). Track của chúng thuộc "thân dưới"; còn lại là thân trên. */
+const LOWER_BONE = /^mixamorig(Hips|(Left|Right)(UpLeg|Leg|Foot|ToeBase|Toe_End))\./;
+
+/** Bản clip chỉ giữ track thân dưới (`lower`) hoặc thân trên (`!lower`) — để trộn theo phần cơ thể. */
+export function maskClip(clip: THREE.AnimationClip, lower: boolean): THREE.AnimationClip {
+  const tracks = clip.tracks.filter((t) => LOWER_BONE.test(t.name) === lower);
+  return new THREE.AnimationClip(clip.name, clip.duration, tracks);
+}
+
+/** Clip di chuyển được lọc lấy chân cho người ném biên lấy đà (bóng giữ trên đầu). */
+const CARRY_LOWER = ['idle', 'walk', 'jog', 'run', 'jog_back'] as const;
+
 const wrapAngle = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
 const tmpHand = new THREE.Vector3();
 const isThrowing = (held: HeldBall | null, p: PlayerState) =>
@@ -275,6 +287,10 @@ export class ModelActor {
   /** `hold`: khung đứng yên (chờ ném biên) — hết cảnh thì nhả. */
   private oneShot: { clip: ClipName; action: THREE.AnimationAction; hold?: true } | null = null;
   private readonly speeds: ClipSpeeds;
+  /** Lấy đà ném biên: thân trên giữ bóng (`upperHold`), chân chạy clip thân dưới (`lowerActions`). */
+  private upperHold: THREE.AnimationAction | null = null;
+  private readonly lowerActions = new Map<ClipName, THREE.AnimationAction>();
+  private carrying = false;
   private readonly spine: THREE.Object3D | undefined;
   private readonly hands: readonly [THREE.Object3D, THREE.Object3D] | null;
   /** Đếm số lần phát clip một lần: chọn bản thay thế và độ dao động tốc độ (tất định theo người). */
@@ -311,6 +327,12 @@ export class ModelActor {
     this.mixer = new THREE.AnimationMixer(this.root);
     for (const [name, clip] of model.clips) {
       this.actions.set(name as ClipName, this.mixer.clipAction(clip));
+    }
+    const throwIn = model.clips.get('throw_in');
+    if (throwIn) this.upperHold = this.mixer.clipAction(maskClip(throwIn, false));
+    for (const name of CARRY_LOWER) {
+      const clip = model.clips.get(name);
+      if (clip) this.lowerActions.set(name, this.mixer.clipAction(maskClip(clip, true)));
     }
     this.mixer.addEventListener('finished', (e) => {
       if (this.oneShot?.action !== e.action) return;
@@ -413,8 +435,11 @@ export class ModelActor {
   }
 
   /** Đứng yên ở giây `time` của `clip` (tư thế giữ bóng) tới khi `trigger` chạy tiếp hoặc hết cảnh. */
-  private holdPose(clip: ClipName, time: number): void {
-    const action = this.actions.get(clip);
+  private holdPose(
+    clip: ClipName,
+    time: number,
+    action: THREE.AnimationAction | undefined = this.actions.get(clip),
+  ): void {
     if (!action || this.oneShot?.action === action) return;
     this.oneShot?.action.fadeOut(FADE_SEC);
     action.reset();
@@ -459,24 +484,38 @@ export class ModelActor {
       this.oneShot.action.fadeOut(FADE_SEC);
       this.oneShot = null;
     }
-    if (throwing) this.holdPose('throw_in', THROW_IN_HOLD_SEC);
+    // Lấy đà / đi tới điểm ném với bóng trên đầu: thân trên giữ tư thế, chân bước theo vận tốc.
+    const carrying =
+      throwing &&
+      !!this.upperHold &&
+      (!!state.restart?.throwRunUp || Math.hypot(p.vel.x, p.vel.y) > MOVING_SPEED);
+    if (carrying !== this.carrying) {
+      this.carrying = carrying;
+      this.loop?.fadeOut(FADE_SEC);
+      this.loop = null;
+    }
+    if (throwing) {
+      if (carrying) this.holdPose('throw_in', THROW_IN_HOLD_SEC, this.upperHold!);
+      else this.holdPose('throw_in', THROW_IN_HOLD_SEC);
+    }
     if (!this.oneShot) {
       const dive = diveClip(p, state);
       if (dive) this.trigger(dive);
     }
     let lean = 0;
     // Clip một lần (bắt bóng, sút…) chen vào thì đếm lại thời gian đứng từ đầu.
-    if (this.oneShot) this.slowSec = 0;
-    if (!this.oneShot) {
+    if (this.oneShot && !carrying) this.slowSec = 0;
+    if (!this.oneShot || carrying) {
+      const table = carrying ? this.lowerActions : this.actions;
       const current = this.loop?.getClip().name as ClipName | undefined;
       const loco = locomotionFor(p, this.speeds, current);
-      lean = loco.lean;
+      lean = carrying ? 0 : loco.lean;
       const stopping =
         IDLE_CLIPS.has(loco.clip) && current !== undefined && !IDLE_CLIPS.has(current);
       this.slowSec = stopping ? this.slowSec + dt : 0;
       // Dừng thoáng qua: giữ clip đang chạy (không đổi tốc độ phát) tới khi đứng đủ lâu.
       const action =
-        stopping && this.slowSec < IDLE_ENTER_SEC ? this.loop : this.actions.get(loco.clip);
+        stopping && this.slowSec < IDLE_ENTER_SEC ? this.loop : table.get(loco.clip);
       if (action && action !== this.loop) {
         action.reset().setLoop(THREE.LoopRepeat, Infinity);
         // Đi ↔ chạy ↔ chạy nhanh: giữ nhịp bước (cùng pha chu kỳ) để chân không giật khi trộn.
@@ -488,7 +527,7 @@ export class ModelActor {
         this.loop?.fadeOut(FADE_SEC);
         this.loop = action;
       }
-      if (action && action === this.actions.get(loco.clip)) action.timeScale = loco.timeScale;
+      if (action && action === table.get(loco.clip)) action.timeScale = loco.timeScale;
     }
     this.mixer.update(dt);
     // Mixer ghi đè xoay xương mỗi khung nên cộng thêm sau đó; +X cục bộ của Spine = cúi về trước.
