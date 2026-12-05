@@ -82,7 +82,8 @@ const events = async (name: string) =>
 const rewards = async () =>
   testDb().select().from(coinTransactions).where(eq(coinTransactions.type, 'match_reward'));
 
-describe('POST /matches/:id/result — server replay (SEC-07)', () => {
+// Mỗi test replay nguyên trận (5–15 s khi máy tải): 5 s mặc định làm test chập chờn.
+describe('POST /matches/:id/result — server replay (SEC-07)', { timeout: 30_000 }, () => {
   it('log thật (có thay người) → 200, thưởng theo tỉ số replay; nộp lại không cộng lần 2', async () => {
     const sid = await signup();
     const m = await startMatch(sid);
