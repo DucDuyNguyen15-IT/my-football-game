@@ -21,6 +21,19 @@ export type ClipName =
   | 'walk'
   | 'jog'
   | 'run'
+  | 'run_alt'
+  | 'walk_start'
+  | 'walk_stop'
+  | 'walk_turn_left'
+  | 'walk_turn_right'
+  | 'walk_turn_180'
+  | 'run_turn_left'
+  | 'run_turn_right'
+  | 'run_turn_180'
+  | 'jog_diag_fwd_left'
+  | 'jog_diag_fwd_right'
+  | 'jog_diag_back_left'
+  | 'jog_diag_back_right'
   | 'jog_back'
   | 'strafe_left'
   | 'strafe_right'
@@ -55,6 +68,11 @@ export type ClipName =
   | 'pass_alt'
   | 'gk_throw'
   | 'gk_kick'
+  | 'receive'
+  | 'stall'
+  | 'stall_alt'
+  | 'knee_trap'
+  | 'knee_trap_alt'
   | `${FootedClip}_l`;
 
 /**
@@ -70,6 +88,11 @@ export const FOOTED_CLIPS = [
   'tackle',
   'gk_kick',
   'pass_alt',
+  'receive',
+  'stall',
+  'stall_alt',
+  'knee_trap',
+  'knee_trap_alt',
 ] as const;
 export type FootedClip = (typeof FOOTED_CLIPS)[number];
 
@@ -94,16 +117,20 @@ const IDLE_SPEED = 0.4;
 const IDLE_EXIT_SPEED = 0.6;
 /** Vùng đệm quanh ranh giới hướng ±0,5 (tới / ngang / lùi) để chạy chéo không lật clip qua lại. */
 const DIR_MARGIN = 0.15;
-const FORWARD = new Set<ClipName | undefined>(['walk', 'jog', 'run']);
+/** Clip chạy tiến: mỗi cầu thủ chỉ dùng `run` hoặc `run_alt` (dáng chạy, xem `runStyleFor`). */
+const FORWARD = new Set<ClipName | undefined>(['walk', 'jog', 'run', 'run_alt']);
 const SIDEWAYS = new Set<ClipName | undefined>(['strafe_left', 'strafe_right']);
+const DIAG_FWD = new Set<ClipName | undefined>(['jog_diag_fwd_left', 'jog_diag_fwd_right']);
+const DIAG_BACK = new Set<ClipName | undefined>(['jog_diag_back_left', 'jog_diag_back_right']);
+const BACK = new Set<ClipName | undefined>(['jog_back']);
+const LOCO_GROUPS = [FORWARD, SIDEWAYS, DIAG_FWD, DIAG_BACK, BACK];
 /** Vùng đệm hướng cho clip đang phát: giữ nhóm của mình (âm), khó vào nhóm khác (dương), đứng yên thì 0. */
 const dirBias = (current: ClipName | undefined, own: ReadonlySet<ClipName | undefined>): number =>
-  own.has(current)
-    ? -DIR_MARGIN
-    : FORWARD.has(current) || SIDEWAYS.has(current) || current === 'jog_back'
-      ? DIR_MARGIN
-      : 0;
-const BACK = new Set<ClipName | undefined>(['jog_back']);
+  own.has(current) ? -DIR_MARGIN : LOCO_GROUPS.some((g) => g.has(current)) ? DIR_MARGIN : 0;
+/** cos 30°: lệch hướng mặt 30–60° là chạy chéo (khi model có clip chéo), dưới 30° là chạy thẳng. */
+const DIAG_COS = 0.87;
+/** Chạy chéo nhanh hơn mức này (m/s) thì chuyển `run` (clip chéo phát quá nhanh sẽ trượt chân). */
+const DIAG_MAX_SPEED = 5.2;
 /** Chậm hơn mức này thì đi bộ (khi có clip `walk`). */
 export const WALK_MAX_SPEED = 2.2;
 /**
@@ -139,6 +166,40 @@ const speedOf = (p: PlayerState) => Math.hypot(p.vel.x, p.vel.y);
 const leftOf = (f: { x: number; y: number }) => ({ x: f.y, y: -f.x });
 
 /**
+ * Dáng chạy của cầu thủ: một trong hai clip chạy, chọn tất định theo id (FNV-1a) — render chỉ để
+ * hiển thị nên không đụng sim; không dùng ngẫu nhiên để hai máy PvP và các lần xem lại giống nhau.
+ */
+export function runStyleFor(id: string): 'run' | 'run_alt' {
+  let h = 2166136261;
+  for (let i = 0; i < id.length; i++) h = Math.imul(h ^ id.charCodeAt(i), 16777619) >>> 0;
+  return (h >>> 8) & 1 ? 'run_alt' : 'run';
+}
+
+/** Đổi hướng gấp từ chừng này (rad) mới phát clip quay; từ `TURN_180_MIN` trở lên là quay đầu 180°. */
+export const TURN_MIN = (60 * Math.PI) / 180;
+export const TURN_180_MIN = (135 * Math.PI) / 180;
+
+/**
+ * Clip quay theo góc lệch có dấu `angle` (rad, dương = quay sang trái nhân vật) và tốc độ trước khi
+ * quay: đi bộ dùng clip `walk_turn_*`, nhanh hơn `WALK_MAX_SPEED` dùng `run_turn_*`. Null nếu góc nhỏ
+ * hoặc model thiếu clip (`has`) — khi đó chỉ xoay người như cũ.
+ */
+export function turnClipFor(
+  angle: number,
+  speed: number,
+  has: (clip: ClipName) => boolean,
+): ClipName | null {
+  const a = Math.abs(angle);
+  if (a < TURN_MIN) return null;
+  const pick = (gait: 'walk' | 'run'): ClipName =>
+    a >= TURN_180_MIN ? `${gait}_turn_180` : `${gait}_turn_${angle > 0 ? 'left' : 'right'}`;
+  const first = pick(speed < WALK_MAX_SPEED ? 'walk' : 'run');
+  if (has(first)) return first;
+  const other = pick(speed < WALK_MAX_SPEED ? 'run' : 'walk');
+  return has(other) ? other : null;
+}
+
+/**
  * `speeds`: tốc độ bước của clip có trong model; clip `walk`/`run` chỉ dùng khi có mặt ở đây.
  * `current`: clip lặp đang phát, để giữ nguyên trong vùng đệm quanh ngưỡng.
  */
@@ -160,18 +221,41 @@ export function locomotionFor(
   const dy = p.vel.y / speed;
   const forward = dx * p.facing.x + dy * p.facing.y;
   const left = leftOf(p.facing);
-  if (forward >= 0.5 + dirBias(current, FORWARD)) {
+  // Bên trái/phải có đệm: mặt/vận tốc rung quanh trục thì giữ bên đang phát, không lật clip mỗi khung.
+  const lateral = dx * left.x + dy * left.y;
+  const toLeft =
+    lateral > (current?.endsWith('_left') ? -0.15 : current?.endsWith('_right') ? 0.15 : 0);
+  const hasDiagFwd = !!(speeds.jog_diag_fwd_left && speeds.jog_diag_fwd_right);
+  const hasDiagBack = !!(speeds.jog_diag_back_left && speeds.jog_diag_back_right);
+  // Thiếu clip chéo thì vùng chéo nhập vào chạy thẳng / lùi (ranh giới ±0,5 như trước).
+  const fwdMin = hasDiagFwd ? DIAG_COS : 0.5;
+  if (forward >= fwdMin + dirBias(current, FORWARD)) {
     const walkMax = WALK_MAX_SPEED + (current === 'walk' ? SWITCH_MARGIN : -SWITCH_MARGIN);
-    const runMin = RUN_MIN_SPEED + (current === 'run' ? -SWITCH_MARGIN : SWITCH_MARGIN);
+    const isRun = current === 'run' || current === 'run_alt';
+    const runMin = RUN_MIN_SPEED + (isRun ? -SWITCH_MARGIN : SWITCH_MARGIN);
     if (speed < walkMax && speeds.walk) return at('walk', 0.5, 2);
-    if (speed >= runMin && speeds.run) return at('run', 0.6, 1.8);
+    if (speed >= runMin && speeds.run) return at(runClipFor(p.id, speeds), 0.6, 2);
     const lean = MAX_SPRINT_LEAN * clamp((speed - SPRINT_LEAN_MIN_SPEED + 1) / 3, 0, 1);
     return at('jog', 0.6, 2.6, lean);
   }
-  const backMax = -0.5 - dirBias(current, BACK);
+  if (hasDiagFwd && forward >= 0.5 + dirBias(current, DIAG_FWD)) {
+    const diagMax = DIAG_MAX_SPEED + (DIAG_FWD.has(current) ? SWITCH_MARGIN : -SWITCH_MARGIN);
+    if (speed < diagMax || !speeds.run) {
+      return at(toLeft ? 'jog_diag_fwd_left' : 'jog_diag_fwd_right', 0.6, 2.2);
+    }
+    return at(runClipFor(p.id, speeds), 0.6, 2);
+  }
+  const backMax = (hasDiagBack ? -DIAG_COS : -0.5) - dirBias(current, BACK);
   if (forward <= backMax) return at('jog_back', 0.6, 2);
-  return at(dx * left.x + dy * left.y > 0 ? 'strafe_left' : 'strafe_right', 0.6, 2);
+  if (hasDiagBack && forward <= -0.5 - dirBias(current, DIAG_BACK)) {
+    return at(toLeft ? 'jog_diag_back_left' : 'jog_diag_back_right', 0.6, 2.2);
+  }
+  return at(toLeft ? 'strafe_left' : 'strafe_right', 0.6, 2);
 }
+
+/** Clip chạy nhanh của cầu thủ: dáng 2 chỉ khi model có `run_alt`. */
+const runClipFor = (id: string, speeds: ClipSpeeds): ClipName =>
+  runStyleFor(id) === 'run_alt' && speeds.run_alt ? 'run_alt' : 'run';
 
 /** Thủ môn đang lao người sau cú sút của đối phương: clip lao sang trái/phải nhân vật, null nếu không. */
 export function diveClip(
@@ -242,11 +326,11 @@ export interface ClipEvent {
 
 /**
  * Cầu thủ vừa bắt bóng tự do và bắt đầu đỡ bóng mượt (`MatchState.firstTouch`): chân đỡ và độ cao
- * bóng lúc chạm (m; > 0.5 → đỡ bằng đùi/ngực, thấp hơn → má trong). Chưa có clip: render xử lý sau.
+ * bóng lúc chạm (m; > 0.5 → đỡ bằng đùi/ngực, thấp hơn → má trong). Render chọn clip đỡ bóng (`receiveClipFor`).
  */
 export interface ReceiveEvent {
   playerId: string;
-  clip: 'receive';
+  clip: 'first_touch';
   foot: KickFoot;
   z: number;
 }
@@ -296,7 +380,7 @@ export function animationEvents(prev: MatchState, curr: MatchState): AnimEvent[]
   // Bắt bóng tự do: bắt đầu đỡ bóng mượt.
   const ft = curr.firstTouch;
   if (ft && ft.startTick !== prev.firstTouch?.startTick && curr.ballOwnerId === ft.playerId) {
-    events.push({ playerId: ft.playerId, clip: 'receive', foot: ft.foot, z: ft.height });
+    events.push({ playerId: ft.playerId, clip: 'first_touch', foot: ft.foot, z: ft.height });
   }
 
   // Thủ môn bắt đầu lấy đà ném / phát bóng (sim nhả bóng sau KEEPER_WINDUP_TICKS).

@@ -162,8 +162,16 @@ export function cutFocusClips(
       if (last && f.t - last[last.length - 1]!.t < 1000 && f.t - last[0]!.t < maxLen) last.push(f);
       else evs.push([f]);
     }
-    const name = kind === 'receive' ? 'do-bong' : 'nem-bien-lay-da';
-    const pick = evs.filter((e) => e.length > 5).slice(0, kind === 'receive' ? maxReceive : 1);
+    const name =
+      {
+        receive: 'do-bong',
+        turn: 'quay-dau',
+        walk: 'di-bo',
+        run: 'chay-dang-1',
+        run_alt: 'chay-dang-2',
+      }[kind] ?? 'nem-bien-lay-da';
+    const multi = kind !== 'throw';
+    const pick = evs.filter((e) => e.length > 5).slice(0, multi ? maxReceive : 1);
     pick.forEach((e, i) => {
       const t0 = toVideo(e[0]!.t);
       const t1 = toVideo(e[e.length - 1]!.t);
