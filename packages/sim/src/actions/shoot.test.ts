@@ -143,27 +143,60 @@ describe('độ chính xác sút', () => {
 });
 
 describe('finesseShot — sút xoáy Z+D', () => {
-  /** y và độ cao đáy bóng lúc bóng qua vạch cuối +x (null nếu bóng dừng trước). */
-  const crossing = (b0: BallState) => {
-    let b = b0;
-    for (let i = 0; i < 4 * TICK_RATE; i++) {
-      const next = stepBall(b, 'home').ball;
-      if (next.pos.x >= HALF_LENGTH) return { y: next.pos.y, z: next.z };
-      b = next;
+  /** Trung bình trên nhiều seed (sai số ngẫu nhiên triệt tiêu): y lúc cắt vạch + điểm giữa quỹ đạo. */
+  const meanFlight = (from: Vec2, aimY: number, foot?: 'left' | 'right') => {
+    const N = 60;
+    let sy = 0;
+    let mid = 0;
+    for (let seed = 1; seed <= N; seed++) {
+      let b = finesseShot(
+        { ...shooter({ shooting: 99 }), foot },
+        from,
+        1,
+        1,
+        seedRng(seed),
+        aimY,
+      ).ball;
+      const x0 = from.x;
+      let midY: number | null = null;
+      for (let i = 0; i < 4 * TICK_RATE; i++) {
+        const next = stepBall(b, 'home').ball;
+        if (midY === null && next.pos.x >= (x0 + HALF_LENGTH) / 2) midY = next.pos.y;
+        if (next.pos.x >= HALF_LENGTH) break;
+        b = next;
+      }
+      sy += b.pos.y;
+      mid += midY ?? 0;
     }
-    return null;
+    return { y: sy / N, mid: mid / N };
   };
 
-  it('đứng lệch +y thì cong vào góc xa (−y), phần lớn trúng khung thành', () => {
-    const from = vec2(HALF_LENGTH - 18, 6);
-    let onTarget = 0;
-    for (let seed = 1; seed <= 50; seed++) {
-      const { ball } = finesseShot(shooter({ shooting: 90 }), from, 1, 1, seedRng(seed));
-      expect(ball.spin!.side).not.toBe(0);
-      const c = crossing(ball);
-      if (c && c.y < 0 && c.y > -GOAL_WIDTH / 2 && c.z < 2.2) onTarget++;
-    }
-    expect(onTarget).toBeGreaterThanOrEqual(35);
+  const spots: Vec2[] = [
+    vec2(HALF_LENGTH - 20, 0),
+    vec2(HALF_LENGTH - 18, -7),
+    vec2(HALF_LENGTH - 25, 9),
+  ];
+  it.each(spots.flatMap((from) => [-1, 0, 1].map((aimY) => [from, aimY] as const)))(
+    'cắt vạch cuối sát điểm đích %j aimY %d; |aimY|=1 thì cong từ ngoài vào',
+    (from, aimY) => {
+      const target = shotTarget(1, aimY);
+      const { y, mid } = meanFlight(from, aimY);
+      expect(Math.abs(y - target.y)).toBeLessThanOrEqual(0.5);
+      if (Math.abs(aimY) === 1) {
+        // Điểm giữa quỹ đạo nằm ngoài (phía đích) so với đường thẳng chân → đích.
+        const straight =
+          from.y + (target.y - from.y) * ((HALF_LENGTH - from.x) / 2 / (HALF_LENGTH - from.x));
+        expect(Math.sign(mid - straight)).toBe(Math.sign(aimY));
+      }
+    },
+  );
+
+  it('đích giữa: chân phải cong sang trái, chân trái ngược lại', () => {
+    const from = vec2(HALF_LENGTH - 20, 0);
+    const r = finesseShot({ ...shooter(), foot: 'right' }, from, 1, 1, seedRng(1)).ball.spin!.side;
+    const l = finesseShot({ ...shooter(), foot: 'left' }, from, 1, 1, seedRng(1)).ball.spin!.side;
+    expect(r).toBeLessThan(0);
+    expect(l).toBeGreaterThan(0);
   });
 
   it('nhẹ hơn cú sút thường cùng lực', () => {
