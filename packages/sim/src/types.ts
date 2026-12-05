@@ -177,6 +177,11 @@ export interface Restart {
    * vạch cuối) và tick bóng rời chân (`rules/setPieceAim.ts`).
    */
   penaltyRunUp?: { power: number; y: number; releaseTick: number };
+  /**
+   * Ném biên đã nhả nút với lực ≥ THROW_RUNUP_MIN_POWER, đang lấy đà (lùi rồi chạy lại điểm ném):
+   * tick bắt đầu, lực, hướng và kiểu ném (S sệt / A bổng) đã chốt (`rules/restarts.ts`).
+   */
+  throwRunUp?: { startTick: number; power: number; dir: Vec2; kind: 'ground' | 'lob' };
   /** Đá phạt do người thực hiện chạm bóng hai lần (HUD ghi lý do). */
   doubleTouch?: true;
 }

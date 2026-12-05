@@ -88,6 +88,7 @@ import {
   restartAim,
   restartContact,
   turnAim,
+  clampThrowAim,
 } from './rules/setPieceAim';
 import { autoSubstitute } from './rules/substitution';
 import {
@@ -120,6 +121,9 @@ import {
   restartFacing,
   restartTargets,
   THROW_IN_RELEASE_Z,
+  THROW_RUNUP_MIN_POWER,
+  THROW_RUNUP_TICKS,
+  THROW_SPEED_RANGE,
   kickoffPlayers,
   setupRestart,
   type RestartPlan,
@@ -1014,12 +1018,24 @@ function stepDeadBall(
   const penalty = restart.type === 'penalty';
   // Đá phạt, phạt góc, phát bóng của người chơi: mũi tên trái/phải xoay hướng ngắm (camera sau lưng
   // người đá), giữ Shift thì dời điểm chạm bóng (`rules/setPieceAim.ts`).
-  const takerFar = length(sub(taker.pos, restart.spot)) > DRIBBLE_OFFSET + RESTART_SETTLE_DIST;
+  // Ném biên đang lấy đà thì người ném cố ý ở xa điểm ném, không tính là "chưa tới".
+  const throwIn = restart.type === 'throw_in';
+  const takerFar =
+    !restart.throwRunUp &&
+    length(sub(taker.pos, restart.spot)) > DRIBBLE_OFFSET + RESTART_SETTLE_DIST;
   const aimed = humanRestart && AIMED_RESTARTS.has(restart.type);
   const adjusting = aimed && input.adjust && CONTACT_RESTARTS.has(restart.type);
-  // Người đá chưa tới bóng thì chưa xoay (giữ hướng mặc định để đi đúng chỗ).
-  const turn = adjusting || takerFar ? 0 : input.move.x;
-  const setAim = aimed ? turnAim(restartAim(restart, state.half), turn) : null;
+  // Hướng vào sân của ném biên: (0, ∓1); camera truyền hình nhìn từ +y nên → luôn xoay sang phải màn hình.
+  const throwBase = restartFacing(restart, state.half);
+  // Người đá chưa tới bóng (hoặc đang lấy đà ném) thì chưa xoay.
+  const turn =
+    adjusting || takerFar || restart.throwRunUp
+      ? 0
+      : throwIn && throwBase.y > 0
+        ? -input.move.x
+        : input.move.x;
+  const turned = aimed ? turnAim(restartAim(restart, state.half), turn) : null;
+  const setAim = turned && throwIn ? clampThrowAim(turned, throwBase) : turned;
   const contact = adjusting ? moveContact(restartContact(restart), input.move) : restart.contact;
   // Đá phạt, phạt góc của người chơi: bóng đi theo điểm chạm đã chọn.
   const touch = <K extends { ball: BallState; rng: RngState }>(k: K): K =>
@@ -1075,6 +1091,7 @@ function stepDeadBall(
     if (a.type !== 'dribble') {
       const d = sub(a.type === 'shoot' ? a.target : a.to, restart.spot);
       if (length(d) > 0) cpuAim = normalize(d);
+      if (cpuAim && throwIn) cpuAim = clampThrowAim(cpuAim, throwBase);
     }
   }
   // Người thực hiện vừa đi tới bóng thì quay mặt về hướng thực hiện mặc định.
@@ -1106,9 +1123,32 @@ function stepDeadBall(
   // Phát bóng: thủ môn lấy đà rồi bóng mới đi.
   const goalKick = restart.type === 'goal_kick';
   // Chuyền bóng chết như bóng sống: bấm S/A bắt đầu nạp lực, giữ thì lực tăng, nhả mới đá.
+  let throwRunUp = restart.throwRunUp;
+  // Ném biên: bóng rời tay trên đầu; tốc độ theo lực (9 → 18 m/s), hướng kẹp ±80° quanh hướng vào
+  // sân (kể cả sau sai số chuyền), S = ném thấp, A = ném bổng.
+  const throwKick = (dir: Vec2, kind: PassKind, power: number) => {
+    const k = kickPass(state.players, taker, restart.spot, dir, kind, state.rng, tick, power);
+    const speed = length(k.ball.vel);
+    const d = clampThrowAim(speed > 0 ? scale(k.ball.vel, 1 / speed) : throwBase, throwBase);
+    const [lo, hi] = THROW_SPEED_RANGE;
+    const vel = scale(d, lo + (hi - lo) * power);
+    return {
+      ...k,
+      ball: { ...k.ball, vel, vz: kind === 'lob' ? 4 : 1.5 },
+      receiver: humanRestart ? k.receiver : null,
+      shot: false,
+    };
+  };
   const releasePass = (charge: NonNullable<MatchState['passCharge'][TeamSide]>) => {
     const dir = setAim ?? (length(input.move) > 0 ? input.move : charge.dir);
     const power = passPower(charge.ticks);
+    if (throwIn) {
+      if (power >= THROW_RUNUP_MIN_POWER) {
+        throwRunUp = { startTick: tick, power, dir, kind: charge.kind };
+        return null;
+      }
+      return throwKick(dir, charge.kind, power);
+    }
     if (goalKick) {
       windup = startWindup(taker.id, tick, 'kick', {
         type: 'assisted',
@@ -1127,7 +1167,17 @@ function stepDeadBall(
   const ownCharge = state.shotChargeTicks[restart.team];
   const cpuKick = () => {
     const decided = decideRestartKick(restart, state.players, state.half, state.rng);
-    if (decided.action.type !== 'dribble' && goalKick) {
+    if (throwIn && decided.action.type !== 'dribble') {
+      // Máy ném biên: hướng về người nhận (kẹp ±80°), lực theo khoảng cách; xa thì lấy đà.
+      const a = decided.action;
+      const d = sub(a.type === 'shoot' ? a.target : a.to, restart.spot);
+      const dir = cpuAim ?? clampThrowAim(length(d) > 0 ? normalize(d) : throwBase, throwBase);
+      const kind = a.type === 'pass' ? a.kind : 'ground';
+      const power = Math.min(1, Math.max(0, (length(d) - 5) / 15));
+      rng = decided.rng;
+      if (power >= THROW_RUNUP_MIN_POWER) throwRunUp = { startTick: tick, power, dir, kind };
+      else kicked = throwKick(dir, kind, power);
+    } else if (decided.action.type !== 'dribble' && goalKick) {
       windup = startWindup(taker.id, tick, 'kick', decided.action);
       rng = decided.rng;
     } else if (decided.action.type !== 'dribble') {
@@ -1144,6 +1194,10 @@ function stepDeadBall(
     if (tick >= windup.releaseTick) {
       kicked = releaseWindup(state, state.players, windup, restart.spot, rng, tick);
       windup = null;
+    }
+  } else if (throwRunUp) {
+    if (tick >= throwRunUp.startTick + THROW_RUNUP_TICKS) {
+      kicked = throwKick(throwRunUp.dir, throwRunUp.kind, throwRunUp.power);
     }
   } else if (penaltyRunUp) {
     if (tick >= penaltyRunUp.releaseTick && !humanRestart) cpuKick();
@@ -1265,13 +1319,16 @@ function stepDeadBall(
     tick,
     rng,
     windup,
-    restart: setAim
-      ? { ...restart, aim: setAim, contact }
-      : cpuAim && !restart.aim
-        ? { ...restart, aim: cpuAim }
-        : penaltyRunUp
-          ? { ...restart, penaltyRunUp }
-          : restart,
+    restart: {
+      ...restart,
+      ...(setAim
+        ? { aim: throwRunUp ? throwRunUp.dir : setAim, contact }
+        : cpuAim && !restart.aim
+          ? { aim: cpuAim }
+          : {}),
+      ...(penaltyRunUp && !setAim ? { penaltyRunUp } : {}),
+      ...(throwRunUp ? { throwRunUp } : {}),
+    },
     players,
     controlledId,
     ai,

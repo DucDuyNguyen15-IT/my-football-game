@@ -744,6 +744,8 @@ export const vi = {
   'ctrl.curlShot': 'Sút xoáy vào góc xa',
   'ctrl.aimKey': 'Shift + mũi tên',
   'ctrl.aimDesc': 'Đá phạt/phạt góc: chỉnh điểm chạm bóng',
+  'ctrl.throwKey': '← / → + S (giữ)',
+  'ctrl.throwDesc': 'Ném biên: ←/→ xoay hướng, giữ S nạp lực (lực cao thì lấy đà), nhả để ném; A = ném bổng',
   'ctrl.pause': 'Tạm dừng',
   'hint.soAngle': 'Chọn góc',
   'hint.soShoot': 'Giữ để nạp lực, nhả để sút',

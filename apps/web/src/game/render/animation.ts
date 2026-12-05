@@ -380,7 +380,8 @@ export function heldBall(state: MatchState): HeldBall | null {
     const taker = state.players.find((p) => p.id === r.takerId);
     const near =
       taker && Math.hypot(taker.pos.x - r.spot.x, taker.pos.y - r.spot.y) <= THROW_IN_GRAB_DIST;
-    return near ? { playerId: r.takerId, grip: 'throw_in' } : null;
+    // Đang lấy đà (lùi rồi chạy lại) thì bóng vẫn ở trên đầu; thân di chuyển, giữ tư thế cầm bóng.
+    return near || r.throwRunUp ? { playerId: r.takerId, grip: 'throw_in' } : null;
   }
   const ownerId = state.ballOwnerId;
   const owner = ownerId === null ? undefined : state.players.find((p) => p.id === ownerId);

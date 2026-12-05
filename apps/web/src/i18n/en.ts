@@ -746,6 +746,8 @@ export const en: Record<TranslationKey, string> = {
   'ctrl.curlShot': 'Curl shot to far post',
   'ctrl.aimKey': 'Shift + Arrows',
   'ctrl.aimDesc': 'Free kick/corner: adjust ball contact point',
+  'ctrl.throwKey': '← / → + S (hold)',
+  'ctrl.throwDesc': 'Throw-in: ←/→ turn, hold S to charge (high power = run-up), release to throw; A = high throw',
   'ctrl.pause': 'Pause',
   'hint.soAngle': 'Aim angle',
   'hint.soShoot': 'Hold to charge, release to shoot',

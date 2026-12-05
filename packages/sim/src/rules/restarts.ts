@@ -52,6 +52,13 @@ export const SHOOTOUT_HOLD_TICKS = TICK_RATE;
 export const RESTART_REVEAL_TICKS = 20;
 /** Ném biên: bóng rời tay ở trên đầu, cao chừng này mét. */
 export const THROW_IN_RELEASE_Z = 2;
+/** Ném biên: lực nạp (0…1) từ ngưỡng này trở lên thì lấy đà trước khi ném; thấp hơn ném ngay. */
+export const THROW_RUNUP_MIN_POWER = 0.5;
+/** Pha lấy đà ném biên (0,8 s): lùi THROW_RUNUP_BACK m ở nửa đầu, chạy lại điểm ném ở nửa sau. */
+export const THROW_RUNUP_TICKS = Math.round(0.8 * TICK_RATE);
+export const THROW_RUNUP_BACK = 2;
+/** Tốc độ ném ngang (m/s): lực 0 → [0], lực 1 → [1]. */
+export const THROW_SPEED_RANGE = [9, 18] as const;
 /** Phạt góc nhắm vào điểm giữa vòng cấm, cách vạch cuối chừng này mét. */
 const CORNER_AIM_DEPTH = 7;
 /** Phạt đền: thủ môn đội phòng ngự đứng giữa khung thành, cách vạch cuối chừng này mét. */
@@ -169,6 +176,12 @@ function penaltyGap(restart: Restart, tick: number | undefined): number {
   return DRIBBLE_OFFSET + (PENALTY_STANDOFF - DRIBBLE_OFFSET) * left;
 }
 
+/** Người ném biên lùi ra sau bao nhiêu mét ở `tick` (tam giác: 0 → BACK ở nửa đầu → 0 ở nửa sau). */
+function throwBack(run: NonNullable<Restart['throwRunUp']>, tick: number): number {
+  const t = Math.min(1, Math.max(0, (tick - run.startTick) / THROW_RUNUP_TICKS));
+  return THROW_RUNUP_BACK * (1 - Math.abs(2 * t - 1));
+}
+
 /** Chỗ người đá đứng: sau bóng; tình huống đá bằng chân thì lệch sang phía ngược chân đá. */
 function takerSpot(
   p: PlayerState,
@@ -200,6 +213,22 @@ export function holdRestart(
   const clearance = restart.type === 'kickoff' ? CENTER_CIRCLE_RADIUS : RESTART_CLEARANCE;
   const goalSide = attackSign(restart.team, half);
   return players.map((p) => {
+    if (p.id === restart.takerId && restart.type === 'throw_in') {
+      // Ném biên: xoay hướng ném thì đứng yên tại chỗ (vị trí theo hướng vào sân, không theo aim);
+      // lấy đà thì lùi ngược hướng ném rồi chạy lại.
+      const facing = length(aim) > 0 ? normalize(aim) : p.facing;
+      const home = sub(restart.spot, scale(restartFacing(restart, half), DRIBBLE_OFFSET));
+      const run = restart.throwRunUp;
+      if (!run || tick === undefined) return { ...p, facing, pos: home, vel: ZERO };
+      const half1 = tick - run.startTick < THROW_RUNUP_TICKS / 2;
+      const speed = (2 * THROW_RUNUP_BACK) / (THROW_RUNUP_TICKS / TICK_RATE);
+      return {
+        ...p,
+        facing,
+        pos: sub(home, scale(run.dir, throwBack(run, tick))),
+        vel: scale(run.dir, half1 ? -speed : speed),
+      };
+    }
     if (p.id === restart.takerId) {
       const facing = length(aim) > 0 ? normalize(aim) : p.facing;
       const pos = takerSpot(p, restart, facing, goalSide, tick);
