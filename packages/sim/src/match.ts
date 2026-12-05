@@ -1985,10 +1985,11 @@ function stepPlay(
     // hai lần); người chơi đang cầm người đó mà chạm thì bị phạt.
     const rt = state.restartToucher;
     const shunned = rt !== null && rt !== human.home && rt !== human.away ? rt : null;
-    // Người chơi không tự đánh đầu: chỉ đánh đầu / sút một chạm theo lệnh thả D (aerialPending);
-    // móc bóng (volley) thì vẫn khi đang giữ D nạp lực.
+    // Đội có người chơi (kể cả đồng đội máy) không tự đánh đầu: chỉ người đang điều khiển đánh đầu /
+    // sút một chạm theo lệnh thả D (aerialPending); móc bóng (volley) khi đang giữ D nạp lực.
+    // Chỉ đội máy và chế độ autopilot (human[team] === null) mới tự đánh đầu.
     const aerialOk = (p: PlayerState) =>
-      !aerialLocked && p.id !== kickLock?.playerId && p.id !== shunned && p.id !== human[p.team];
+      !aerialLocked && p.id !== kickLock?.playerId && p.id !== shunned && human[p.team] === null;
     // Người chơi đang nạp lực đón bóng / giữ lệnh chờ thì không tự bắt dính bóng bằng chân.
     const holdsKick = (p: PlayerState) =>
       p.id === human[p.team] &&

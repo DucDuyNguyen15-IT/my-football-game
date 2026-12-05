@@ -154,4 +154,26 @@ describe('đánh đầu trong trận', () => {
     }
     expect(start).toBeGreaterThanOrEqual(0);
   });
+
+  // Lỗi playtest: đồng đội máy của đội người chơi tự đánh đầu dù người chơi không bấm D.
+  it('đội có người chơi: đồng đội máy gần bóng bổng không tự đánh đầu', () => {
+    for (const z of [1.2, 1.9, 2.4]) {
+      for (const team of ['home', 'away'] as const) {
+        const mate = `${team}-P6`;
+        let s = high(z);
+        s = {
+          ...s,
+          players: s.players.map((p) =>
+            p.id === mate ? { ...p, pos: vec2(0.3, 0.1), vel: ZERO } : p.id === ME ? { ...p, pos: vec2(10, 10) } : p,
+          ),
+          controlledId: { home: ME, away: '' },
+        };
+        if (team === 'away') s = { ...s, humans: ['home', 'away'], controlledId: { home: ME, away: 'away-P5' } };
+        for (let n = 0; n < 60; n++) {
+          s = step(s, NO_INPUT);
+          expect(s.kickLock?.touch).toBeUndefined();
+        }
+      }
+    }
+  });
 });
