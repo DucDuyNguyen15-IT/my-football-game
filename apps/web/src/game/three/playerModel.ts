@@ -279,6 +279,51 @@ const tmpHand = new THREE.Vector3();
 const isThrowing = (held: HeldBall | null, p: PlayerState) =>
   held?.grip === 'throw_in' && held.playerId === p.id;
 
+/** Đỡ bóng dựng bằng code (model Mixamo không có clip): thời lượng các pha của đường cong biên độ (giây). */
+// Bóng nội suy vào chân trong 0,15 s (sim RECEIVE_TICKS): chân lên đỉnh đúng lúc bóng tới.
+export const RECEIVE_UP_SEC = 0.15;
+export const RECEIVE_HOLD_SEC = 0.08;
+export const RECEIVE_DOWN_SEC = 0.25;
+/** Bóng cao hơn mức này (m) → đỡ bằng đùi, không thì má trong (khớp `ReceiveEvent.z`). */
+export const RECEIVE_THIGH_Z = 0.5;
+
+const smooth = (x: number) => x * x * (3 - 2 * x);
+
+/** Biên độ 0..1 theo giây kể từ lúc chạm: lên nhanh, giữ ngắn, hạ chậm; ngoài khoảng thì 0. */
+export function receiveAmp(t: number): number {
+  if (t <= 0) return 0;
+  if (t < RECEIVE_UP_SEC) return smooth(t / RECEIVE_UP_SEC);
+  if (t < RECEIVE_UP_SEC + RECEIVE_HOLD_SEC) return 1;
+  const d = (t - RECEIVE_UP_SEC - RECEIVE_HOLD_SEC) / RECEIVE_DOWN_SEC;
+  return d >= 1 ? 0 : 1 - smooth(d);
+}
+
+export const RECEIVE_TOTAL_SEC = RECEIVE_UP_SEC + RECEIVE_HOLD_SEC + RECEIVE_DOWN_SEC;
+
+/** Góc xoay phụ (rad) cho chân đỡ + thân. `s` = +1 chân trái, −1 chân phải ở trục y/z (xương Mixamo đối xứng gương). */
+export interface ReceivePose {
+  upLeg: readonly [x: number, y: number, z: number];
+  leg: number;
+  footZ: number;
+  spine: number;
+}
+
+/** Kiểu đỡ theo độ cao bóng; trục đã đo trên player.glb: x âm = nhấc/gập về trước, y/z dương = ra ngoài (chân trái). */
+export function receivePose(z: number): ReceivePose {
+  return z > RECEIVE_THIGH_Z
+    ? { upLeg: [-1.05, 0, 0], leg: -0.9, footZ: 0, spine: -0.12 }
+    : { upLeg: [-0.7, 0.7, 0.4], leg: -0.4, footZ: 0.55, spine: 0.14 };
+}
+
+const AXIS_X = new THREE.Vector3(1, 0, 0);
+const AXIS_Y = new THREE.Vector3(0, 1, 0);
+const AXIS_Z = new THREE.Vector3(0, 0, 1);
+const tmpQ = new THREE.Quaternion();
+/** Cộng xoay quanh trục của khung cha (cùng không gian với `rotation.x +=` đã đo). */
+function addRot(o: THREE.Object3D | undefined, axis: THREE.Vector3, angle: number): void {
+  if (o && angle !== 0) o.quaternion.premultiply(tmpQ.setFromAxisAngle(axis, angle));
+}
+
 export class ModelActor {
   readonly root: THREE.Object3D;
   private readonly mixer: THREE.AnimationMixer;
@@ -292,6 +337,13 @@ export class ModelActor {
   private readonly lowerActions = new Map<ClipName, THREE.AnimationAction>();
   private carrying = false;
   private readonly spine: THREE.Object3D | undefined;
+  /** Xương chân [trái, phải] cho động tác đỡ bóng. */
+  private readonly legs: readonly {
+    upLeg?: THREE.Object3D;
+    leg?: THREE.Object3D;
+    foot?: THREE.Object3D;
+  }[];
+  private receiving: { foot: 'left' | 'right'; z: number; t: number } | null = null;
   private readonly hands: readonly [THREE.Object3D, THREE.Object3D] | null;
   /** Đếm số lần phát clip một lần: chọn bản thay thế và độ dao động tốc độ (tất định theo người). */
   private variant: number;
@@ -320,6 +372,11 @@ export class ModelActor {
     this.speeds = model.speeds;
     this.variant = playerNumber(p.id);
     this.spine = this.root.getObjectByName('mixamorigSpine');
+    this.legs = (['Left', 'Right'] as const).map((side) => ({
+      upLeg: this.root.getObjectByName(`mixamorig${side}UpLeg`),
+      leg: this.root.getObjectByName(`mixamorig${side}Leg`),
+      foot: this.root.getObjectByName(`mixamorig${side}Foot`),
+    }));
     const right = this.root.getObjectByName('mixamorigRightHand');
     const left = this.root.getObjectByName('mixamorigLeftHand');
     this.hands = right && left ? [right, left] : null;
@@ -473,6 +530,16 @@ export class ModelActor {
     return true;
   }
 
+  /** Đang trong động tác đỡ bóng (cho công cụ soi chuyển động). */
+  get isReceiving(): boolean {
+    return this.receiving !== null;
+  }
+
+  /** Bắt đầu động tác đỡ bóng (sự kiện `receive` của sim); `z` = độ cao bóng lúc chạm. */
+  receive(foot: 'left' | 'right', z: number): void {
+    this.receiving = { foot, z, t: 0 };
+  }
+
   /** Mỗi khung hình: xoay người, chọn clip lặp theo vận tốc, chạy mixer. `dt` = 0 khi tạm dừng. */
   update(dt: number, p: PlayerState, state: MatchState, heading: number): void {
     const turn = wrapAngle(heading - this.root.rotation.y);
@@ -514,8 +581,7 @@ export class ModelActor {
         IDLE_CLIPS.has(loco.clip) && current !== undefined && !IDLE_CLIPS.has(current);
       this.slowSec = stopping ? this.slowSec + dt : 0;
       // Dừng thoáng qua: giữ clip đang chạy (không đổi tốc độ phát) tới khi đứng đủ lâu.
-      const action =
-        stopping && this.slowSec < IDLE_ENTER_SEC ? this.loop : table.get(loco.clip);
+      const action = stopping && this.slowSec < IDLE_ENTER_SEC ? this.loop : table.get(loco.clip);
       if (action && action !== this.loop) {
         action.reset().setLoop(THREE.LoopRepeat, Infinity);
         // Đi ↔ chạy ↔ chạy nhanh: giữ nhịp bước (cùng pha chu kỳ) để chân không giật khi trộn.
@@ -532,6 +598,28 @@ export class ModelActor {
     this.mixer.update(dt);
     // Mixer ghi đè xoay xương mỗi khung nên cộng thêm sau đó; +X cục bộ của Spine = cúi về trước.
     if (this.spine && lean > 0) this.spine.rotation.x += lean;
+    this.applyReceive(dt);
+  }
+
+  /** Tư thế đỡ bóng cộng lên xương sau mixer; đang chạy clip một lần (sút, tắc…) thì bỏ. */
+  private applyReceive(dt: number): void {
+    const r = this.receiving;
+    if (!r) return;
+    r.t += dt;
+    if (this.oneShot || r.t >= RECEIVE_TOTAL_SEC) {
+      this.receiving = null;
+      return;
+    }
+    const a = receiveAmp(r.t);
+    const pose = receivePose(r.z);
+    const s = r.foot === 'left' ? 1 : -1;
+    const b = this.legs[r.foot === 'left' ? 0 : 1]!;
+    addRot(b.upLeg, AXIS_X, pose.upLeg[0] * a);
+    addRot(b.upLeg, AXIS_Y, s * pose.upLeg[1] * a);
+    addRot(b.upLeg, AXIS_Z, s * pose.upLeg[2] * a);
+    addRot(b.leg, AXIS_X, pose.leg * a);
+    addRot(b.foot, AXIS_Z, s * pose.footZ * a);
+    addRot(this.spine, AXIS_X, pose.spine * a);
   }
 
   /** Clip một lần đã tới điểm dừng (`stop`), hoặc nằm sân mà sim đã cho chạy lại. */

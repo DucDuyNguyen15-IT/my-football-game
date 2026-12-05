@@ -1,7 +1,18 @@
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
 import { cpuEasyTeam, createMatch, starterLikeTeam, type MatchState } from '@pitch/sim';
-import { ModelActor, ModelMaterials, maskClip, type PlayerModel } from './playerModel';
+import {
+  ModelActor,
+  ModelMaterials,
+  RECEIVE_HOLD_SEC,
+  RECEIVE_THIGH_Z,
+  RECEIVE_TOTAL_SEC,
+  RECEIVE_UP_SEC,
+  maskClip,
+  receiveAmp,
+  receivePose,
+  type PlayerModel,
+} from './playerModel';
 
 /** Model tối giản: một xương hông, mỗi clip đặt hông ở một độ cao riêng. */
 function fakeModel(): PlayerModel {
@@ -178,5 +189,68 @@ describe('maskClip', () => {
     );
     expect(maskClip(clip, true).tracks.map((t) => t.name)).toEqual(names.slice(0, 5));
     expect(maskClip(clip, false).tracks.map((t) => t.name)).toEqual(names.slice(5));
+  });
+});
+
+describe('đỡ bóng dựng bằng code', () => {
+  it('biên độ lên nhanh, giữ, hạ về 0 trong ~0.5 s', () => {
+    expect(receiveAmp(0)).toBe(0);
+    expect(receiveAmp(RECEIVE_UP_SEC)).toBe(1);
+    expect(receiveAmp(RECEIVE_UP_SEC + RECEIVE_HOLD_SEC / 2)).toBe(1);
+    expect(receiveAmp(0.3)).toBeLessThan(1);
+    expect(receiveAmp(0.3)).toBeGreaterThan(receiveAmp(0.4));
+    expect(receiveAmp(RECEIVE_TOTAL_SEC)).toBe(0);
+    expect(RECEIVE_TOTAL_SEC).toBeCloseTo(0.48, 5);
+  });
+
+  it('bóng thấp → má trong (xoay ngoài, cúi), bóng cao → đùi (nhấc nhiều, ngả sau)', () => {
+    const low = receivePose(0.1);
+    const high = receivePose(1);
+    expect(receivePose(RECEIVE_THIGH_Z).upLeg).toEqual(low.upLeg);
+    expect(low.upLeg[1]).toBeGreaterThan(0);
+    expect(low.spine).toBeGreaterThan(0);
+    expect(high.upLeg[0]).toBeLessThan(low.upLeg[0]);
+    expect(high.spine).toBeLessThan(0);
+  });
+
+  it('chân đỡ nhấc đúng chiều rồi trả về tư thế cũ; clip một lần thì không chồng', () => {
+    const state: MatchState = {
+      ...createMatch({ home: starterLikeTeam, away: cpuEasyTeam, difficulty: 'easy', seed: 1 }),
+      phase: 'play',
+    };
+    const p = state.players[2]!;
+    const model = fakeModel();
+    const mk = (n: string) => {
+      const b = new THREE.Bone();
+      b.name = n;
+      model.scene.children[0]!.add(b);
+      return b;
+    };
+    mk('mixamorigLeftUpLeg');
+    mk('mixamorigRightUpLeg');
+    // Mixer ghi đè xoay xương mỗi khung (như model thật): track đổi giá trị mỗi khung (mixer chỉ ghi khi giá trị đổi).
+    for (const c of model.clips.values())
+      for (const n of ['mixamorigLeftUpLeg', 'mixamorigRightUpLeg'])
+        c.tracks.push(
+          new THREE.QuaternionKeyframeTrack(
+            `${n}.quaternion`,
+            [0, 1],
+            [0, 0, 0, 1, 0.001, 0, 0, 1],
+          ),
+        );
+    const actor = new ModelActor(model, p, new ModelMaterials());
+    const left = actor.root.getObjectByName('mixamorigLeftUpLeg')!;
+    const right = actor.root.getObjectByName('mixamorigRightUpLeg')!;
+    actor.update(0.5, p, state, 0);
+    actor.receive('left', 0.1);
+    for (let i = 0; i < 6; i++) actor.update(1 / 60, p, state, 0); // 0.1 s: đỉnh
+    expect(left.rotation.x).toBeLessThan(-0.5);
+    expect(right.rotation.x).toBeCloseTo(0, 2);
+    for (let i = 0; i < 40; i++) actor.update(1 / 60, p, state, 0);
+    expect(left.quaternion.angleTo(new THREE.Quaternion())).toBeLessThan(0.01);
+    actor.receive('left', 0.1);
+    actor.trigger('pass');
+    actor.update(0.1, p, state, 0);
+    expect(left.quaternion.angleTo(new THREE.Quaternion())).toBeLessThan(0.01);
   });
 });

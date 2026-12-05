@@ -22,6 +22,8 @@ export interface MotionFrame {
   ball: [number, number, number];
   /** id → [x, z, rot, clip]. */
   players: Record<string, [number, number, number, string]>;
+  /** Cầu thủ đang đỡ bóng / lấy đà ném biên + toạ độ màn hình (0..1) — để cắt clip cận cảnh (`MOTION_FOCUS`). */
+  focus?: { kind: 'receive' | 'throw'; id: string; sx: number; sy: number };
 }
 
 export interface MotionLog {
@@ -50,6 +52,7 @@ export class MotionRecorder implements MotionLog {
       look: f.look.map(r3) as MotionFrame['look'],
       ball: f.ball.map(r3) as MotionFrame['ball'],
       players,
+      ...(f.focus && { focus: { ...f.focus, sx: r3(f.focus.sx), sy: r3(f.focus.sy) } }),
     });
   }
 }
