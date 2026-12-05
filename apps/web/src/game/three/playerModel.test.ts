@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
 import { cpuEasyTeam, createMatch, starterLikeTeam, type MatchState } from '@pitch/sim';
-import { ModelActor, ModelMaterials, type PlayerModel } from './playerModel';
+import { ModelActor, ModelMaterials, maskClip, type PlayerModel } from './playerModel';
 
 /** Model tối giản: một xương hông, mỗi clip đặt hông ở một độ cao riêng. */
 function fakeModel(): PlayerModel {
@@ -156,5 +156,27 @@ describe('ModelActor — màu da/tóc từ avatar_seed', () => {
     a1.setAvatarSeed('ffff0000');
     expect(mesh1.material).not.toBe(before);
     materials.dispose();
+  });
+});
+
+describe('maskClip', () => {
+  it('tách track thân dưới (hông, chân) khỏi thân trên', () => {
+    const names = [
+      'mixamorigHips.position',
+      'mixamorigLeftUpLeg.quaternion',
+      'mixamorigRightLeg.quaternion',
+      'mixamorigLeftFoot.quaternion',
+      'mixamorigRightToeBase.quaternion',
+      'mixamorigSpine.quaternion',
+      'mixamorigLeftArm.quaternion',
+      'mixamorigHead.quaternion',
+    ];
+    const clip = new THREE.AnimationClip(
+      'c',
+      1,
+      names.map((n) => new THREE.QuaternionKeyframeTrack(n, [0], [0, 0, 0, 1])),
+    );
+    expect(maskClip(clip, true).tracks.map((t) => t.name)).toEqual(names.slice(0, 5));
+    expect(maskClip(clip, false).tracks.map((t) => t.name)).toEqual(names.slice(5));
   });
 });
