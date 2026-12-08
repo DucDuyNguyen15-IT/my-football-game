@@ -288,6 +288,25 @@ Ghi chú các cơ chế gameplay vừa sửa theo `note.txt` (đợt 06/12/2026,
 
 **Dễ vỡ / lưu ý:** FBX gốc ở `assets-src/mixamo/extra/` (gitignore), máy mới phải chép lại rồi `pnpm assets`. Thiếu clip nào thì `turnClipFor` trả null và cầu thủ chỉ xoay người như cũ. Không dùng `Math.random` khi chọn clip, vì PvP và replay cần kết quả giống nhau.
 
+### 18. Thanh lực chuyền: giữ S/A/W để nạp, nhả mới chuyền
+
+**Hành vi:** đã có từ PRD §5 (đổi 2026-10-14), đừng làm lại. Cầu thủ người chơi đang giữ bóng bấm S (chuyền sệt), A (chuyền bổng) hoặc W (chọc khe; W + phím phụ = chọc khe bổng) thì bắt đầu nạp lực, giữ thì lực tăng, nhả mới chuyền. Giữ dưới 6 tick tính là bấm nhanh, lực 0, chuyền y như trước khi có thanh lực. Lực cao thì ưu tiên người nhận xa hơn và bóng sệt căng hơn. Đang nạp sút D thì không bắt đầu nạp chuyền. Mất bóng (xoay gắt tuột bóng) hay thủ môn ôm bóng quá hạn thì huỷ lượt nạp. Thủ môn ôm bóng bấm W là thả bóng xuống chân, không phải chọc khe (mục 15). Đá phạt, phạt góc, phát bóng, giao bóng dùng cùng cơ chế nạp (commit a3d4b58); ném biên có thanh lực riêng (mục 6). AI không nạp, tự chọn lực.
+
+**Code:** `packages/sim/src/actions/pass.ts` (`passPower`, hằng `PASS_*`), `packages/sim/src/match.ts` (nhánh "S/A/W: bấm bắt đầu nạp lực" trong vòng lặp đội người chơi; `releasePass` cho tình huống cố định), `packages/sim/src/types.ts` (`MatchState.passCharge`), `apps/web/src/game/render/view.ts` (`chargeMeter` vẽ thanh cho `ground`/`lob`/`through`), `apps/web/src/i18n/vi.ts` (`tut.pass.title`, `hud.powerTitle`).
+
+**Hằng số chỉnh (`pass.ts`):**
+- `PASS_TAP_TICKS` = 6: giữ ngắn hơn là bấm nhanh (lực 0).
+- `PASS_FULL_CHARGE_TICKS` = 48 (0,8 s): đầy thanh.
+- `PASS_POWER_PREF_DIST` = 30 m (lực đầy), khoảng cách ưu tiên ngắn nhất 8 m (lực 0); `PASS_POWER_DIST_WEIGHT` = 0.03.
+- `PASS_POWER_ARRIVAL_BONUS` = 6 m/s: cộng vào vận tốc bóng sệt tới chân người nhận khi lực đầy.
+
+**Test bảo vệ:** `packages/sim/src/match.test.ts` ("lực chuyền (giữ S/A, nhả mới chuyền)", bấm nhanh chuyền ở tick nhả), `packages/sim/src/match.pvp.test.ts` (nạp lực hai đội độc lập), `packages/sim/src/match.fouls.test.ts` (nạp lực ở đá phạt), `apps/web/src/game/render/view.test.ts` (thanh lực).
+
+**Dễ vỡ / lưu ý:**
+- Chuyền xảy ra ở tick **nhả** phím, không phải tick bấm. Test hay script bấm phím chuyền phải giữ ít nhất 1 tick rồi nhả.
+- `passCharge` nằm trong `MatchState` (được băm): đổi hằng `PASS_*` đổi golden hash, chạy thêm `test:slow` và `balance`.
+- Không đổi `PlayerInput` để có thanh lực: thời gian giữ suy ra từ trạng thái phím qua các tick, nên replay và giao thức PvP giữ nguyên.
+
 ## Việc còn bỏ ngỏ
 
 - Hàng rào đá phạt chưa chặn được bóng: sim chưa có va chạm bóng với người.
