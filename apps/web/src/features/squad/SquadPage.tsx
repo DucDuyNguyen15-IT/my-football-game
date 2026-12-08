@@ -460,7 +460,8 @@ function SquadEditor({ saved, items }: { saved: Squad; items: ReadonlyMap<string
           <button
             type="button"
             className="btn btn--primary"
-            disabled={!dirty || gkInvalid || saver.isPending}
+            disabled={!dirty || gkInvalid || missing.length > 0 || saver.isPending}
+            title={missing.length > 0 ? missingText : undefined}
             aria-busy={saver.isPending}
             onClick={() => save()}
           >
@@ -597,6 +598,7 @@ function SquadEditor({ saved, items }: { saved: Squad; items: ReadonlyMap<string
         <LeaveDialog
           changes={changeCount(draft, { formation: saved.formation, slots: saved.slots })}
           saving={saver.isPending}
+          canSave={!gkInvalid && missing.length === 0}
           onDiscard={() => blocker.proceed()}
           onSave={() => save(() => blocker.proceed?.())}
           onStay={() => blocker.reset()}
@@ -848,12 +850,14 @@ function PoolCard({ item, tag, onPick }: PoolCardProps) {
 function LeaveDialog({
   changes,
   saving,
+  canSave,
   onDiscard,
   onSave,
   onStay,
 }: {
   changes: number;
   saving: boolean;
+  canSave: boolean;
   onDiscard: () => void;
   onSave: () => void;
   onStay: () => void;
@@ -889,7 +893,7 @@ function LeaveDialog({
           type="button"
           className="btn btn--primary"
           autoFocus
-          disabled={saving}
+          disabled={saving || !canSave}
           aria-busy={saving}
           onClick={onSave}
         >
