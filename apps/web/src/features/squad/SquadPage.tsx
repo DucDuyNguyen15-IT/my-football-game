@@ -460,7 +460,8 @@ function SquadEditor({ saved, items }: { saved: Squad; items: ReadonlyMap<string
           <button
             type="button"
             className="btn btn--primary"
-            disabled={!dirty || gkInvalid || saver.isPending}
+            disabled={!dirty || gkInvalid || missing.length > 0 || saver.isPending}
+            title={missing.length > 0 ? missingText : undefined}
             aria-busy={saver.isPending}
             onClick={() => save()}
           >
