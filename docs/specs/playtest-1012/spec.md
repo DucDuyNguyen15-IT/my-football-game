@@ -1,0 +1,82 @@
+# Spec: sửa theo playtest 10/12/2026
+
+Nguồn: người dùng chơi thử sau khi gộp 10 nhánh cải tiến (main `66cdfd8`).
+Mỗi mục có **Hiện tại**, **Mong muốn**, **Tiêu chí chấp nhận (TCCN)**. Mục chỉ được đánh dấu xong khi:
+- mọi TCCN đạt,
+- có test bảo vệ (tên test ghi ở cột "Test"),
+- gameplay thì có mục trong `docs/GAMEPLAY-NOTES.md`,
+- `pnpm check` + `pnpm e2e` xanh, và người dùng đã xem tận mắt (ghi ngày duyệt).
+
+Trước khi deploy: mọi mục ở đây phải "Xong" hoặc người dùng ghi rõ "hoãn".
+
+| # | Mục | Trạng thái | Test | Người dùng duyệt |
+|---|---|---|---|---|
+| F1 | Tắc bóng có động tác, phạm lỗi phải có va chạm | Chưa làm | | |
+| F2 | Bỏ banner "HẾT HIỆP 1" | Chưa làm | | |
+| F3 | Chạy đà sút phạt đền | Chưa làm | | |
+| F4 | Rê bóng có động tác đẩy / kéo bóng | Chưa làm | | |
+| F5 | Không mất bóng khi đối thủ không làm gì | Chưa làm | | |
+| F6 | Chỉ đánh đầu khi hợp lý | Chưa làm | | |
+| F7 | Hiện chân thuận / chân nghịch trên thẻ | Chưa làm | | |
+| F8 | Model cầu thủ mới (Blender) | Chờ ảnh + prompt | | |
+
+---
+
+## F1. Tắc bóng có động tác, phạm lỗi phải có va chạm
+
+**Hiện tại:** tắc đứng (người chơi giữ D; AI áp sát tự tắc, `match.ts` ~1930) giải quyết tức thì trong 1 tick, người tắc không có clip. `resolveStandTackle` (`packages/sim/src/actions/tackle.ts`): đứng sau lưng + bóng trong tầm = phạm lỗi chắc chắn, không xét thân người có chạm không; tắc hụt tung `STAND_TACKLE_FOUL_CHANCE`. Nhìn như hai người đứng gần nhau rồi bị thổi phạt.
+
+**Mong muốn:** có động tác tắc nhìn thấy được, rồi mới có kết quả. Chỉ ngã / thổi phạt khi chân hoặc thân người tắc chạm người dẫn bóng.
+
+**TCCN:**
+1. Tắc đứng có pha ra chân ~0,3 s (clip hoặc tư thế code) trước khi tính kết quả; người tắc đứng yên không bao giờ gây phạm lỗi.
+2. Phạm lỗi chỉ khi hitbox chân/thân người tắc chạm người dẫn bóng tại tick ra chân. Không chạm → tắc hụt (kể cả từ phía sau).
+3. Người bị phạm lỗi phát clip vấp/ngã (`trip`).
+4. AI theo đúng luật này (không tắc tức thì).
+5. Golden hash cập nhật; PvP tất định (`match.pvp.test`, `pnpm e2e:determinism`).
+
+## F2. Bỏ banner "HẾT HIỆP 1"
+
+**Hiện tại:** banner bật 3 s (`HALF_BANNER_MS`, `features/play/matchShared.ts`) đè lên màn Hết hiệp 1 mới (`HalfTimeScreen`, người dùng đã duyệt 10/12).
+
+**TCCN:** hết hiệp 1 chỉ hiện `HalfTimeScreen`, không có banner, ở cả trận máy (`PlayPage`) và PvP (`PvpMatchPage`). Banner bàn thắng giữ nguyên.
+
+## F3. Chạy đà sút phạt đền
+
+**Hiện tại:** người sút đi chầm chậm rồi sút luôn, không thể sút mạnh như vậy.
+
+**TCCN:** đi chậm vài bước rồi tăng tốc chạy vào bóng, chân chạm bóng khi đang chạy. Áp dụng phạt đền trong trận và luân lưu. Thời điểm bóng rời chân (tick) giữ đúng như sim quyết định (render không được lệch sim).
+
+## F4. Rê bóng có động tác đẩy / kéo bóng
+
+**Hiện tại:** bóng "dính" chân người dẫn (`DRIBBLE_OFFSET`, `rules/possession.ts`).
+
+**TCCN:**
+1. Đổi hướng trái/phải: chân đẩy bóng sang, bóng rời chân một nhịp rồi người đuổi theo.
+2. Bấm ngược hướng đang dẫn: kéo bóng về sau bằng gầm giày rồi xoay người.
+3. Không làm mất bóng vô cớ hơn trước (đo bằng `packages/sim/scripts/balance.ts`).
+
+## F5. Không mất bóng khi đối thủ không làm gì
+
+**Hiện tại:** AI đang dẫn bóng thì bóng tự "dính" sang cầu thủ đội người chơi dù chân còn xa và người chơi không bấm gì.
+
+**TCCN:**
+1. Tìm đúng nguyên nhân (nghi: vùng khống chế `findCapturer` / `controlRadiusAt`, `bodyBlock` của feat/ball-body, hoặc tranh chấp tự động khi áp sát), ghi vào GAMEPLAY-NOTES.
+2. Bóng đang có người dẫn chỉ đổi chủ khi có tắc / xoạc / va chạm thật (gắn với F1) hoặc người dẫn đẩy bóng quá xa.
+3. Có test: đối thủ đứng cạnh người dẫn bóng, không bấm gì, N tick → không đổi chủ.
+
+## F6. Chỉ đánh đầu khi hợp lý
+
+**Hiện tại:** bóng bổng tới là tự đánh đầu, kể cả khi còn xa khung thành và không có đồng đội phía trước (`actions/header.ts` `tryHeader`).
+
+**TCCN:** đánh đầu khi (a) đủ gần khung thành đối phương để đánh đầu ghi bàn, (b) có đồng đội để đánh đầu chuyền, hoặc (c) phá bóng gần khung thành nhà. Còn lại đỡ ngực / khống chế bóng. Không phá cơ chế tự đổi người đón bóng bổng (GAMEPLAY-NOTES mục 21).
+
+## F7. Hiện chân thuận / chân nghịch trên thẻ
+
+**Hiện tại:** dữ liệu đã có từ 16/11 (`cards.foot`, `cards.weak_foot`; API `foot`, `weakFoot` ở `packages/shared/src/api/cards.ts`; PRD dòng 128, 174), sim đã dùng. Nhưng thẻ và trang chi tiết thẻ không hiển thị.
+
+**TCCN:** thẻ (ít nhất trang chi tiết) hiện chân thuận (Phải / Trái / Hai chân) và chân nghịch x★ (2–5), có i18n vi + en, có test render.
+
+## F8. Model cầu thủ mới
+
+Xem memory `blender-mcp-player-model`: giữ chuẩn xương Mixamo (68 clip chạy luôn), ~5–10k tam giác, không dùng mặt/logo thật, nhánh riêng, người dùng duyệt trong trận rồi mới gộp. `player.glb` không commit (giấy phép Mixamo).

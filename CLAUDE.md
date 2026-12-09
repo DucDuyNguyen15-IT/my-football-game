@@ -17,6 +17,7 @@ Game bóng đá chơi trên trình duyệt: điều khiển trận đấu + sưu
 5. Kết thúc giai đoạn: tick checklist "Hoàn thành khi" trong ROADMAP, cập nhật "Trạng thái hiện tại" ở trên, ghi tóm tắt 3–5 dòng vào `docs/PROGRESS.md`.
 6. Trả lời người dùng bằng tiếng Việt, ngắn gọn.
 7. **Sửa gameplay (sim, AI, animation, camera, luật):** đọc `docs/GAMEPLAY-NOTES.md` trước (hằng số, test bảo vệ, chỗ dễ vỡ của từng cơ chế); sửa xong cập nhật mục tương ứng hoặc thêm mục mới, cùng commit với code.
+8. **Feedback / lỗi người dùng báo:** ghi ngay vào spec playtest đang mở (hiện là `docs/specs/playtest-1012/spec.md`) với Hiện tại / Mong muốn / Tiêu chí chấp nhận, TRƯỚC khi sửa. Chỉ đánh dấu "Xong" khi đạt mọi tiêu chí + có test bảo vệ + người dùng xem tận mắt. Sửa mục nào cũng chạy lại test của các mục đã xong để khỏi sửa này hỏng kia. Trước khi deploy, mọi mục phải Xong hoặc người dùng ghi "hoãn".
 
 ## Ràng buộc cố định
 - **Không dùng tên/ảnh cầu thủ thật, logo CLB, thương hiệu FIFA/EA** — dùng dữ liệu hư cấu.
