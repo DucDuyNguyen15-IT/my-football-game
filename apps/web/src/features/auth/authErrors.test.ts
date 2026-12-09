@@ -1,3 +1,4 @@
+import '@pitch/shared/passwordDictionary';
 import { describe, expect, it } from 'vitest';
 import { ApiClientError } from '../../api/client';
 import { describeAuthError, fieldErrorOf, parseAuthForm, parseGoogleUsername } from './authErrors';

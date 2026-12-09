@@ -25,6 +25,8 @@ import { registerPackRoutes } from './routes/packs';
 import { registerPlayerCardRoutes } from './routes/player-cards';
 import { registerPvpRoutes, type PvpRouteOptions } from './routes/pvp';
 import { registerSquadRoutes } from './routes/squad';
+// Nạp từ điển zxcvbn-ts một lần: `RegisterRequest` chặn mật khẩu Yếu dựa vào nó.
+import '@pitch/shared/passwordDictionary';
 
 declare module 'fastify' {
   interface FastifyInstance {

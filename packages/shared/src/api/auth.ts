@@ -26,15 +26,16 @@ export const DeleteAccountRequest = z.object({
 export type DeleteAccountRequest = z.infer<typeof DeleteAccountRequest>;
 
 /** POST /api/v1/auth/register → 201 `MeResponse` (task 6.3b). */
-export const RegisterRequest = z.object({
-  username: Username,
-  password: Password,
-  email: z.string().email().max(254).optional(),
-  /** Đã tick ô đồng ý Điều khoản + Chính sách (NĐ 13) — server lưu thời điểm vào `users.terms_accepted_at`. */
-  acceptTerms: z.literal(true),
-})
+export const RegisterRequest = z
+  .object({
+    username: Username,
+    password: Password,
+    email: z.string().email().max(254).optional(),
+    /** Đã tick ô đồng ý Điều khoản + Chính sách (NĐ 13) — server lưu thời điểm vào `users.terms_accepted_at`. */
+    acceptTerms: z.literal(true),
+  })
   // Cùng luật với thanh "Độ mạnh mật khẩu" trên web: gọi API thẳng cũng không lách được.
-  .refine((r) => isPasswordAcceptable(evaluatePasswordStrength(r.password, r.username)), {
+  .refine((r) => isPasswordAcceptable(evaluatePasswordStrength(r.password, r.username, r.email)), {
     path: ['password'],
     message: 'Mật khẩu quá yếu',
   });

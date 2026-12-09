@@ -342,3 +342,21 @@ describe('chặn CSRF cho request đổi dữ liệu', () => {
     expect(ok.statusCode).toBe(200);
   });
 });
+
+describe('POST /auth/register chặn mật khẩu Yếu (zxcvbn-ts, server tự kiểm tra)', () => {
+  it.each(['Password1!', 'Admin@123', 'P@ssw0rd!'])(
+    '%s → 400, không tạo tài khoản',
+    async (password) => {
+      const res = await app.inject({
+        method: 'POST',
+        url: '/api/v1/auth/register',
+        payload: { username: 'nguoi_moi', password, acceptTerms: true },
+        headers: { 'content-type': 'application/json' },
+      });
+      expect(res.statusCode).toBe(400);
+      expect(
+        await testDb().select().from(users).where(eq(users.username, 'nguoi_moi')),
+      ).toHaveLength(0);
+    },
+  );
+});

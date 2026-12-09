@@ -1,5 +1,6 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
+import '@pitch/shared/passwordDictionary';
 import { evaluatePasswordStrength } from '@pitch/shared';
 import { PasswordStrengthMeter } from './PasswordStrengthMeter';
 
@@ -21,7 +22,7 @@ describe('<PasswordStrengthMeter>', () => {
     expect(bronzeHtml).toContain('Mật khẩu quá phổ biến');
 
     const legendHtml = renderToStaticMarkup(
-      <PasswordStrengthMeter id="pw-s" strength={evaluatePasswordStrength('Saigon@2026!')} />,
+      <PasswordStrengthMeter id="pw-s" strength={evaluatePasswordStrength('mat-khau-dai')} />,
     );
     expect(legendHtml).toContain('r-legend');
     expect(legendHtml).toContain('>Rất mạnh<');

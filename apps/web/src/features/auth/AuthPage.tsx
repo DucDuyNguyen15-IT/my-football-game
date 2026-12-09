@@ -2,7 +2,7 @@
  * Đăng nhập / đăng ký (docs/design/screens/auth.html, auth-states.html) + Google (ADR-0010). Đã đăng
  * nhập thì chuyển về trang định vào (hoặc trang chủ).
  */
-import { useCallback, useId, useState, type FormEvent, type ReactNode } from 'react';
+import { useCallback, useEffect, useId, useState, type FormEvent, type ReactNode } from 'react';
 import { Link, Navigate, useLocation, useSearchParams } from 'react-router';
 import { LoginRequest, RegisterRequest } from '@pitch/shared';
 import { useAuthConfig, useGoogleSignIn, useLogin, useMe, useRegister } from '../../api/auth';
@@ -16,7 +16,11 @@ import {
   type FieldErrors,
 } from './authErrors';
 import { GoogleButton } from './GoogleButton';
-import { evaluatePasswordStrength, isPasswordAcceptable } from '@pitch/shared';
+import {
+  evaluatePasswordStrength,
+  isPasswordAcceptable,
+  isPasswordDictionaryReady,
+} from '@pitch/shared';
 import { PasswordStrengthMeter } from './PasswordStrengthMeter';
 import { useI18n } from '../../i18n/I18nContext';
 import { LanguageSwitcher } from '../../i18n/LanguageSwitcher';
@@ -68,6 +72,12 @@ export function AuthPage() {
   const [mode, setMode] = useState<Mode>(() =>
     searchParams.get('mode') === 'register' ? 'register' : 'login',
   );
+  // Từ điển zxcvbn (~1 MB) chỉ tải khi mở tab đăng ký; chưa xong thì thanh ở trạng thái trống, server vẫn quyết định cuối.
+  const [dictReady, setDictReady] = useState(isPasswordDictionaryReady);
+  useEffect(() => {
+    if (mode === 'register' && !dictReady)
+      void import('@pitch/shared/passwordDictionary').then(() => setDictReady(true));
+  }, [mode, dictReady]);
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
@@ -168,7 +178,7 @@ export function AuthPage() {
   const serverError = active.error ?? (googleStep ? null : google.error);
   const serverField = fieldErrorOf(serverError, locale);
   const isRegister = mode === 'register';
-  const strength = evaluatePasswordStrength(password, username);
+  const strength = evaluatePasswordStrength(dictReady ? password : '', username, email);
   const passwordTooWeak = isRegister && password.length > 0 && !isPasswordAcceptable(strength);
   const liveMismatchError =
     isRegister &&
