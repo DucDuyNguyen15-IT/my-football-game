@@ -100,6 +100,7 @@ import {
   shootoutWinner,
 } from './rules/shootout';
 import {
+  bodyBlock,
   chooseDefensiveSwitchTarget,
   chooseSwitchTarget,
   CONTROL_HEIGHT,
@@ -2121,6 +2122,15 @@ function stepPlay(
           ball,
           kickLock?.playerId ?? null,
         );
+    // Không ai khống chế được mà bóng đập vào thân một người (hàng rào, bóng quá nhanh): bật ra.
+    const block =
+      capturer === null ? bodyBlock(up, state.ball, ball, kickLock?.playerId ?? null) : null;
+    if (block) {
+      ball = block.ball;
+      kickLock = lock(block.player.id);
+      lastTouchTeam = block.player.team;
+      lastShot = null;
+    }
     let captured = capturer === null ? undefined : players.find((p) => p.id === capturer);
     // Bóng lao nhanh có thể chạm chân bật ra thay vì dính (chỉ gieo khi đủ nhanh để bóng chậm
     // không làm lệch chuỗi ngẫu nhiên). Thủ môn bắt bằng tay thì không.

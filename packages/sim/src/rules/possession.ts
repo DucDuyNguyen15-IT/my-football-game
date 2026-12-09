@@ -13,6 +13,14 @@ import type { BallState, PlayerState, TeamSide } from '../types';
 export const DRIBBLE_OFFSET = PLAYER_RADIUS + BALL_RADIUS + 0.1;
 /** Đáy bóng cao hơn mức này (m) thì không khống chế được bằng chân/ngực. */
 export const CONTROL_HEIGHT = 1;
+/** Chiều cao thân người (m): đáy bóng thấp hơn mức này thì bóng chạm thân, cao hơn thì bay qua đầu. */
+export const BODY_HEIGHT = 1.9;
+/** Bóng chậm hơn mức này (m/s, so với người bị chạm) thì không bật khỏi thân. */
+export const BODY_BLOCK_MIN_SPEED = 3;
+/** Hệ số nảy khi bóng đập vào thân (thành phần vuông góc mặt thân), và phần vận tốc đứng còn lại. */
+export const BODY_RESTITUTION = 0.35;
+export const BODY_KEEP_VZ = 0.5;
+
 /** Chạy chậm hơn mức này (m/s) thì xoay thế nào cũng không mất bóng. */
 export const TURN_LOSS_MIN_SPEED = 4;
 
@@ -117,4 +125,53 @@ export function chooseSwitchTarget(
     }
   }
   return best;
+}
+
+/**
+ * Bóng tự do mà không ai khống chế được vẫn đập vào thân người (trừ thủ môn) nếu đường đi
+ * `from` → `ball` cắt qua bán kính thân khi đáy bóng thấp hơn BODY_HEIGHT: bật ra, mất bớt tốc độ.
+ * Người bị chạm sớm nhất trong tick bị trúng (bằng nhau → người đứng trước trong mảng).
+ * Tất định, không dùng PRNG.
+ */
+export function bodyBlock(
+  players: readonly PlayerState[],
+  from: BallState,
+  ball: BallState,
+  lockedId: string | null,
+): { ball: BallState; player: PlayerState } | null {
+  if (ball.z >= BODY_HEIGHT) return null;
+  const seg = sub(ball.pos, from.pos);
+  const segLen2 = dot(seg, seg);
+  const reach = PLAYER_RADIUS + BALL_RADIUS;
+  let best: { p: PlayerState; t: number } | null = null;
+  for (const p of players) {
+    if (p.id === lockedId || p.position === 'GK') continue;
+    // Lúc bóng chạm mép thân: nghiệm nhỏ của |from + t·seg − p| = reach, t ∈ [0, 1] (chống xuyên khi bóng rất nhanh).
+    const d = sub(from.pos, p.pos);
+    const c = dot(d, d) - reach * reach;
+    const b = dot(d, seg);
+    const disc = b * b - segLen2 * c;
+    if (segLen2 === 0 || disc < 0) continue;
+    const t = c <= 0 ? 0 : (-b - Math.sqrt(disc)) / segLen2;
+    if (t >= 0 && t <= 1 && (!best || t < best.t)) best = { p, t };
+  }
+  if (!best) return null;
+  const { p, t } = best;
+  const at = add(from.pos, scale(seg, t));
+  const dist = length(sub(at, p.pos));
+  if (dist === 0) return null;
+  const n = scale(sub(at, p.pos), 1 / dist);
+  const rel = sub(ball.vel, p.vel);
+  const vn = dot(rel, n);
+  if (length(rel) < BODY_BLOCK_MIN_SPEED || vn >= 0) return null;
+  const out = sub(rel, scale(n, (1 + BODY_RESTITUTION) * vn));
+  return {
+    player: p,
+    ball: {
+      pos: add(p.pos, scale(n, PLAYER_RADIUS + BALL_RADIUS)),
+      vel: add(p.vel, out),
+      z: ball.z,
+      vz: ball.vz * BODY_KEEP_VZ,
+    },
+  };
 }
