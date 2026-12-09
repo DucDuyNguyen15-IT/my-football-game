@@ -10,6 +10,7 @@ import type {
 } from '@pitch/shared';
 import type { TeamAiState } from './ai/team';
 import type { Vec2 } from './math/vec2';
+import type { RestartPlan } from './rules/restarts';
 import type { RngState } from './rng';
 
 export type TeamSide = 'home' | 'away';
@@ -257,6 +258,11 @@ export interface MatchState {
   ballDead: boolean;
   /** Tình huống đang chờ thực hiện khi phase là `kickoff`/`dead_ball`, ngược lại null. */
   restart: Restart | null;
+  /**
+   * Quãng dừng sau bàn thắng / phạm lỗi: bóng đã hết sống nhưng chưa xếp tình huống, cầu thủ đứng
+   * thả lỏng, đồng hồ và input dừng. Tới `endTick` mới xếp `plan` (giao bóng / đá phạt / phạt đền).
+   */
+  deadPause: { endTick: number; plan: RestartPlan; doubleTouch?: true } | null;
   /** Đội chạm bóng cuối, quyết định ném biên/phạt góc/phát bóng. */
   lastTouchTeam: TeamSide;
   stoppage: Stoppage;

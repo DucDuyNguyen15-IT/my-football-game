@@ -41,12 +41,16 @@ export const RESTART_SETUP_MAX_TICKS = 8 * TICK_RATE;
  * RESTART_REVEAL_TICKS nữa. Sim tính sẵn mốc này (tất định, không chờ phần hiển thị báo lại); phần
  * hiển thị lấy thời gian giữ hình từ chính các hằng số này.
  */
-/** Sau phạm lỗi: giữ hình 1,25 s (thấy cầu thủ ngã, còi, thẻ). */
-export const FOUL_HOLD_TICKS = Math.round(1.25 * TICK_RATE);
 /** Bóng ra biên: giữ hình 0,6 s (thấy bóng lăn qua vạch). */
 export const OUT_HOLD_TICKS = Math.round(0.6 * TICK_RATE);
-/** Bàn thắng: giữ hình chừng này tick (bóng rung lưới) rồi mới phát lại / về giao bóng. */
-export const GOAL_HOLD_TICKS = 50;
+/*
+ * Quãng dừng của sim (`MatchState.deadPause`) trước khi xếp tình huống: cầu thủ giữ chỗ / thả lỏng,
+ * đồng hồ và input dừng, clip ngã / ăn mừng phát ở chỗ cũ rồi mới dời người về vị trí.
+ */
+/** Sau bàn thắng: 2 s (bóng rung lưới, phát lại bắt đầu ở cuối quãng này) rồi mới xếp giao bóng. */
+export const GOAL_PAUSE_TICKS = 2 * TICK_RATE;
+/** Sau phạm lỗi: 1 s (thấy cầu thủ ngã, còi, thẻ) rồi mới xếp đá phạt / phạt đền. */
+export const FOUL_PAUSE_TICKS = TICK_RATE;
 /** Luân lưu: xem kết quả lượt vừa sút 1 s rồi mới sang lượt kế. */
 export const SHOOTOUT_HOLD_TICKS = TICK_RATE;
 /** Màn che mở ra hết sau chừng này tick (~0,33 s) kể từ lúc che kín. */

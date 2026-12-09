@@ -123,7 +123,7 @@ describe('stepBoth — hai đội người', () => {
       lastTouchTeam: 'home' as const,
     };
     let s = goalKick;
-    for (let i = 0; i < 120 && s.restart === null; i++) s = stepBoth(s, idle);
+    for (let i = 0; i < 300 && s.restart === null; i++) s = stepBoth(s, idle);
     expect(s.restart).not.toBeNull();
     const r = s.restart!;
     expect(s.controlledId[r.team]).toBe(r.takerId);

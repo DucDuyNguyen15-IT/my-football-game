@@ -4,7 +4,6 @@
  * cong đóng/mở che kín khung hình và tự hạ cấp 3D → 2D khi đồ hoạ Thấp hoặc FPS thấp.
  */
 import {
-  FOUL_HOLD_TICKS,
   OUT_HOLD_TICKS,
   SHOOTOUT_HOLD_TICKS,
   TICK_RATE,
@@ -61,8 +60,8 @@ export interface TransitionSpec {
   readonly duration2dSec: number;
   /**
    * Thời gian giữ/diễn tiếp cảnh trên sân trước khi bắt đầu khép stinger (giây):
-   * - Phạm lỗi (`free_kick`, `penalty` phát sinh từ bóng sống): `FOUL_DELAY_SEC` (~1,25 s) để thấy
-   *   cầu thủ bị phạm lỗi té ngã và nhãn trọng tài trước khi cắt cảnh.
+   * - Phạm lỗi: `0` — sim tự dừng `FOUL_PAUSE_TICKS` (cầu thủ ngã tại chỗ, nhãn trọng tài hiện) rồi
+   *   mới đặt tình huống, nên stinger che đúng lúc dời người.
    * - Bóng ra biên (`goal_kick`, `corner`, `throw_in` phát sinh từ bóng sống): `OUT_OF_BOUNDS_DELAY_SEC`
    *   (~0,6 s) để thấy bóng lăn hẳn qua vạch biên trước khi cắt cảnh.
    * - Tình huống khác: `0`.
@@ -87,8 +86,6 @@ export const DOLLY_DURATION_SEC = 0.65;
  * Thời gian giữ hình lấy từ hằng số của sim: sim tính sẵn mốc "chuyển cảnh xong" (`Restart.readyTick`
  * = tick bóng chết + giữ hình + mở màn) để bắt đầu hạn 15 s (luật 3), nên hai bên phải khớp nhau.
  */
-/** Độ trễ trước khi khép stinger sau pha phạm lỗi (1,25 s: thấy cầu thủ té ngã + còi/thẻ). */
-export const FOUL_DELAY_SEC = FOUL_HOLD_TICKS / TICK_RATE;
 /** Độ trễ trước khi khép stinger khi bóng lăn ra ngoài biên (0,6 s: thấy bóng qua vạch). */
 export const OUT_OF_BOUNDS_DELAY_SEC = OUT_HOLD_TICKS / TICK_RATE;
 /** Luân lưu: xem bóng rung lưới / pha cản phá của lượt vừa sút trước khi sang lượt kế (giây). */
@@ -132,11 +129,7 @@ export function transitionLabel(kind: TransitionKind, turn?: number | null): str
   return formatMessage(locale, `stinger.kind.${kind}`);
 }
 
-function defaultSublabel(
-  kind: TransitionKind,
-  team: TeamSide | null,
-  turn: number | null,
-): string {
+function defaultSublabel(kind: TransitionKind, team: TeamSide | null, turn: number | null): string {
   const locale = getActiveLocale();
   const teamLabel = team ? formatMessage(locale, `stinger.team.${team}`) : null;
   switch (kind) {
@@ -346,8 +339,7 @@ export function detectTransition(
       });
     }
     const prevKicks = prev.shootout ? prev.shootout.home.length + prev.shootout.away.length : 0;
-    const newKickSetup =
-      currKicks > prevKicks || (prev.restart === null && curr.restart !== null);
+    const newKickSetup = currKicks > prevKicks || (prev.restart === null && curr.restart !== null);
     if (newKickSetup || hasPlayerTeleport(prev, curr)) {
       return buildTransitionSpec('shootout_turn', {
         team: kicking,
@@ -372,7 +364,7 @@ export function detectTransition(
     const fromLive = prev.phase === 'play';
 
     switch (r.type) {
-      // Sim đặt thẳng mọi cầu thủ vào vị trí ở tick bóng chết (luật 2): tình huống nào cũng che màn.
+      // Sim đặt thẳng mọi cầu thủ vào vị trí khi tình huống được xếp (luật 2): tình huống nào cũng che màn.
       case 'goal_kick':
       case 'corner':
       case 'throw_in':
@@ -385,13 +377,7 @@ export function detectTransition(
         return null;
       case 'free_kick':
       case 'penalty':
-        if (isNewRestart || teleported) {
-          return buildTransitionSpec(r.type, {
-            team: r.team,
-            delaySec: fromLive ? FOUL_DELAY_SEC : 0,
-            foul: fromLive ? summarizeFoul(prev, curr) : null,
-          });
-        }
+        if (isNewRestart || teleported) return buildTransitionSpec(r.type, { team: r.team });
         return null;
     }
   }
@@ -460,8 +446,7 @@ export class RollingFps {
 const clamp01 = (v: number): number => Math.min(1, Math.max(0, v));
 const easeOutCubic = (t: number): number => 1 - (1 - t) ** 3;
 const easeInCubic = (t: number): number => t * t * t;
-const easeInOutCubic = (t: number): number =>
-  t < 0.5 ? 4 * t * t * t : 1 - (-2 * t + 2) ** 3 / 2;
+const easeInOutCubic = (t: number): number => (t < 0.5 ? 4 * t * t * t : 1 - (-2 * t + 2) ** 3 / 2);
 
 export interface TransitionSample {
   /** Độ che phủ màn hình 0…1 (1 = che kín hoàn toàn). */
@@ -497,10 +482,7 @@ export const COVER_HOLD_END = 0.62;
  * Easing phi tuyến mượt; ở khoảng `[COVER_HOLD_START, COVER_HOLD_END]` khung hình được che kín 100%
  * để đặt lại vị trí cầu thủ/camera tại đúng mốc `progress = 0.5`.
  */
-export function sampleTransitionCurve(
-  rawProgress: number,
-  mode: TransitionMode,
-): TransitionSample {
+export function sampleTransitionCurve(rawProgress: number, mode: TransitionMode): TransitionSample {
   const p = clamp01(rawProgress);
 
   if (mode === 'reduced') {
@@ -611,10 +593,7 @@ export function sampleTransitionCurve(
  * Độ lệch camera "dolly" nhẹ vào khung tình huống cố định ngay sau khi mở màn che (`elapsedSec` tính
  * từ lúc `onCovered`), êm dần về 0.
  */
-export function dollyOffset(
-  elapsedSec: number,
-  reducedMotion = false,
-): { y: number; z: number } {
+export function dollyOffset(elapsedSec: number, reducedMotion = false): { y: number; z: number } {
   if (reducedMotion || elapsedSec <= 0 || elapsedSec >= DOLLY_DURATION_SEC) {
     return { y: 0, z: 0 };
   }

@@ -20,7 +20,10 @@ import {
   glideDistance,
   glideSpeed,
 } from './cutHold';
-import { FOUL_DELAY_SEC, OUT_OF_BOUNDS_DELAY_SEC, buildTransitionSpec } from './transition';
+import { OUT_OF_BOUNDS_DELAY_SEC, buildTransitionSpec } from './transition';
+
+/** Thời gian diễn tiếp giả định cho pha phạm lỗi (CutHold vẫn hỗ trợ `foul`, test độc lập với sim). */
+const FOUL_DELAY_SEC = 1.25;
 
 const live = (): MatchState => ({
   ...createMatch({ home: starterLikeTeam, away: cpuEasyTeam, difficulty: 'easy', seed: 7 }),

@@ -87,7 +87,7 @@ Ghi chú các cơ chế gameplay vừa sửa theo `note.txt` (đợt 06/12/2026,
 
 **Code:** `packages/sim/src/match.ts` (`trackDoubleTouch`, trường `restartToucher` trong `MatchState`, gọi từ `step`), `packages/sim/src/rules/fouls.ts` (`indirectFreeKick`), `packages/sim/src/ai/team.ts` (`avoidId` trong `planTeam`), `packages/sim/src/ai/player.ts` (nhánh chuyền đồng đội trong `decideRestartKick`), `apps/web/src/features/play/hud.ts` (`doubleTouch` → `hud.evDoubleTouch`).
 
-**Hằng số chỉnh:** không có hằng riêng; `trackDoubleTouch` dùng `FOUL_HOLD_TICKS`.
+**Hằng số chỉnh:** không có hằng riêng; `trackDoubleTouch` dùng `FOUL_PAUSE_TICKS` (quãng dừng như phạm lỗi).
 
 **Test bảo vệ:** `packages/sim/src/match.doubletouch.test.ts` (gồm test quét 24 trận autopilot không có lỗi chạm hai lần).
 
@@ -295,3 +295,18 @@ Ghi chú các cơ chế gameplay vừa sửa theo `note.txt` (đợt 06/12/2026,
 - Chưa tự đổi người điều khiển sang người đón bóng bổng.
 - Vòng tròn giữa sân 6 m và giữ bóng thủ môn 10 s là số cho sân 11 người; chưa xét cho sân 7v7 thu nhỏ.
 - Số liệu camera phạt đền và ngưỡng hành lang cánh (`WING_BAND`, `BOX_THIRD`) chưa playtest kỹ.
+
+### 18. Quãng dừng sau bàn thắng và sau phạm lỗi
+
+**Hành vi:** bàn thắng: sim dừng 2 s (cầu thủ phanh dần tại chỗ, bóng rung lưới, đồng hồ trận và input đứng) rồi mới xếp giao bóng. Phạm lỗi (kể cả chạm hai lần): dừng 1 s rồi mới xếp đá phạt / phạt đền, nên clip xoạc / ngã phát ở chỗ cũ. Luân lưu không có quãng dừng. Hết hiệp ngay sau bàn thắng phút chót: hết quãng dừng rồi mới thổi còi. Thay người chỉ mở khi tình huống đã xếp (bóng chưa tính là chết trong quãng dừng).
+
+**Code:** `packages/sim/src/match.ts` (`enterPause`, `stepPause`, nhánh `deadPause` trong `advance`, `runClock`, `trackShot`, `nextDeadline`; điểm vào ở `exitPlay` và `enterFoul`, `trackDoubleTouch`), `packages/sim/src/types.ts` (`MatchState.deadPause`), web: `MatchRenderer.ts` (`onGoal`, `syncFoulCall`, `finishReplay` chạy nốt quãng dừng), `render/transition.ts`, `render/replay.ts`.
+
+**Hằng số chỉnh:** `GOAL_PAUSE_TICKS` = 2 s, `FOUL_PAUSE_TICKS` = 1 s (`rules/restarts.ts`). `readyTick` giờ tính từ lúc xếp xong (không còn cộng thời gian giữ hình bàn thắng / phạm lỗi, `GOAL_HOLD_TICKS` và `FOUL_HOLD_TICKS` đã bỏ). `REPLAY_AFTER_TICKS` (web) = 50 tick, phát lại bắt đầu giữa quãng dừng.
+
+**Test bảo vệ:** `match.limits.test.ts` (nhóm "quãng dừng sau bàn thắng"), `match.fouls.test.ts` ("quãng dừng"), `render/transition.test.ts`.
+
+**Dễ vỡ / lưu ý:**
+- Trong quãng dừng `phase` vẫn là `play`, `restart` là null, `ballDead` false: test phải chạy hết `deadPause` (helper `settle`) trước khi kiểm tra `restart`.
+- Web không còn CutHold cho bàn thắng / phạm lỗi (sim tự dừng); CutHold chỉ còn cho bóng ra biên. PvP hiện quãng dừng tự nhiên vì không có phần giữ hình phía client.
+- Người nhận thẻ đỏ rời sân ngay lúc phạm lỗi (đầu quãng dừng).

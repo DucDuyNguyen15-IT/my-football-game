@@ -111,8 +111,8 @@ import {
 import {
   cpuRestartDue,
   decideRestart,
-  FOUL_HOLD_TICKS,
-  GOAL_HOLD_TICKS,
+  FOUL_PAUSE_TICKS,
+  GOAL_PAUSE_TICKS,
   OUT_HOLD_TICKS,
   SHOOTOUT_HOLD_TICKS,
   holdRestart,
@@ -321,6 +321,58 @@ function enterDeadBall(
   };
 }
 
+/**
+ * Bóng vừa hết sống (bàn thắng / phạm lỗi): chưa dời ai, chỉ hẹn `plan` tới tick `tick + pauseTicks`
+ * (`stepPause`). Bóng đang giữ chân người thì buông, thủ môn đang ôm / lấy đà thì huỷ.
+ */
+function enterPause(
+  state: MatchState,
+  plan: RestartPlan,
+  tick: number,
+  pauseTicks: number,
+  doubleTouch?: true,
+): MatchState {
+  return {
+    ...state,
+    deadPause: { endTick: tick + pauseTicks, plan, ...(doubleTouch && { doubleTouch }) },
+    lastShot: null,
+    shotChargeTicks: { home: 0, away: 0 },
+    passCharge: { home: null, away: null },
+    aerialPending: { home: null, away: null },
+    firstTouch: null,
+    windup: null,
+    passReceiver: noReceivers(),
+    restartToucher: null,
+  };
+}
+
+/**
+ * Một tick trong quãng dừng: input bị bỏ qua, cầu thủ phanh dần tại chỗ, bóng lăn nốt (không xét
+ * ra biên / bàn thắng nữa). Hết quãng dừng thì xếp tình huống đã hẹn.
+ */
+function stepPause(state: MatchState, inputs: TeamInputs, tick: number): MatchState {
+  const pause = state.deadPause!;
+  if (tick >= pause.endTick) {
+    const cleared = { ...state, tick, input: inputs, deadPause: null };
+    const dead =
+      pause.plan.type === 'kickoff'
+        ? enterKickoff(cleared, pause.plan.team, tick)
+        : enterDeadBall(cleared, cleared.players, pause.plan, tick, 0);
+    return pause.doubleTouch && dead.restart
+      ? { ...dead, restart: { ...dead.restart, doubleTouch: true } }
+      : dead;
+  }
+  const owner = state.players.find((p) => p.id === state.ballOwnerId);
+  const attackingPlusX: TeamSide = attackSign('home', state.half) === 1 ? 'home' : 'away';
+  return {
+    ...state,
+    tick,
+    input: inputs,
+    players: separatePlayers(state.players.map((p) => stepPlayer(p, ZERO, false))),
+    ball: owner ? dribbleBall(owner) : stepBall(state.ball, attackingPlusX).ball,
+  };
+}
+
 /** Giao bóng ở giữa sân: mọi cầu thủ về vị trí giao bóng. */
 function enterKickoff(
   state: MatchState,
@@ -351,6 +403,7 @@ export function createMatch(setup: MatchSetup): MatchState {
     phase: 'kickoff',
     ballDead: true,
     restart: null,
+    deadPause: null,
     lastTouchTeam: kickoffTeam,
     stoppage: { overrunTicks: 0, goals: 0 },
     addedMinutes: null,
@@ -739,7 +792,7 @@ function nextDeadline(
   s: MatchState,
   team: TeamSide,
 ): ActionDeadline | null {
-  if (s.autopilot || !isHuman(s, team)) return null;
+  if (s.autopilot || !isHuman(s, team) || s.deadPause) return null;
   const r = s.restart;
   if (r) {
     if (r.team !== team) return null;
@@ -781,6 +834,7 @@ function trackShot(prev: MatchState['shotInFlight'], s: MatchState): MatchState 
   const pending =
     shot !== null &&
     s.restart === null &&
+    s.deadPause === null &&
     s.ballOwnerId === null &&
     (s.lastTouchTeam === shot.team || s.ball.vel.x * attackSign(shot.team, s.half) > 0) &&
     s.tick - shot.tick < WHISTLE_SHOT_WAIT_TICKS;
@@ -803,9 +857,11 @@ function advance(state: MatchState, rawInputs: TeamInputs): MatchState {
     return allReady || state.autopilot || timeUp ? startSecondHalf(waiting, tick) : waiting;
   }
   if (state.phase === 'shootout') return stepShootout(state, inputs, pressed, tick);
-  const played = state.restart
-    ? stepDeadBall(state, inputs, pressed, tick)
-    : trackDoubleTouch(state, stepPlay(state, inputs, pressed, tick), tick);
+  const played = state.deadPause
+    ? stepPause(state, inputs, tick)
+    : state.restart
+      ? stepDeadBall(state, inputs, pressed, tick)
+      : trackDoubleTouch(state, stepPlay(state, inputs, pressed, tick), tick);
   const next = runClock(trackSetPiece(state, trackShot(state.shotInFlight, played)));
   if (!next.ballDead || state.ballDead) return next;
   // Bóng vừa chết: đội máy (và đội người chơi khi tự đá) thay cầu thủ kiệt sức.
@@ -868,6 +924,7 @@ const SLOW_CLOCK_RESTARTS: ReadonlySet<RestartType> = new Set([
  * sau hiệp 2. Hết giờ lúc chờ phạt đền / cú sút đang bay: đồng hồ đứng ở tick cuối tới khi xong.
  */
 function runClock(state: MatchState): MatchState {
+  if (state.deadPause) return state;
   const slow = state.restart !== null && SLOW_CLOCK_RESTARTS.has(state.restart.type);
   if (slow && state.tick % 2 === 1) return state;
   const halfTick = state.halfTick + 1;
@@ -1389,14 +1446,13 @@ function trackDoubleTouch(prev: MatchState, next: MatchState, tick: number): Mat
   if (toucher !== taker) return { ...next, restartToucher: null };
   const offender = next.players.find((p) => p.id === taker);
   if (!offender) return { ...next, restartToucher: null };
-  const dead = enterDeadBall(
+  return enterPause(
     { ...next, lastTouchTeam: other(offender.team) },
-    next.players,
     indirectFreeKick(offender.team, next.ball.pos),
     tick,
-    FOUL_HOLD_TICKS,
+    FOUL_PAUSE_TICKS,
+    true,
   );
-  return { ...dead, restart: dead.restart && { ...dead.restart, doubleTouch: true } };
 }
 
 /**
@@ -1991,7 +2047,9 @@ function stepPlay(
         score: { ...state.score, [e.team]: state.score[e.team] + 1 },
         stoppage: { ...state.stoppage, goals: state.stoppage.goals + 1 },
       };
-      return enterKickoff(scored, other(e.team), tick, GOAL_HOLD_TICKS);
+      const kickoff: RestartPlan = { type: 'kickoff', team: other(e.team), spot: ZERO };
+      if (state.shootout) return enterKickoff(scored, kickoff.team, tick);
+      return enterPause(scored, kickoff, tick, GOAL_PAUSE_TICKS);
     }
     const out: MatchState = { ...played, lastTouchTeam: touch };
     return enterDeadBall(out, players, decideRestart(e, touch, state.half), tick, OUT_HOLD_TICKS);
@@ -2202,5 +2260,6 @@ function enterFoul(
     bookings: judged.bookings,
     lastTouchTeam: victim.team,
   };
-  return enterDeadBall(booked, players, judged.plan, tick, FOUL_HOLD_TICKS);
+  if (state.shootout) return enterDeadBall(booked, players, judged.plan, tick, 0);
+  return enterPause(booked, judged.plan, tick, FOUL_PAUSE_TICKS);
 }

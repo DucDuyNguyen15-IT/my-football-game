@@ -13,8 +13,8 @@ import {
 } from './rules/limits';
 import { dribbleBall } from './rules/possession';
 import {
-  FOUL_HOLD_TICKS,
-  GOAL_HOLD_TICKS,
+  FOUL_PAUSE_TICKS,
+  GOAL_PAUSE_TICKS,
   OUT_HOLD_TICKS,
   PENALTY_RUNUP_TICKS,
   PENALTY_STANDOFF,
@@ -285,7 +285,7 @@ describe('còi hết hiệp chờ phạt đền / cú sút xong (B1-07)', () => 
     });
     s = step(s, NO_INPUT);
     expect(s.phase).toBe('play');
-    for (let i = 0; i < 2 * TICK_RATE && s.phase !== 'half_time'; i++) s = step(s, NO_INPUT);
+    for (let i = 0; i < 4 * TICK_RATE && s.phase !== 'half_time'; i++) s = step(s, NO_INPUT);
     expect(s.phase).toBe('half_time');
     expect(s.score.away).toBe(1);
     expect(s.shotInFlight).toBeNull();
@@ -424,18 +424,19 @@ describe('hạn 15 s cho mọi tình huống cố định, tính từ lúc chuy�
     expect(s.actionDeadline.home).toBeNull();
   });
 
-  it('giao bóng sau bàn thắng giữ hình GOAL_HOLD_TICKS; đội máy được hưởng thì không có hạn chót', () => {
+  it('giao bóng sau bàn thắng tính hạn từ lúc xếp xong (sau quãng dừng); đội máy được hưởng thì không có hạn chót', () => {
     // Bóng lăn vào lưới đội khách (hiệp 1 đội nhà tấn công về +x): đội khách giao bóng.
     const scored = untilDead(vec2(HALF_LENGTH - 0.5, 0), vec2(10, 0));
     expect(scored.score.home).toBe(1);
     const r = scored.restart!;
     expect(r).toMatchObject({ type: 'kickoff', team: 'away' });
-    expect(r.readyTick).toBe(r.startTick + GOAL_HOLD_TICKS + RESTART_REVEAL_TICKS);
+    expect(r.readyTick).toBe(r.startTick + RESTART_REVEAL_TICKS);
     expect(step(scored, NO_INPUT).actionDeadline.home).toBeNull();
   });
 
-  it('các mốc giữ hình khớp phần hiển thị: phạm lỗi 1,25 s, bóng ra biên 0,6 s, luân lưu 1 s', () => {
-    expect(FOUL_HOLD_TICKS).toBe(1.25 * TICK_RATE);
+  it('các mốc quãng dừng / giữ hình: bàn thắng 2 s, phạm lỗi 1 s, bóng ra biên 0,6 s, luân lưu 1 s', () => {
+    expect(GOAL_PAUSE_TICKS).toBe(2 * TICK_RATE);
+    expect(FOUL_PAUSE_TICKS).toBe(TICK_RATE);
     expect(OUT_HOLD_TICKS).toBe(0.6 * TICK_RATE);
     expect(SHOOTOUT_HOLD_TICKS).toBe(TICK_RATE);
   });
@@ -532,5 +533,50 @@ describe('tình huống cố định: đồng hồ chậm, lấy đà phạt đ�
     const s = scramble();
     const due = run({ ...s, setPieceThreat: { team: 'home', untilTick: s.tick + 3 } }, 6);
     expect(due.phase).toBe('half_time');
+  });
+});
+
+describe('quãng dừng sau bàn thắng (deadPause)', () => {
+  /** Bóng lăn vào lưới đội khách ở tick kế tiếp: trả về state đúng tick ghi bàn. */
+  function atGoal(base: MatchState = createMatch(setup)): MatchState {
+    let s: MatchState = {
+      ...base,
+      phase: 'play',
+      ballDead: false,
+      restart: null,
+      lastTouchTeam: 'home',
+      ball: { pos: vec2(HALF_LENGTH - 0.2, 0), vel: vec2(12, 0), z: 0, vz: 0 },
+    };
+    for (let i = 0; i < 60 && !s.deadPause; i++) s = step(s, NO_INPUT);
+    return s;
+  }
+
+  it('bàn thắng: chưa xếp giao bóng, giữ nguyên chỗ, đồng hồ đứng, input bị bỏ qua; đủ 2 s mới giao bóng', () => {
+    const goal = atGoal();
+    expect(goal.score.home).toBe(1);
+    expect(goal.restart).toBeNull();
+    expect(goal.deadPause).toMatchObject({ endTick: goal.tick + GOAL_PAUSE_TICKS });
+    const mid = run(goal, 30, { ...NO_INPUT, move: { x: 1, y: 0 }, sprint: true });
+    expect(mid.restart).toBeNull();
+    expect(mid.halfTick).toBe(goal.halfTick);
+    expect(mid.players.every((p) => length(p.vel) < length(goal.players[0]!.vel) + 8)).toBe(true);
+    const done = run(goal, GOAL_PAUSE_TICKS);
+    expect(done.deadPause).toBeNull();
+    expect(done.phase).toBe('kickoff');
+    expect(done.restart).toMatchObject({ type: 'kickoff', team: 'away' });
+    expect(done.restart!.readyTick).toBe(done.restart!.startTick + RESTART_REVEAL_TICKS);
+    expect(JSON.parse(JSON.stringify(goal))).toEqual(goal);
+  });
+
+  it('bàn thắng ở phút chót: hết quãng dừng rồi mới thổi còi hết hiệp', () => {
+    const base = atHalfEnd(createMatch(setup));
+    // Cú sút đang bay lúc hết giờ: còi chờ bóng vào lưới.
+    const goal = atGoal({ ...base, shotInFlight: { team: 'home', tick: base.tick } });
+    expect(goal.phase).toBe('play');
+    let s = run(goal, GOAL_PAUSE_TICKS - 1);
+    expect(s.phase).toBe('play');
+    s = run(s, 3);
+    expect(s.phase).toBe('half_time');
+    expect(s.score.home).toBe(1);
   });
 });

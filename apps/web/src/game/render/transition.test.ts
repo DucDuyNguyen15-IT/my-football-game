@@ -13,7 +13,6 @@ import {
   COVER_HOLD_END,
   COVER_HOLD_START,
   DOLLY_DURATION_SEC,
-  FOUL_DELAY_SEC,
   LOW_FPS_THRESHOLD,
   OUT_OF_BOUNDS_DELAY_SEC,
   REDUCED_DURATION_SEC,
@@ -102,7 +101,13 @@ describe('detectTransition — khi nào chuyển cảnh', () => {
   });
 
   it('bóng ra hết đường biên ngang → phát bóng (PHÁT BÓNG) hoặc phạt góc (PHẠT GÓC)', () => {
-    const play = { ...baseMatch(), tick: 50, phase: 'play' as const, ballDead: false, restart: null };
+    const play = {
+      ...baseMatch(),
+      tick: 50,
+      phase: 'play' as const,
+      ballDead: false,
+      restart: null,
+    };
     const goalKick = withRestart({ ...play, tick: 51 }, 'goal_kick', 'away', 51);
     const corner = withRestart({ ...play, tick: 51 }, 'corner', 'home', 51);
 
@@ -119,7 +124,13 @@ describe('detectTransition — khi nào chuyển cảnh', () => {
   });
 
   it('ném biên mới luôn chuyển cảnh (NÉM BIÊN): sim đặt thẳng cầu thủ vào vị trí ở tick bóng chết (luật 2)', () => {
-    const play = { ...baseMatch(), tick: 80, phase: 'play' as const, ballDead: false, restart: null };
+    const play = {
+      ...baseMatch(),
+      tick: 80,
+      phase: 'play' as const,
+      ballDead: false,
+      restart: null,
+    };
     const throwIn = withRestart({ ...play, tick: 81 }, 'throw_in', 'home', 81);
     expect(detectTransition(play, throwIn)).toMatchObject({
       kind: 'throw_in',
@@ -147,8 +158,10 @@ describe('detectTransition — khi nào chuyển cảnh', () => {
         expect(hasPlayerTeleport(prev, curr)).toBe(true);
         const spec = detectTransition(prev, curr);
         expect(spec?.kind).toBe(curr.restart!.type);
-        // Giữ hình (CutHold vẽ khung `prev`) rồi mới khép stinger: vị trí mới chỉ hiện sau `onCovered`.
-        expect(spec!.delaySec).toBeGreaterThan(0);
+        // Bóng ra biên: giữ hình (CutHold) rồi mới khép stinger; phạm lỗi: sim đã tự dừng nên không trễ.
+        const foul = curr.restart!.type === 'free_kick' || curr.restart!.type === 'penalty';
+        if (foul) expect(spec!.delaySec).toBe(0);
+        else expect(spec!.delaySec).toBeGreaterThan(0);
       }
       prev = curr;
     }
@@ -156,7 +169,13 @@ describe('detectTransition — khi nào chuyển cảnh', () => {
   });
 
   it('phạm lỗi → đá phạt (ĐÁ PHẠT) và phạt đền (PHẠT ĐỀN)', () => {
-    const play = { ...baseMatch(), tick: 120, phase: 'play' as const, ballDead: false, restart: null };
+    const play = {
+      ...baseMatch(),
+      tick: 120,
+      phase: 'play' as const,
+      ballDead: false,
+      restart: null,
+    };
     const freeKick = withRestart({ ...play, tick: 121 }, 'free_kick', 'home', 121);
     const penalty = withRestart({ ...play, tick: 121 }, 'penalty', 'away', 121);
 
@@ -305,7 +324,13 @@ describe('detectTransition — khi nào chuyển cảnh', () => {
   });
 
   it('còi nghỉ giữa hiệp và còi hết trận không bật stinger che bảng HUD', () => {
-    const play = { ...baseMatch(), tick: 300, phase: 'play' as const, ballDead: false, restart: null };
+    const play = {
+      ...baseMatch(),
+      tick: 300,
+      phase: 'play' as const,
+      ballDead: false,
+      restart: null,
+    };
     const halfTime: MatchState = { ...play, tick: 301, phase: 'half_time', ballDead: true };
     const fullTime: MatchState = { ...play, tick: 301, phase: 'full_time', ballDead: true };
     expect(detectTransition(play, halfTime)).toBeNull();
@@ -342,15 +367,15 @@ describe('độ trễ chuyển cảnh sau phạm lỗi / bóng ra biên (delaySe
     restart: null,
   });
 
-  it('phạm lỗi từ bóng sống: đá phạt và phạt đền chờ FOUL_DELAY_SEC (1–1,5 s) rồi mới khép stinger', () => {
-    expect(FOUL_DELAY_SEC).toBeGreaterThanOrEqual(1);
-    expect(FOUL_DELAY_SEC).toBeLessThanOrEqual(1.5);
+  it('phạm lỗi: sim đã tự dừng FOUL_PAUSE_TICKS nên đá phạt và phạt đền khép stinger ngay (không trễ thêm)', () => {
     const play = live(120);
-    const fk = detectTransition(play, withRestart({ ...play, tick: 121 }, 'free_kick', 'home', 121));
+    const fk = detectTransition(
+      play,
+      withRestart({ ...play, tick: 121 }, 'free_kick', 'home', 121),
+    );
     const pk = detectTransition(play, withRestart({ ...play, tick: 121 }, 'penalty', 'away', 121));
-    expect(fk).toMatchObject({ kind: 'free_kick', delaySec: FOUL_DELAY_SEC });
-    expect(pk).toMatchObject({ kind: 'penalty', delaySec: FOUL_DELAY_SEC });
-    expect(fk?.foul).not.toBeNull();
+    expect(fk).toMatchObject({ kind: 'free_kick', delaySec: 0, foul: null });
+    expect(pk).toMatchObject({ kind: 'penalty', delaySec: 0, foul: null });
   });
 
   it('bóng ra biên từ bóng sống: phát bóng / phạt góc / ném biên chờ OUT_OF_BOUNDS_DELAY_SEC (0,5–0,8 s)', () => {
@@ -383,7 +408,11 @@ describe('độ trễ chuyển cảnh sau phạm lỗi / bóng ra biên (delaySe
         i === 0 ? { ...p, pos: { x: p.pos.x + 8, y: p.pos.y } } : p,
       ),
     };
-    expect(detectTransition(waiting, snapped)).toMatchObject({ kind: 'free_kick', delaySec: 0, foul: null });
+    expect(detectTransition(waiting, snapped)).toMatchObject({
+      kind: 'free_kick',
+      delaySec: 0,
+      foul: null,
+    });
     expect(buildTransitionSpec('kickoff').delaySec).toBe(0);
     expect(buildTransitionSpec('replay_in').delaySec).toBe(0);
     expect(buildTransitionSpec('second_half').delaySec).toBe(0);
@@ -412,7 +441,6 @@ describe('độ trễ chuyển cảnh sau phạm lỗi / bóng ra biên (delaySe
       card: 'yellow',
       bookedNumber: playerNumber(tackler!.id),
     });
-    expect(detectTransition(play, foul)?.foul).toEqual(s);
   });
 
   it('summarizeFoul: tắc bóng đứng (không có lastTackle) → người dẫn bóng bị phạm lỗi, đối thủ gần nhất phạm lỗi; đỏ ưu tiên hơn vàng', () => {
@@ -448,12 +476,12 @@ describe('độ trễ chuyển cảnh sau phạm lỗi / bóng ra biên (delaySe
 
 describe('chế độ vẽ & tự hạ cấp FPS (resolveTransitionMode / RollingFps)', () => {
   it('ưu tiên reduced-motion → đồ hoạ Thấp → FPS < 50 → 3D', () => {
-    expect(
-      resolveTransitionMode({ preset: 'high', reducedMotion: true, recentFps: 120 }),
-    ).toBe('reduced');
-    expect(
-      resolveTransitionMode({ preset: 'low', reducedMotion: false, recentFps: 120 }),
-    ).toBe('2d');
+    expect(resolveTransitionMode({ preset: 'high', reducedMotion: true, recentFps: 120 })).toBe(
+      'reduced',
+    );
+    expect(resolveTransitionMode({ preset: 'low', reducedMotion: false, recentFps: 120 })).toBe(
+      '2d',
+    );
     expect(
       resolveTransitionMode({
         preset: 'high',
@@ -461,12 +489,12 @@ describe('chế độ vẽ & tự hạ cấp FPS (resolveTransitionMode / Rollin
         recentFps: LOW_FPS_THRESHOLD - 2,
       }),
     ).toBe('2d');
-    expect(
-      resolveTransitionMode({ preset: 'high', reducedMotion: false, recentFps: null }),
-    ).toBe('3d');
-    expect(
-      resolveTransitionMode({ preset: 'high', reducedMotion: false, recentFps: 60 }),
-    ).toBe('3d');
+    expect(resolveTransitionMode({ preset: 'high', reducedMotion: false, recentFps: null })).toBe(
+      '3d',
+    );
+    expect(resolveTransitionMode({ preset: 'high', reducedMotion: false, recentFps: 60 })).toBe(
+      '3d',
+    );
   });
 
   it('RollingFps tính đúng FPS trượt và bỏ qua khung hình không hợp lệ', () => {
@@ -510,7 +538,9 @@ describe('đường cong chuyển cảnh & camera dolly', () => {
 
     expect(transitionDurationSec(corner, '3d')).toBeGreaterThanOrEqual(0.7);
     expect(transitionDurationSec(corner, '3d')).toBeLessThanOrEqual(1.0);
-    expect(transitionDurationSec(replay, '3d')).toBeGreaterThan(transitionDurationSec(corner, '3d'));
+    expect(transitionDurationSec(replay, '3d')).toBeGreaterThan(
+      transitionDurationSec(corner, '3d'),
+    );
     expect(transitionDurationSec(shootoutTurn, '3d')).toBeLessThan(
       transitionDurationSec(corner, '3d'),
     );
@@ -535,7 +565,10 @@ describe('đường cong chuyển cảnh & camera dolly', () => {
 describe('nối stinger và che cảnh (review M1, H1, L4, L5)', () => {
   it('chainedStart: cũ chưa che kín → khép tiếp từ đó, dồn onCovered; cũ đang mở → điểm đối xứng', () => {
     expect(chainedStart(null)).toEqual({ progress: 0, carryCovered: false });
-    expect(chainedStart({ progress: 0.3, covered: false })).toEqual({ progress: 0.3, carryCovered: true });
+    expect(chainedStart({ progress: 0.3, covered: false })).toEqual({
+      progress: 0.3,
+      carryCovered: true,
+    });
     expect(chainedStart({ progress: 0.8, covered: true }).progress).toBeCloseTo(0.2);
     expect(chainedStart({ progress: 0.8, covered: true }).carryCovered).toBe(false);
   });
@@ -560,7 +593,9 @@ describe('nối stinger và che cảnh (review M1, H1, L4, L5)', () => {
     const reversed = { players: [...a.players].reverse() };
     expect(hasPlayerTeleport(a, reversed)).toBe(false);
     const moved = {
-      players: reversed.players.map((p, i) => (i === 0 ? { ...p, pos: { x: p.pos.x + 5, y: p.pos.y } } : p)),
+      players: reversed.players.map((p, i) =>
+        i === 0 ? { ...p, pos: { x: p.pos.x + 5, y: p.pos.y } } : p,
+      ),
     };
     expect(hasPlayerTeleport(a, moved)).toBe(true);
   });

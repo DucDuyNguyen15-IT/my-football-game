@@ -166,8 +166,9 @@ describe('bóng ra ngoài — đúng đội được hưởng', () => {
       vec2(-1, 0),
       vec2(-HALF_LENGTH, 0.5),
     );
-    const s = step(start, NO_INPUT);
+    let s = step(start, NO_INPUT);
     expect(s.score).toEqual({ home: 0, away: 1 });
+    while (s.deadPause) s = step(s, NO_INPUT);
     expect(s.phase).toBe('kickoff');
     expect(s.restart).toMatchObject({ type: 'kickoff', team: 'home' });
   });
@@ -200,7 +201,8 @@ describe('thực hiện lại bóng', () => {
     expect(before.ball.pos).toEqual(dead.restart!.spot);
     // Ném xa thì lấy đà THROW_RUNUP_TICKS rồi bóng mới rời tay.
     let after = step(before, NO_INPUT);
-    for (let i = 0; i < THROW_RUNUP_TICKS && after.phase !== 'play'; i++) after = step(after, NO_INPUT);
+    for (let i = 0; i < THROW_RUNUP_TICKS && after.phase !== 'play'; i++)
+      after = step(after, NO_INPUT);
     expect(after.phase).toBe('play');
     expect(length(after.ball.vel)).toBeGreaterThan(0);
     expect(after.lastTouchTeam).toBe('away');
