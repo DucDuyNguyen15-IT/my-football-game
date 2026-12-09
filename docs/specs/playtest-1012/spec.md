@@ -11,6 +11,7 @@ Trước khi deploy: mọi mục ở đây phải "Xong" hoặc người dùng g
 
 | # | Mục | Trạng thái | Test | Người dùng duyệt |
 |---|---|---|---|---|
+| F0 | Rà lại các vòng sửa cũ, tìm mục sót (làm ĐẦU TIÊN) | Chưa làm | | |
 | F1 | Tắc bóng có động tác, phạm lỗi phải có va chạm | Chưa làm | | |
 | F2 | Bỏ banner "HẾT HIỆP 1" | Chưa làm | | |
 | F3 | Chạy đà sút phạt đền | Chưa làm | | |
@@ -93,3 +94,14 @@ Xem memory `blender-mcp-player-model`: giữ chuẩn xương Mixamo (68 clip ch�
 2. Bấm kính lúp mở chi tiết thẻ cùng nội dung với Kho thẻ (gồm chân thuận / chân nghịch của F7).
 3. Dùng được bằng bàn phím (Tab tới kính lúp, Enter mở, Esc đóng), có nhãn cho trình đọc màn hình, i18n vi + en.
 4. Có test render / tương tác.
+
+## F0. Rà lại các vòng sửa cũ (làm đầu tiên)
+
+**Lý do:** các vòng feedback trước (note.txt 06/12, đợt 10 agent 09–10/12, tình huống cố định + chân thuận 16/11, …) không có tiêu chí chấp nhận và không ghi người dùng duyệt; F7 là ví dụ có dữ liệu + test nhưng sót giao diện.
+
+**Việc:** viết `docs/specs/playtest-history.md`: mỗi yêu cầu cũ một dòng gồm yêu cầu, commit, test bảo vệ, đã lên giao diện chưa, người dùng duyệt chưa. Nguồn: `note.txt`, `docs/GAMEPLAY-NOTES.md` (22 mục), `docs/PRD.md` (các dòng "thêm 2026-…"), `docs/PROGRESS.md`, BACKLOG đã gạch.
+
+**TCCN:**
+1. Mọi yêu cầu cũ có dòng trong playtest-history.
+2. Dòng nào thiếu test hoặc chưa lên giao diện → thêm thành mục F mới trong spec này.
+3. Có danh sách "kiểm bằng mắt trước deploy" (chạy, sút, phạt đền, phạm lỗi, thẻ, …); trước mỗi deploy quay video / chụp màn hình từng mục cho người dùng duyệt.
