@@ -396,6 +396,8 @@ export interface MatchState {
       dir: Vec2 | null;
     } | null
   >;
+  /** Đường bóng bổng hiện tại đã xét tự đổi người cho đội này (reset khi có người giữ bóng hoặc bóng lăn đất). */
+  aerialSwitched: Record<TeamSide, boolean>;
   /**
    * Đỡ bóng mượt (~9 tick) sau khi một cầu thủ bắt được bóng tự do; null khi không đỡ. Quyền sở hữu
    * (`ballOwnerId`) đã gán từ tick chạm; bóng nội suy từ `from` về điểm dẫn bóng. Cho phần hiển thị:

@@ -338,13 +338,6 @@ Ghi chú các cơ chế gameplay vừa sửa theo `note.txt` (đợt 06/12/2026,
 
 **Dễ vỡ / lưu ý:** `stats` nằm NGOÀI `stateHash`, đừng đưa vào hash (sẽ đổi golden hash). Số liệu suy từ chênh lệch hai state liên tiếp nên không đổi hành vi sim. Giới hạn: `isOnTarget` bỏ qua xoáy và sức cản; luân lưu không tính vào sút/bàn; người vừa mất bóng có thể bị tính là người chạm cuối.
 
-## Việc còn bỏ ngỏ
-
-- Tạt của AI mới một kiểu (bổng vào người thoáng nhất trong vòng cấm), chưa phân cột gần/xa hay tạt sệt.
-- Chưa tự đổi người điều khiển sang người đón bóng bổng.
-- Vòng tròn giữa sân 6 m và giữ bóng thủ môn 10 s là số cho sân 11 người; chưa xét cho sân 7v7 thu nhỏ.
-- Số liệu camera phạt đền và ngưỡng hành lang cánh (`WING_BAND`, `BOX_THIRD`) chưa playtest kỹ.
-
 ### 20. Quãng dừng sau bàn thắng và sau phạm lỗi
 
 **Hành vi:** bàn thắng: sim dừng 2 s (cầu thủ phanh dần tại chỗ, bóng rung lưới, đồng hồ trận và input đứng) rồi mới xếp giao bóng. Phạm lỗi (kể cả chạm hai lần): dừng 1 s rồi mới xếp đá phạt / phạt đền, nên clip xoạc / ngã phát ở chỗ cũ. Luân lưu không có quãng dừng. Hết hiệp ngay sau bàn thắng phút chót: hết quãng dừng rồi mới thổi còi. Thay người chỉ mở khi tình huống đã xếp (bóng chưa tính là chết trong quãng dừng).
@@ -359,3 +352,19 @@ Ghi chú các cơ chế gameplay vừa sửa theo `note.txt` (đợt 06/12/2026,
 - Trong quãng dừng `phase` vẫn là `play`, `restart` là null, `ballDead` false: test phải chạy hết `deadPause` (helper `settle`) trước khi kiểm tra `restart`.
 - Web không còn CutHold cho bàn thắng / phạm lỗi (sim tự dừng); CutHold chỉ còn cho bóng ra biên. PvP hiện quãng dừng tự nhiên vì không có phần giữ hình phía client.
 - Người nhận thẻ đỏ rời sân ngay lúc phạm lỗi (đầu quãng dừng).
+
+### 21. Tự đổi người đón bóng bổng
+
+**Hành vi:** đội có người chơi (cả hai bên PvP): khi bóng bổng bay tự do (đỉnh cao >= 1,5 m), tự chuyển quyền điều khiển sang người nhận dự kiến, hoặc cầu thủ ngoài sân gần điểm rơi nhất nếu gần hơn người đang điều khiển ít nhất 1,5 m. Chỉ xét một lần mỗi đường bóng (`aerialSwitched`, reset khi có người giữ bóng hoặc bóng lăn đất). Không đổi khi đang giữ nút đổi người/chuyền/D, đang nạp lực hay có lệnh chờ đánh đầu.
+
+**Code:** `packages/sim/src/match.ts`: bước 1b trong `stepPlay`, `aerialLanding` (mô phỏng `stepBall` tìm điểm rơi), `AERIAL_SWITCH_MARGIN`, `AERIAL_MIN_APEX`; cờ `aerialSwitched` trong `MatchState`.
+
+**Test bảo vệ:** `packages/sim/src/actions/aerialSwitch.test.ts`.
+
+**Dễ vỡ / lưu ý:** nếu bị chặn bởi nút đang giữ thì tick sau thử lại (cờ chưa đặt). Điểm rơi tính bằng chính vật lý bóng nên đổi `physics/ball.ts` là đổi hành vi này. Đã chuyền có người nhận thì `controlledId` vốn đã đổi ngay lúc đá (5.17).
+
+## Việc còn bỏ ngỏ
+
+- Tạt của AI mới một kiểu (bổng vào người thoáng nhất trong vòng cấm), chưa phân cột gần/xa hay tạt sệt.
+- Vòng tròn giữa sân 6 m và giữ bóng thủ môn 10 s là số cho sân 11 người; chưa xét cho sân 7v7 thu nhỏ.
+- Số liệu camera phạt đền và ngưỡng hành lang cánh (`WING_BAND`, `BOX_THIRD`) chưa playtest kỹ.
