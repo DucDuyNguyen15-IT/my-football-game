@@ -816,7 +816,6 @@ export const vi = {
   'pause.title': 'Tạm dừng',
   'pause.resume': 'Tiếp tục',
   'hud.subBoardTitle': 'THAY NGƯỜI',
-  'hud.halfBanner': 'HẾT HIỆP 1',
   'hud.subPending': 'Có lệnh thay người đang chờ bóng ra ngoài cuộc',
   'pause.subsLive': 'Sẽ thay khi bóng ra ngoài cuộc.',
   'pause.subsQueued': 'Đã xếp lệnh thay người, sẽ thay khi bóng ra ngoài cuộc.',

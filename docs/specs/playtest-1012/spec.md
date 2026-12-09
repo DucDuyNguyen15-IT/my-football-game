@@ -13,7 +13,7 @@ Trước khi deploy: mọi mục ở đây phải "Xong" hoặc người dùng g
 |---|---|---|---|---|
 | F0 | Rà lại các vòng sửa cũ, tìm mục sót (làm ĐẦU TIÊN) | Xong 10/12 — `docs/specs/playtest-history.md`, chờ duyệt | | |
 | F1 | Tắc bóng có động tác, phạm lỗi phải có va chạm | Chưa làm | | |
-| F2 | Bỏ banner "HẾT HIỆP 1" | Chưa làm | | |
+| F2 | Bỏ banner "HẾT HIỆP 1" | Code xong 10/12, chờ người dùng xem | `MatchHud.test.tsx` (F2 + HalfTimeScreen) | |
 | F3 | Chạy đà sút phạt đền | Chưa làm | | |
 | F4 | Rê bóng có động tác đẩy / kéo bóng | Chưa làm | | |
 | F5 | Không mất bóng khi đối thủ không làm gì | Chưa làm | | |

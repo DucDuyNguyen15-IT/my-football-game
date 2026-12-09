@@ -3,6 +3,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { PlayerPanel, Scoreboard, ShootoutPanel, StoppageBoard } from './MatchHud';
 import type { HudSnapshot } from './hud';
 import { MemoryRouter } from 'react-router';
+import { vi as viDict } from '../../i18n/vi';
 import { DEFAULT_GRAPHICS } from '../../game/render/quality';
 import {
   GraphicsPanel,
@@ -388,6 +389,10 @@ describe('HalfTimeScreen', () => {
     assistId: null,
     ownGoal: false,
     ...over,
+  });
+
+  it('F2: hết hiệp 1 chỉ có HalfTimeScreen — không còn banner "HẾT HIỆP 1" (key i18n đã bỏ)', () => {
+    expect(Object.keys(viDict)).not.toContain('hud.halfBanner');
   });
 
   it('tỉ số, bàn nhà trên trục / khách dưới trục theo phút, 3 hàng chỉ số, nhắc bấm S', () => {

@@ -818,7 +818,6 @@ export const en: Record<TranslationKey, string> = {
   'pause.title': 'Paused',
   'pause.resume': 'Resume',
   'hud.subBoardTitle': 'SUBSTITUTION',
-  'hud.halfBanner': 'HALF-TIME',
   'hud.subPending': 'Substitution queued until the ball is dead',
   'pause.subsLive': 'Will substitute when the ball goes out of play.',
   'pause.subsQueued': 'Substitution queued, it happens when the ball goes out of play.',

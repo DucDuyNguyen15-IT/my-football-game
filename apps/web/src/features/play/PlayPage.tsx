@@ -39,7 +39,6 @@ import {
 import {
   FULL_TIME_HOLD_MS,
   GOAL_BANNER_MS,
-  HALF_BANNER_MS,
   HINTS_SHOW_MS,
   loadGraphics,
   saveGraphics,
@@ -340,7 +339,6 @@ function MatchView({ difficulty, match, halfLengthSec, autopilot, onEnd, onQuit 
     events,
     goalBanner,
     stoppageBoard,
-    halfBanner,
     subBoard,
     lastHud,
     latestState,
@@ -494,13 +492,6 @@ function MatchView({ difficulty, match, halfLengthSec, autopilot, onEnd, onQuit 
         />
       )}
       {goalBanner > 0 && <BigBanner text={t('play.goalBanner')} ms={GOAL_BANNER_MS} />}
-      {halfBanner && hud && (
-        <BigBanner
-          text={t('hud.halfBanner')}
-          detail={`${hud.score.home} - ${hud.score.away}`}
-          ms={HALF_BANNER_MS}
-        />
-      )}
       {paused && (
         <PauseMenu
           hud={hud}

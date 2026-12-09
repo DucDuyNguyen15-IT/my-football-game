@@ -9,8 +9,6 @@ import type { ShownEvent, SubBoardInfo } from './MatchHud';
 
 export const EVENT_SHOW_MS = 3000;
 export const GOAL_BANNER_MS = 1200;
-/** Banner to "HẾT HIỆP 1" hiện chừng này ms rồi tắt (dải HalfTimeStrip vẫn giữ). */
-export const HALF_BANNER_MS = 3000;
 /** Bảng "THAY NGƯỜI" hiện chừng này ms. */
 export const SUB_BOARD_MS = 4000;
 /** Bảng bù giờ hiện nổi bật chừng này ms lúc hiệp bước vào bù giờ. */
@@ -68,7 +66,6 @@ export function useMatchHud(side: TeamSide = 'home') {
   const [events, setEvents] = useState<ShownEvent[]>([]);
   const [goalBanner, setGoalBanner] = useState(0);
   const [stoppageBoard, setStoppageBoard] = useState(false);
-  const [halfBanner, setHalfBanner] = useState(false);
   const [subBoard, setSubBoard] = useState<SubBoardInfo | null>(null);
   const nextSubBoardId = useRef(1);
   const lastHud = useRef<HudSnapshot | null>(null);
@@ -103,10 +100,6 @@ export function useMatchHud(side: TeamSide = 'home') {
         setStoppageBoard(true);
         later(STOPPAGE_BOARD_MS, () => setStoppageBoard(false));
       }
-      if (snap.phase === 'half_time' && last && last.phase !== 'half_time') {
-        setHalfBanner(true);
-        later(HALF_BANNER_MS, () => setHalfBanner(false));
-      }
       // Bảng thay người: lần thay mới nhất (cả đội nhà, CPU, đối thủ PvP).
       const newSub = last ? snap.substitutions.slice(last.substitutions.length).at(-1) : undefined;
       if (newSub) {
@@ -138,7 +131,6 @@ export function useMatchHud(side: TeamSide = 'home') {
     events,
     goalBanner,
     stoppageBoard,
-    halfBanner,
     subBoard,
     lastHud,
     latestState,

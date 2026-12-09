@@ -28,7 +28,6 @@ import {
 } from '../play/MatchHud';
 import {
   GOAL_BANNER_MS,
-  HALF_BANNER_MS,
   HINTS_SHOW_MS,
   loadGraphics,
   useLeaveGuard,
@@ -87,7 +86,7 @@ export function PvpMatchPage({
   const setup = matched.setup as MatchSetup;
   const autopilot = Boolean(setup.autopilot);
 
-  const { hud, events, goalBanner, stoppageBoard, halfBanner, latestState, later, updateHud } =
+  const { hud, events, goalBanner, stoppageBoard, latestState, later, updateHud } =
     useMatchHud(side);
   const [hints, setHints] = useState(true);
   const [graphics] = useState(loadGraphics);
@@ -429,13 +428,6 @@ export function PvpMatchPage({
         </div>
       )}
 
-      {halfBanner && hud && (
-        <BigBanner
-          text={t('hud.halfBanner')}
-          detail={`${hud.score.home} - ${hud.score.away}`}
-          ms={HALF_BANNER_MS}
-        />
-      )}
       {goalBanner > 0 && <BigBanner text={t('play.goalBanner')} ms={GOAL_BANNER_MS} />}
 
       {showOverlay && (

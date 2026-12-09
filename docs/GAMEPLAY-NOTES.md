@@ -33,20 +33,15 @@ Ghi chú các cơ chế gameplay vừa sửa theo `note.txt` (đợt 06/12/2026,
 - Enum ledger `upgrade_fee` vẫn giữ cho bản ghi cũ. Đừng xoá enum này, nếu xoá thì bản ghi cũ lỗi khi đọc sổ cái.
 - Không thêm lại trường phí vào `UpgradeStep` hay `UpgradeConfig`. Sau mỗi lần đổi, chạy `pnpm --filter @pitch/server ledger:check`.
 
-### 2. Banner hết hiệp 1 và dòng nhắc dưới màn hình
+### 2. Màn Hết hiệp 1 (không còn banner)
 
-**Hành vi:** hết hiệp 1 hiện banner chữ to "HẾT HIỆP 1" giữa màn hình, khoảng 3 giây, cả trận máy và PvP. Dòng nhắc nhỏ nằm sát đáy màn hình, phía trên thanh phím gợi ý.
+**Hành vi:** hết hiệp 1 chỉ hiện màn `HalfTimeScreen` (tỉ số to, dòng thời gian bàn thắng 0'–45', 3 hàng chỉ số, "Bấm [S] để tiếp tục"), cả trận máy và PvP. Banner chữ to "HẾT HIỆP 1" 3 s và dải `HalfTimeStrip` cũ đã bỏ (spec playtest-1012 F2, 10/12): banner đè lên màn mới. Banner bàn thắng (`BigBanner`, `GOAL_BANNER_MS`) giữ nguyên.
 
-**Code:** `apps/web/src/features/play/PlayPage.tsx`, `apps/web/src/features/pvp/PvpMatchPage.tsx` (dùng `BigBanner`), `apps/web/src/features/play/MatchHud.tsx` (`BigBanner`), `apps/web/src/features/play/screens.tsx` (`HalfTimeStrip`), `apps/web/src/features/play/play.css` (`.hud-half-strip`).
+**Code:** `apps/web/src/features/play/screens.tsx` (`HalfTimeScreen`), render ở `PlayPage.tsx` và `PvpMatchPage.tsx`. Sim chờ S ở `half_time`, tự đá tiếp sau `HALF_TIME_MAX_TICKS` (30 s).
 
-**Hằng số chỉnh:**
-- `HALF_BANNER_MS` = 3000 (`apps/web/src/features/play/matchShared.ts`): thời gian banner.
-- `.hud-half-strip` `bottom: 72px`: khoảng cách tới đáy, tránh đè thanh phím.
+**Test bảo vệ:** `apps/web/src/features/play/MatchHud.test.tsx` (nhóm `HalfTimeScreen`, gồm test F2 không còn key `hud.halfBanner`).
 
-**Test bảo vệ:** không có test tự động riêng cho banner hay dòng nhắc. Kiểm bằng mắt khi chạy trận.
-
-**Dễ vỡ / lưu ý:**
-- Hai trang PvP và máy đều dùng `BigBanner`. Sửa một chỗ thì kiểm cả hai.
+**Dễ vỡ / lưu ý:** đừng thêm lại banner hết hiệp trong `useMatchHud` (`matchShared.ts`); hai trang PvP và máy dùng chung hook này.
 
 ### 3. Thay người: chờ bóng chết và bảng THAY NGƯỜI
 
