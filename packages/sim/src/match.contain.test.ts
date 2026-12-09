@@ -26,6 +26,12 @@ const repeat = (s: MatchState, input: PlayerInput, n: number): MatchState => {
   for (let i = 0; i < n; i++) cur = step(cur, input);
   return cur;
 };
+/** Chạy hết quãng dừng sau bàn thắng / phạm lỗi tới lúc tình huống đã xếp. */
+const settle = (s: MatchState): MatchState => {
+  let cur = s;
+  while (cur.deadPause) cur = step(cur, NO_INPUT);
+  return cur;
+};
 const ME = 'home-P1';
 const OWNER = 'away-P4';
 const playerOf = (s: MatchState, id: string) => s.players.find((p) => p.id === id)!;
@@ -134,7 +140,7 @@ describe('giữ D: tắc bóng đứng khi bóng vào tầm', () => {
   });
 
   it('trượt chạm người: phạm lỗi, đội khách đá phạt, không thẻ', () => {
-    const s = step(front(foulRoll), D);
+    const s = settle(step(front(foulRoll), D));
     expect(s.phase).toBe('dead_ball');
     expect(s.restart).toMatchObject({ type: 'free_kick', team: 'away' });
     expect(s.bookings).toEqual([]);

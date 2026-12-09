@@ -87,8 +87,13 @@ import {
   resolveQuality,
   type QualitySettings,
 } from '../render/quality';
-import { buildTransitionSpec, detectTransition, type TransitionSpec } from '../render/transition';
-import { CutHold, snapshotHold } from '../render/cutHold';
+import {
+  buildTransitionSpec,
+  detectTransition,
+  summarizeFoul,
+  type TransitionSpec,
+} from '../render/transition';
+import { CutHold } from '../render/cutHold';
 import { flushPendingSub, queueSub, type PendingSub } from '../render/pendingSub';
 import { MatchStinger } from './stinger';
 
@@ -254,10 +259,6 @@ export class MatchRenderer {
   private replayLabel: HTMLElement | null = null;
   /** Khung hình giữ tạm ở nửa đầu stinger (trước `onCovered`) để che đoạn nhảy vị trí cầu thủ/bóng. */
   private frozen: { state: MatchState; cam: CameraState } | null = null;
-  /** Khung hình giữ ở cầu môn sau bàn thắng (trong lúc chờ bóng rung lưới trước khi vào replay). */
-  private goalHold: MatchState | null = null;
-  /** Cảnh bàn thắng diễn tiếp (bóng vào lưới, cầu thủ chậm dần); `goalHold` là state của nó. */
-  private goalCut: CutHold | null = null;
   /** Lượt luân lưu đã có stinger (tránh bật hai lần cho cùng một lượt). */
   private shootoutTurnShown: number | null = null;
   /**
@@ -538,8 +539,6 @@ export class MatchRenderer {
 
   private triggerTransition(spec: TransitionSpec): void {
     if (!this.stingerEnabled) {
-      // `?stinger=0`: không ai xoá khung giữ bàn thắng nữa → bỏ ngay, không kẹt hình (review L2).
-      this.goalHold = null;
       return;
     }
     // Luân lưu: mỗi lượt chỉ một stinger ("LUÂN LƯU" tính là lượt 1); dịch chuyển người sút sau đó
@@ -554,7 +553,7 @@ export class MatchRenderer {
       this.startStinger(spec);
       return;
     }
-    if (spec.delaySec > 0 && !this.frozen && !this.goalHold && !hold) {
+    if (spec.delaySec > 0 && !this.frozen && !hold) {
       this.cutHold = new CutHold(this.prev, this.curr, spec);
       this.showFoulCall(spec);
       return;
@@ -572,12 +571,11 @@ export class MatchRenderer {
       hold.started = true;
       this.hideFoulCall();
     }
-    const holdState = hold?.state ?? this.frozen?.state ?? this.goalHold ?? this.prev;
+    const holdState = hold?.state ?? this.frozen?.state ?? this.prev;
     const holdCam = this.frozen?.cam ?? this.cam;
     this.transition.play(spec, {
       onCovered: () => {
         this.frozen = null;
-        this.goalHold = null;
         this.endCutHold();
         this.cam = followCamera(this.cam, this.curr.ball.pos, 100);
         // Sân đang bị che: vào thẳng góc sau lưng, không lướt.
@@ -782,7 +780,7 @@ export class MatchRenderer {
         this.skipReplay = false;
         this.exitReplayWithTransition();
       }
-      const hold = this.frozen?.state ?? this.goalHold ?? this.curr;
+      const hold = this.frozen?.state ?? this.curr;
       const holdCam = this.frozen?.cam;
       this.draw(hold, hold, 1, activeDt, activeDt, holdCam);
       this.render();
@@ -798,7 +796,7 @@ export class MatchRenderer {
       // cảnh (phạm lỗi, bóng ra biên, bàn thắng) hoặc còn che: người chơi chưa thấy sân mới nên phím
       // không vào sim — sim vẫn chạy (cầu thủ đã được đặt sẵn vào vị trí, luật 2; review H1, foul-delay 1).
       const hiding = this.transition.isHidingPlay();
-      const blind = hiding || this.cutHold !== null || this.goalHold !== null;
+      const blind = hiding || this.cutHold !== null;
       if (hiding) this.accumulator = 0;
       else this.accumulator += dt;
       // Nút hành động bấm/giữ lúc chưa thấy sân phải nhả rồi bấm lại mới tính (không tự đá lúc màn mở).
@@ -821,8 +819,9 @@ export class MatchRenderer {
           const tr = detectTransition(this.prev, this.curr, { replay: this.q.replay });
           if (tr) this.triggerTransition(tr);
         }
+        this.syncFoulCall();
         // Sau bàn thắng: lưu ảnh chụp cảnh đang diễn tiếp (bóng rung lưới) cho đuôi replay (review M2).
-        this.history.push(this.goalHold ? snapshotHold(this.goalHold) : this.curr);
+        this.history.push(this.curr);
         if (this.replayAt !== null && this.curr.tick >= this.replayAt) {
           this.beginReplay();
           break;
@@ -839,9 +838,8 @@ export class MatchRenderer {
       }
     }
     this.advanceCutHold(activeDt);
-    if (this.goalHold && this.goalCut?.state === this.goalHold) this.goalCut.advance(activeDt);
     if (this.pendingReplay) {
-      const hold = this.frozen?.state ?? this.goalHold ?? this.curr;
+      const hold = this.frozen?.state ?? this.curr;
       const holdCam = this.frozen?.cam;
       this.draw(hold, hold, 1, activeDt, activeDt, holdCam);
     } else if (this.frozen) {
@@ -851,8 +849,6 @@ export class MatchRenderer {
       // Diễn tiếp pha bóng: camera vẫn bám bóng đang lăn.
       this.draw(this.cutHold.state, this.cutHold.state, 1, activeDt, activeDt);
       this.applyFallTilt();
-    } else if (this.goalHold) {
-      this.draw(this.goalHold, this.goalHold, 1, dt, activeDt);
     } else {
       this.draw(this.prev, this.curr, this.accumulator / TICK_DT, dt, activeDt);
     }
@@ -862,7 +858,7 @@ export class MatchRenderer {
 
   /**
    * Vòng vẽ PvP: gửi input khi đổi, lấy state trễ từ `net` rồi vẽ. Không accumulator, không tạm dừng,
-   * không replay/stinger/giữ cảnh (cutHold, goalHold), không ghostHold/blindGuard (A12): sim chạy
+   * không replay/stinger/giữ cảnh (cutHold), không ghostHold/blindGuard (A12): sim chạy
    * liên tục ở server nên không có lúc nào "chưa nhìn thấy sân".
    */
   private frameNet(dt: number): void {
@@ -944,7 +940,7 @@ export class MatchRenderer {
       phase: this.curr.phase,
       mode: this.replay
         ? 'replay'
-        : this.frozen || this.cutHold || this.goalHold || this.pendingReplay
+        : this.frozen || this.cutHold || this.pendingReplay
           ? 'hold'
           : 'live',
       covered: covered || this.transition.isHidingPlay(),
@@ -977,19 +973,17 @@ export class MatchRenderer {
     this.taps.consume();
 
     if (!this.stingerEnabled) {
-      this.goalHold = null;
       this.replay = prepared;
       this.showReplayLabel(true);
       return;
     }
 
     this.pendingReplay = prepared;
-    const holdState = this.goalHold ?? this.prev;
+    const holdState = this.prev;
     const holdCam = this.cam;
     this.transition.play(buildTransitionSpec('replay_in', { team: this.goalScoredTeam }), {
       onCovered: () => {
         this.frozen = null;
-        this.goalHold = null;
         if (!this.pendingReplay) return;
         this.replay = this.pendingReplay;
         this.pendingReplay = null;
@@ -1062,8 +1056,13 @@ export class MatchRenderer {
     this.replayCam = null;
     this.skipReplay = false;
     this.frozen = null;
-    this.goalHold = null;
     this.history.clear();
+    // Sim đang đứng giữa quãng dừng sau bàn thắng: chạy nốt (không input, vẫn ghi cho replay) tới lúc
+    // xếp giao bóng để cảnh mở ra là giao bóng, không phải cầu thủ đứng chờ.
+    while (this.curr.deadPause) {
+      this.bridge?.recorder?.tick(BLIND_INPUT);
+      this.curr = step(this.curr, BLIND_INPUT);
+    }
     // Quay về đúng trạng thái sim đang dừng ở giữa sân, cắt camera ngay lúc màn che kín.
     this.prev = this.curr;
     this.accumulator = 0;
@@ -1104,23 +1103,26 @@ export class MatchRenderer {
   }
 
   /**
-   * Bàn thắng vừa được ghi (tick này): ở `this.curr` sim đã đặt ngay bóng và 14 cầu thủ về giữa sân,
-   * nên lấy vị trí bóng từ `this.prev` để rung đúng lưới và giữ khung hình cầu môn tới khi chuyển cảnh.
+   * Bàn thắng vừa được ghi (tick này): sim bắt đầu quãng dừng `GOAL_PAUSE_TICKS` (bóng rung lưới, cầu
+   * thủ chậm dần tại chỗ) rồi mới xếp giao bóng — stinger giao bóng tự bật lúc đó (`detectTransition`).
+   * Phát lại bắt đầu sau `REPLAY_AFTER_TICKS`, giữa quãng dừng. Luân lưu không phát lại.
    */
   private onGoal(): void {
     this.endCutHold();
     this.goalFx(this.prev, this.curr);
-
-    // Diễn tiếp thay vì đứng hình: bóng bay vào lưới rồi dừng, cầu thủ chạy chậm dần (review M2).
-    this.goalCut = new CutHold(this.prev, this.curr, buildTransitionSpec('kickoff'));
-    this.goalHold = this.goalCut.state;
-
-    // Luân lưu không phát lại; người chơi tắt replay trong menu đồ hoạ thì chuyển thẳng về giao bóng.
     if (this.q.replay && this.curr.phase !== 'shootout') {
       this.replayAt = this.curr.tick + REPLAY_AFTER_TICKS;
-    } else if (this.curr.phase !== 'shootout') {
-      const tr = detectTransition(this.prev, this.curr, { replay: false });
-      if (tr) this.triggerTransition(tr);
+    }
+  }
+
+  /** Nhãn "PHẠM LỖI" trong quãng dừng sau phạm lỗi của sim; hết quãng dừng (đã đặt bóng) thì ẩn. */
+  private syncFoulCall(): void {
+    const plan = this.curr.deadPause?.plan;
+    if (plan?.type !== 'free_kick' && plan?.type !== 'penalty') {
+      this.hideFoulCall();
+    } else if (!this.prev.deadPause) {
+      const foul = summarizeFoul(this.prev, this.curr);
+      this.showFoulCall(buildTransitionSpec(plan.type, { team: plan.team, foul }));
     }
   }
 

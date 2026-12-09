@@ -14,7 +14,7 @@ import { nextFloat, seedRng, type RngState } from './rng';
 import { isKeeperHandling, ROUGH_RED_CHANCE } from './rules/fouls';
 import { dribbleBall } from './rules/possession';
 import {
-  FOUL_HOLD_TICKS,
+  FOUL_PAUSE_TICKS,
   holdRestart,
   RESTART_DELAY_TICKS,
   RESTART_REVEAL_TICKS,
@@ -103,6 +103,13 @@ const missRoll = rngWhere((r) => r >= winChance);
 const winRoll = rngWhere((r) => r < winChance);
 
 /** Xoạc trực diện: người chơi đứng trước mặt người dẫn bóng, bóng nằm giữa hai người. */
+/** Chạy hết quãng dừng sau phạm lỗi để tới lúc tình huống đã xếp. */
+const settle = (s: MatchState): MatchState => {
+  let cur = s;
+  while (cur.deadPause) cur = step(cur, NO_INPUT);
+  return cur;
+};
+
 const frontal = (owner: Vec2, rng: RngState) =>
   scene({ owner, me: vec2(owner.x - 1.2, owner.y), rng });
 
@@ -149,9 +156,20 @@ describe('xoạc trực diện', () => {
     expect(s.shotChargeTicks.home).toBe(0);
   });
 
+  it('quãng dừng: sau phạm lỗi chưa xếp đá phạt, đủ FOUL_PAUSE_TICKS mới xếp', () => {
+    const foul = step(frontal(vec2(0, 5), missRoll), A);
+    expect(foul.phase).toBe('play');
+    expect(foul.restart).toBeNull();
+    expect(foul.deadPause).toMatchObject({ endTick: foul.tick + FOUL_PAUSE_TICKS });
+    expect(repeat(foul, NO_INPUT, FOUL_PAUSE_TICKS - 1).restart).toBeNull();
+    const done = repeat(foul, NO_INPUT, FOUL_PAUSE_TICKS);
+    expect(done.deadPause).toBeNull();
+    expect(done.restart).toMatchObject({ type: 'free_kick', team: 'away' });
+  });
+
   it('trượt bóng (không chạm bóng trước) → phạm lỗi, đội khách đá phạt tại chỗ, không thẻ', () => {
     const before = frontal(vec2(0, 5), missRoll);
-    const s = step(before, A);
+    const s = settle(step(before, A));
     expect(s.phase).toBe('dead_ball');
     expect(s.ballDead).toBe(true);
     expect(s.restart).toMatchObject({ type: 'free_kick', team: 'away' });
@@ -167,7 +185,7 @@ describe('xoạc trực diện', () => {
     // Đứng sát vai người dẫn bóng, bóng ở phía trước người đó, xa hơn tầm xoạc.
     const before = scene({ owner: vec2(0, 0), ownerFacing: vec2(0, -1), me: vec2(0, 1.2) });
     const tooFar = { ...before, ball: { ...before.ball, pos: vec2(0, -3) } };
-    const s = step(tooFar, A);
+    const s = settle(step(tooFar, A));
     expect(s.restart?.type).toBe('free_kick');
     expect(s.rng).toBe(tooFar.rng);
   });
@@ -175,7 +193,7 @@ describe('xoạc trực diện', () => {
   it('phạm lỗi trong vòng cấm đội nhà → phạt đền cho đội khách', () => {
     const owner = vec2(-HALF_LENGTH + 6, 3);
     expect(isInPenaltyArea(owner, -1)).toBe(true);
-    const s = step(frontal(owner, missRoll), A);
+    const s = settle(step(frontal(owner, missRoll), A));
     expect(s.restart).toMatchObject({
       type: 'penalty',
       team: 'away',
@@ -185,7 +203,7 @@ describe('xoạc trực diện', () => {
 
   it('hiệp 2 đổi sân: vòng cấm đội nhà ở phía +x', () => {
     const before = { ...frontal(vec2(HALF_LENGTH - 6, 0), missRoll), half: 2 as const };
-    const s = step(before, A);
+    const s = settle(step(before, A));
     expect(s.restart).toMatchObject({
       type: 'penalty',
       spot: vec2(HALF_LENGTH - PENALTY_SPOT_DIST, 0),
@@ -199,29 +217,31 @@ describe('xoạc từ phía sau', () => {
     scene({ owner, me: vec2(owner.x + 1, owner.y), ...extra });
 
   it('luôn là phạm lỗi, dù bóng trong tầm', () => {
-    const s = step(behind(vec2(15, 0), { rng: winRoll }), A);
+    const s = settle(step(behind(vec2(15, 0), { rng: winRoll }), A));
     expect(s.restart?.type).toBe('free_kick');
   });
 
   it('đối phương đang đối mặt khung thành → thẻ vàng, chưa rời sân', () => {
-    const s = step(behind(vec2(-10, 0)), A);
+    const foul = step(behind(vec2(-10, 0)), A);
+    const s = settle(foul);
     expect(s.restart).toMatchObject({ type: 'free_kick', team: 'away' });
-    expect(s.bookings).toEqual([{ playerId: ME, team: 'home', card: 'yellow', tick: s.tick }]);
+    expect(s.bookings).toEqual([{ playerId: ME, team: 'home', card: 'yellow', tick: foul.tick }]);
     expect(s.players).toHaveLength(14);
   });
 
   it('không đối mặt khung thành (quay lưng về khung thành) → không thẻ', () => {
-    const s = step(behind(vec2(-10, 0), { ownerFacing: vec2(1, 0), me: vec2(-11, 0) }), A);
+    const s = settle(step(behind(vec2(-10, 0), { ownerFacing: vec2(1, 0), me: vec2(-11, 0) }), A));
     expect(s.restart?.type).toBe('free_kick');
     expect(s.bookings).toEqual([]);
   });
 
   it('vàng thứ hai → đỏ, cầu thủ rời sân, đội nhà còn 6 người, người chơi được đổi sang người khác', () => {
     const first: Booking = { playerId: ME, team: 'home', card: 'yellow', tick: 100 };
-    const s = step(behind(vec2(-10, 0), { bookings: [first] }), A);
+    const foul = step(behind(vec2(-10, 0), { bookings: [first] }), A);
+    const s = settle(foul);
     expect(s.bookings.slice(1)).toEqual([
-      { playerId: ME, team: 'home', card: 'yellow', tick: s.tick },
-      { playerId: ME, team: 'home', card: 'red', tick: s.tick },
+      { playerId: ME, team: 'home', card: 'yellow', tick: foul.tick },
+      { playerId: ME, team: 'home', card: 'red', tick: foul.tick },
     ]);
     expect(s.players.find((p) => p.id === ME)).toBeUndefined();
     expect(s.players.filter((p) => p.team === 'home')).toHaveLength(6);
@@ -232,7 +252,7 @@ describe('xoạc từ phía sau', () => {
 
   it('chơi tiếp sau thẻ đỏ: đội máy đá phạt, trận vẫn chạy và state serialize được', () => {
     const first: Booking = { playerId: ME, team: 'home', card: 'yellow', tick: 100 };
-    const red = step(behind(vec2(-10, 0), { bookings: [first] }), A);
+    const red = settle(step(behind(vec2(-10, 0), { bookings: [first] }), A));
     expect(JSON.parse(JSON.stringify(red))).toEqual(red);
     // Mọi người đi về vị trí (tối đa RESTART_SETUP_MAX_TICKS) rồi máy mới đá.
     const s = repeat(red, NO_INPUT, RESTART_SETUP_MAX_TICKS + RESTART_DELAY_TICKS);
@@ -247,13 +267,14 @@ describe('xoạc từ phía sau', () => {
     const noRedRng = rngWhere((r) => r >= ROUGH_RED_CHANCE);
 
     it('seed cố định ra thẻ đỏ trực tiếp → rời sân', () => {
-      const s = step(rough(redRng), A);
-      expect(s.bookings).toEqual([{ playerId: ME, team: 'home', card: 'red', tick: s.tick }]);
+      const foul = step(rough(redRng), A);
+      const s = settle(foul);
+      expect(s.bookings).toEqual([{ playerId: ME, team: 'home', card: 'red', tick: foul.tick }]);
       expect(s.players.filter((p) => p.team === 'home')).toHaveLength(6);
     });
 
     it('seed cố định khác không ra thẻ', () => {
-      const s = step(rough(noRedRng), A);
+      const s = settle(step(rough(noRedRng), A));
       expect(s.restart?.type).toBe('free_kick');
       expect(s.bookings).toEqual([]);
       expect(s.players).toHaveLength(14);
@@ -375,12 +396,10 @@ describe('thực hiện đá phạt / phạt đền', () => {
 
   it('phạt đền của đội máy: thủ môn đội nhà đứng giữa khung, người khác ra ngoài vòng cấm, máy tự sút sau 3 s', () => {
     const goalSide = attackSign('away', 1);
-    const pk = step(frontal(vec2(goalSide * (HALF_LENGTH - 6), 2), missRoll), A);
+    const pk = settle(step(frontal(vec2(goalSide * (HALF_LENGTH - 6), 2), missRoll), A));
     expect(pk.restart?.type).toBe('penalty');
-    // Sau phạm lỗi: giữ hình 1,25 s + mở màn rồi mới tính là chuyển cảnh xong (luật 3).
-    expect(pk.restart!.readyTick).toBe(
-      pk.restart!.startTick + FOUL_HOLD_TICKS + RESTART_REVEAL_TICKS,
-    );
+    // Sau quãng dừng phạm lỗi + mở màn mới tính là chuyển cảnh xong (luật 3).
+    expect(pk.restart!.readyTick).toBe(pk.restart!.startTick + RESTART_REVEAL_TICKS);
     // Mọi người đã được đặt vào vị trí; đủ 3 s thì máy mới sút.
     let waited = pk;
     while (step(waited, NO_INPUT).phase === 'dead_ball') waited = step(waited, NO_INPUT);

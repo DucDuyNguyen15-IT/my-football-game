@@ -31,10 +31,17 @@ function afterKick(): { s: MatchState; takerId: string } {
   return { s, takerId };
 }
 
+/** Chạy hết quãng dừng sau bàn thắng / phạm lỗi tới lúc tình huống đã xếp. */
+const settle = (s: MatchState): MatchState => {
+  let cur = s;
+  while (cur.deadPause) cur = step(cur, NO_INPUT);
+  return cur;
+};
+
 describe('chạm hai lần', () => {
   it('người thực hiện chạm bóng lại trước người khác → đá phạt cho đội kia tại chỗ chạm', () => {
     const { s } = afterKick();
-    const n = step(s, NO_INPUT);
+    const n = settle(step(s, NO_INPUT));
     expect(n.ballDead).toBe(true);
     expect(n.restart).toMatchObject({ type: 'free_kick', team: 'away', doubleTouch: true });
     expect(Math.abs(n.restart!.spot.x - s.ball.pos.x)).toBeLessThan(1.5);
