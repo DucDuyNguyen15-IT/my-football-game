@@ -1,15 +1,9 @@
 import { lazy, Suspense } from 'react';
 import { createBrowserRouter, Navigate } from 'react-router';
-import { AccountPage } from '../features/account/AccountPage';
-import { AdminPage } from '../features/admin/AdminPage';
 import { AuthPage } from '../features/auth/AuthPage';
-import { CollectionPage } from '../features/collection/CollectionPage';
 import { HomePage } from '../features/home/HomePage';
 import { IntroGate } from '../features/intro/IntroGate';
 import { PrivacyPage, TermsPage } from '../features/legal/LegalPage';
-import { ShopPage } from '../features/shop/ShopPage';
-import { SquadPage } from '../features/squad/SquadPage';
-import { UpgradePage } from '../features/upgrade/UpgradePage';
 import { AppLayout, RequireAuth } from './AppLayout';
 import { useI18n } from '../i18n/I18nContext';
 
@@ -20,6 +14,11 @@ const PlayPage = lazy(() =>
 const PvpPage = lazy(() =>
   import('../features/pvp/PvpPage').then((m) => ({ default: m.PvpPage })),
 );
+
+// Các màn menu tải theo route (lazy của data router): Topbar giữ nguyên, trang mới hiện khi chunk về.
+const lazyPage = (load: () => Promise<{ [k: string]: unknown }>, name: string) => async () => ({
+  Component: (await load())[name] as React.ComponentType,
+});
 
 function PlayFallback() {
   const { t } = useI18n();
@@ -57,12 +56,12 @@ export const router = createBrowserRouter([
             element: <AppLayout />,
             children: [
               { index: true, element: <HomePage /> },
-              { path: '/shop', element: <ShopPage /> },
-              { path: '/collection', element: <CollectionPage /> },
-              { path: '/squad', element: <SquadPage /> },
-              { path: '/upgrade', element: <UpgradePage /> },
-              { path: '/admin', element: <AdminPage /> },
-              { path: '/account', element: <AccountPage /> },
+              { path: '/shop', lazy: lazyPage(() => import('../features/shop/ShopPage'), 'ShopPage') },
+              { path: '/collection', lazy: lazyPage(() => import('../features/collection/CollectionPage'), 'CollectionPage') },
+              { path: '/squad', lazy: lazyPage(() => import('../features/squad/SquadPage'), 'SquadPage') },
+              { path: '/upgrade', lazy: lazyPage(() => import('../features/upgrade/UpgradePage'), 'UpgradePage') },
+              { path: '/admin', lazy: lazyPage(() => import('../features/admin/AdminPage'), 'AdminPage') },
+              { path: '/account', lazy: lazyPage(() => import('../features/account/AccountPage'), 'AccountPage') },
             ],
           },
         ],
