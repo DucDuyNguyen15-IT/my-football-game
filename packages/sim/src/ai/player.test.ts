@@ -189,3 +189,36 @@ describe('supportSpot', () => {
     expect(supportSpot(vec2(0, 0), 'home', place({}))).toEqual(vec2(0, 0));
   });
 });
+
+describe('tạt bổng từ cánh', () => {
+  // Cánh +y (sát biên), 1/3 cuối; home-P1 đứng trong vòng cấm. Khách xa.
+  const wing = {
+    ...AWAY_GK,
+    [CARRIER]: vec2(HALF_LENGTH - 10, 17),
+    'home-P1': vec2(HALF_LENGTH - 6, 1),
+  };
+  const crossCtx = (over: Partial<CarrierContext> = {}): CarrierContext =>
+    ctx(place(wing), { crossRoll: 0.1, crossRate: 0.6, ...over });
+
+  it('roll thấp + đồng đội trong vòng cấm: tạt bổng tới điểm trước người nhận', () => {
+    const a = decideCarrier(crossCtx());
+    expect(a.type).toBe('pass');
+    if (a.type !== 'pass') return;
+    expect(a.kind).toBe('lob');
+    expect(a.targetId).toBe('home-P1');
+    expect(a.to.x).toBeGreaterThan(HALF_LENGTH - 6);
+  });
+
+  it('roll cao, rate 0 hoặc thiếu roll: không tạt có chủ đích', () => {
+    for (const over of [{ crossRoll: 0.9 }, { crossRate: 0 }, { crossRoll: undefined }]) {
+      const a = decideCarrier(crossCtx(over));
+      expect(a.type === 'pass' && a.targetId === 'home-P1' && a.kind === 'lob').toBe(false);
+    }
+  });
+
+  it('không ở cánh: không tạt', () => {
+    const mid = { ...wing, [CARRIER]: vec2(HALF_LENGTH - 10, 5) };
+    const a = decideCarrier(ctx(place(mid), { crossRoll: 0, crossRate: 1 }));
+    expect(a.type === 'pass' && a.kind === 'lob' && a.targetId === 'home-P1').toBe(false);
+  });
+});
