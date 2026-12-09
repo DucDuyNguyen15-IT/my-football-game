@@ -379,6 +379,16 @@ Ghi chú các cơ chế gameplay vừa sửa theo `note.txt` (đợt 06/12/2026,
 - `dir` chốt lúc bắt đầu nên người dẫn bóng chạy thoát trong 0,3 s thì tắc hụt (cố ý).
 - Nếu sau này muốn đồng đội máy của đội người chơi tự phòng ngự thì phải cho họ qua pha ra chân và KHÔNG tự đổi `controlledId` khi thắng.
 
+### 23. Chạy đà phạt đền: đi chậm rồi tăng tốc (F3)
+
+**Hành vi:** người sút phạt đền (trong trận và luân lưu) chờ lùi sau bóng `PENALTY_STANDOFF` = 3,6 m (sân thu nhỏ: chấm 8 m, vòng cấm 12 m, nên vẫn trong vòng cấm). Nhả D (máy: tự bắt đầu) thì lấy đà `PENALTY_RUNUP_TICKS` (1,6 s, không đổi): quãng đã chạy = W·t + (1−W)·t³ với `PENALTY_WALK_SHARE` W = 0,3, nên đầu pha đi bộ ~0,6 m/s, cuối pha chạy ~4,6 m/s (trên `RUN_MIN_SPEED` 4 của web) — chân chạm bóng khi đang chạy. Tick bóng rời chân vẫn là `releaseTick`, render không lệch sim.
+
+**Code:** `packages/sim/src/rules/restarts.ts` (`penaltyGap`, `penaltyRunUpSpeed`, nhánh người thực hiện trong `holdRestart`: `vel` = đạo hàm quãng chạy để web tự chọn clip đi → chạy).
+
+**Test bảo vệ:** `match.limits.test.ts` ("máy đá phạt đền…": tốc độ đầu < 1,5 m/s, cuối > 4 m/s, không giảm), `rules/shootout.test.ts` (người sút đứng sẵn trong `PENALTY_STANDOFF`).
+
+**Dễ vỡ / lưu ý:** đổi `PENALTY_STANDOFF` / `PENALTY_WALK_SHARE` đổi golden hash; standoff lớn hơn ~4 m thì người sút đứng ra ngoài vòng cấm và có thể che camera phạt đền. Không dùng `**` trong sim (luật lint tất định).
+
 ## Việc còn bỏ ngỏ
 
 - Tạt của AI mới một kiểu (bổng vào người thoáng nhất trong vòng cấm), chưa phân cột gần/xa hay tạt sệt.

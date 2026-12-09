@@ -171,14 +171,32 @@ export function kickingFoot(
 /** Pha lấy đà phạt đền (1,6 s): người sút chạy từ PENALTY_STANDOFF tới bóng. */
 export const PENALTY_RUNUP_TICKS = Math.round(1.6 * TICK_RATE);
 /** Người sút phạt đền đứng lùi sau bóng chừng này mét để lấy đà. */
-export const PENALTY_STANDOFF = 2.6;
+export const PENALTY_STANDOFF = 3.6;
+/**
+ * Hồ sơ chạy đà (F3): quãng đã chạy = W·t + (1−W)·t³ (t = 0..1). Đầu pha đi bộ (~0,6 m/s), cuối pha
+ * chạy ~4,6 m/s (trên RUN_MIN_SPEED của phần hiển thị) nên chân chạm bóng khi đang chạy.
+ */
+const PENALTY_WALK_SHARE = 0.3;
 
-/** Khoảng cách người sút phạt đền tới bóng ở `tick`: lùi xa lúc chờ, rút dần về sát bóng khi lấy đà. */
+/** Tiến độ pha lấy đà 0..1 ở `tick` (0 = vừa nhả D, 1 = bóng rời chân). */
+function runUpT(run: NonNullable<Restart['penaltyRunUp']>, tick: number): number {
+  return 1 - Math.min(1, Math.max(0, (run.releaseTick - tick) / PENALTY_RUNUP_TICKS));
+}
+
+/** Khoảng cách người sút phạt đền tới bóng ở `tick`: lùi xa lúc chờ, đi chậm rồi tăng tốc về sát bóng. */
 function penaltyGap(restart: Restart, tick: number | undefined): number {
   const run = restart.penaltyRunUp;
   if (!run || tick === undefined) return PENALTY_STANDOFF;
-  const left = Math.min(1, Math.max(0, (run.releaseTick - tick) / PENALTY_RUNUP_TICKS));
-  return DRIBBLE_OFFSET + (PENALTY_STANDOFF - DRIBBLE_OFFSET) * left;
+  const t = runUpT(run, tick);
+  const done = PENALTY_WALK_SHARE * t + (1 - PENALTY_WALK_SHARE) * t * t * t;
+  return DRIBBLE_OFFSET + (PENALTY_STANDOFF - DRIBBLE_OFFSET) * (1 - done);
+}
+
+/** Tốc độ chạy đà phạt đền ở `tick` (m/s), đạo hàm của `penaltyGap`. */
+export function penaltyRunUpSpeed(run: NonNullable<Restart['penaltyRunUp']>, tick: number): number {
+  const t = runUpT(run, tick);
+  const rate = PENALTY_WALK_SHARE + 3 * (1 - PENALTY_WALK_SHARE) * t * t;
+  return ((PENALTY_STANDOFF - DRIBBLE_OFFSET) / (PENALTY_RUNUP_TICKS / TICK_RATE)) * rate;
 }
 
 /** Người ném biên lùi ra sau bao nhiêu mét ở `tick` (tam giác: 0 → BACK ở nửa đầu → 0 ở nửa sau). */
@@ -251,11 +269,11 @@ export function holdRestart(
       const facing = length(aim) > 0 ? normalize(aim) : p.facing;
       const pos = takerSpot(p, restart, facing, goalSide, tick);
       // Đang chạy đà: vận tốc thật để phần hiển thị chạy clip chạy thay vì trượt.
-      const running =
-        restart.penaltyRunUp && tick !== undefined && tick < restart.penaltyRunUp.releaseTick;
-      const vel = running
-        ? scale(facing, (PENALTY_STANDOFF - DRIBBLE_OFFSET) / (PENALTY_RUNUP_TICKS / TICK_RATE))
-        : ZERO;
+      const run = restart.penaltyRunUp;
+      const vel =
+        run && tick !== undefined && tick < run.releaseTick
+          ? scale(facing, penaltyRunUpSpeed(run, tick))
+          : ZERO;
       return { ...p, facing, pos, vel };
     }
     const slot = restart.wall?.[p.id];

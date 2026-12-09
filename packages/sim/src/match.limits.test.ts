@@ -460,13 +460,21 @@ describe('tình huống cố định: đồng hồ chậm, lấy đà phạt đ�
     expect(gap(s)).toBeGreaterThan(PENALTY_STANDOFF - 0.3);
     let ticks = 0;
     let moving = false;
+    const speeds: number[] = [];
     while (s.restart) {
       const g = gap(s);
       s = step(s, NO_INPUT);
-      if (s.restart) moving ||= gap(s) < g;
+      if (s.restart) {
+        moving ||= gap(s) < g;
+        speeds.push(length(s.players.find((p) => p.id === s.restart!.takerId)!.vel));
+      }
       ticks++;
     }
     expect(moving).toBe(true);
+    // F3: đi chậm vài bước rồi tăng tốc, chạm bóng khi đang chạy (không đi bộ rồi sút).
+    expect(speeds[0]!).toBeLessThan(1.5);
+    expect(speeds.at(-1)!).toBeGreaterThan(4);
+    for (let i = 1; i < speeds.length; i++) expect(speeds[i]).toBeGreaterThanOrEqual(speeds[i - 1]!);
     expect(s.tick).toBe(run0.releaseTick);
     expect(ticks).toBeLessThanOrEqual(PENALTY_RUNUP_TICKS);
     expect(PENALTY_RUNUP_TICKS).toBeGreaterThan(TICK_RATE);
