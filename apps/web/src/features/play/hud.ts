@@ -49,6 +49,8 @@ export interface HudSub {
 export interface HudGoal {
   team: TeamSide;
   clock: string;
+  /** Phút trong trận (không tính bù giờ), cho dòng thời gian màn hết hiệp. */
+  minute: number;
   scorerId: string | null;
   assistId: string | null;
   ownGoal: boolean;
@@ -188,6 +190,7 @@ export function toHudSnapshot(
     goals: state.stats.goals.map((g) => ({
       team: g.team,
       clock: formatClock({ ...g, addedMinutes: null }),
+      minute: g.minute,
       scorerId: g.scorerId,
       assistId: g.assistId,
       ownGoal: g.ownGoal,

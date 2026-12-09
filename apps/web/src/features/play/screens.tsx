@@ -2,7 +2,7 @@
  * Các màn của luồng trận (docs/design/screens/match*.html, pause.html, result*.html): HUD phụ (gợi ý
  * phím, nghỉ giữa hiệp), menu tạm dừng, kết quả.
  */
-import { useEffect, useRef, useState, type CSSProperties } from 'react';
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { Link } from 'react-router';
 import { HALF_TIME_MAX_TICKS, TICK_RATE, type TeamSide } from '@pitch/sim';
 import type { Difficulty, MissionProgress, Position, SquadSlot } from '@pitch/shared';
@@ -27,6 +27,7 @@ import {
   shootoutScore,
   staminaLevel,
   teamLabel,
+  type HudGoal,
   type HudSnapshot,
   type SubCardMeta,
   type SubOptions,
@@ -150,18 +151,89 @@ export function KeyHints({ showPause = true }: { showPause?: boolean }) {
   );
 }
 
-/** Nghỉ giữa hiệp: dải sự kiện "Hết hiệp 1" giữ nguyên dưới bảng tỉ số (match-events.html). */
-export function HalfTimeStrip() {
+/** Hết hiệp 1 (phương án A "bảng tỉ số truyền hình" + dòng thời gian 0'–45'): phủ lên sân đang dừng. */
+export function HalfTimeScreen({
+  hud,
+  names,
+  playerNames,
+  prompt,
+}: {
+  hud: HudSnapshot;
+  names?: { home: string; away: string };
+  playerNames?: Readonly<Record<string, string>>;
+  /** Dòng nhắc cuối màn (trận máy: bấm S; PvP: chờ cả hai). */
+  prompt?: ReactNode;
+}) {
   const { t } = useI18n();
+  const nameOf = (id: string | null) =>
+    id ? (playerNames?.[id] ?? `#${playerNumber(id)}`) : '?';
+  const label = (team: TeamSide) =>
+    names?.[team] ?? t(team === 'home' ? 'hud.homeUpper' : 'hud.awayUpper');
+  const goalText = (g: HudGoal) =>
+    `${g.clock} ${nameOf(g.scorerId)}${g.ownGoal ? ` ${t('result.ownGoal')}` : ''}${
+      g.assistId ? ` · ${t('half.assistShort')} ${nameOf(g.assistId)}` : ''
+    }`;
   return (
-    <div className="event-strip hud-event hud-event--half hud-half-strip" role="status">
-      <span className="event-strip__mark" aria-hidden="true">
-        ■
-      </span>
-      <span>
-        {t('hint.halfTimeBefore')} <kbd className="kbd">S</kbd>{' '}
-        {t('hint.halfTimeAfter', { seconds: HALF_TIME_MAX_TICKS / TICK_RATE })}
-      </span>
+    <div className="halftime" role="status" aria-labelledby="halftime-title">
+      <div className="halftime__in">
+        <h2 id="halftime-title" className="display halftime__title">
+          {t('half.title')}
+        </h2>
+        <p
+          className="halftime__score"
+          aria-label={t('result.scoreAria', { home: hud.score.home, away: hud.score.away })}
+        >
+          {(['home', 'away'] as const).map((team) => (
+            <span key={team} className={`halftime__team halftime__team--${team}`} aria-hidden="true">
+              <span className="display">{label(team)}</span>
+              <span className={`halftime__bar result__sw--${team}`} />
+            </span>
+          ))}
+          <span className="display num halftime__goals" aria-hidden="true">
+            {hud.score.home} – {hud.score.away}
+          </span>
+        </p>
+        <div className="halftime__timeline">
+          <ol className="halftime__events" aria-label={t('half.timelineAria')}>
+            {hud.goals.map((g, i) => (
+              <li
+                key={i}
+                className={`halftime__goal halftime__goal--${g.team}`}
+                style={{ left: `${(Math.min(g.minute, 45) / 45) * 100}%` }}
+              >
+                <span className={`halftime__dot result__sw--${g.team}`} aria-hidden="true" />
+                <span className="halftime__goal-text">{goalText(g)}</span>
+              </li>
+            ))}
+          </ol>
+          <div className="halftime__axis" aria-hidden="true">
+            <span>0&apos;</span>
+            <span>45&apos;</span>
+          </div>
+        </div>
+        <section className="halftime__stats" aria-label={t('result.statsAria')}>
+          <StatRow
+            title={t('result.statPossession')}
+            home={hud.possession.home}
+            away={hud.possession.away}
+            percent
+          />
+          <StatRow title={t('result.statShots')} home={hud.shots.home} away={hud.shots.away} />
+          <StatRow
+            title={t('result.statOnTarget')}
+            home={hud.shotsOnTarget.home}
+            away={hud.shotsOnTarget.away}
+          />
+        </section>
+        <p className="halftime__prompt">
+          {prompt ?? (
+            <>
+              {t('half.pressBefore')} <kbd className="kbd">S</kbd>{' '}
+              {t('half.pressAfter', { seconds: HALF_TIME_MAX_TICKS / TICK_RATE })}
+            </>
+          )}
+        </p>
+      </div>
     </div>
   );
 }

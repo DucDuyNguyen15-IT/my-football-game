@@ -6,6 +6,7 @@ import { MemoryRouter } from 'react-router';
 import { DEFAULT_GRAPHICS } from '../../game/render/quality';
 import {
   GraphicsPanel,
+  HalfTimeScreen,
   PauseMenu,
   ResultScreen,
   isUnsavedResult,
@@ -338,6 +339,7 @@ describe('ResultScreen', () => {
               {
                 team: 'home',
                 clock: "12'",
+                minute: 12,
                 scorerId: 'home-P5',
                 assistId: 'home-P2',
                 ownGoal: false,
@@ -374,5 +376,53 @@ describe('ResultScreen', () => {
     expect(html).toMatch(/aria-pressed="true">Cao</);
     expect(off).toMatch(/Che bóng môi trường[^]*?Cần bật hậu kỳ[^]*?disabled=""/);
     expect(off).toContain('Tuỳ chỉnh');
+  });
+});
+
+describe('HalfTimeScreen', () => {
+  const goal = (team: 'home' | 'away', minute: number, over = {}) => ({
+    team,
+    clock: `${minute}'`,
+    minute,
+    scorerId: `${team}-P5`,
+    assistId: null,
+    ownGoal: false,
+    ...over,
+  });
+
+  it('tỉ số, bàn nhà trên trục / khách dưới trục theo phút, 3 hàng chỉ số, nhắc bấm S', () => {
+    const html = renderToStaticMarkup(
+      <HalfTimeScreen
+        hud={hud({
+          half: 1,
+          phase: 'half_time',
+          goals: [goal('home', 9, { assistId: 'home-P2' }), goal('away', 45, { ownGoal: true })],
+        })}
+        playerNames={{ 'home-P5': 'Vuketic' }}
+      />,
+    );
+    expect(html).toContain('HẾT HIỆP 1');
+    expect(html).toContain('Nhà 2, Khách 1');
+    expect(html).toMatch(/halftime__goal--home" style="left:20%"/);
+    expect(html).toMatch(/halftime__goal--away" style="left:100%"/);
+    expect(html).toContain('9&#x27; Vuketic · KT #3');
+    expect(html).toContain('(phản lưới)');
+    expect(html).toContain('Kiểm soát bóng');
+    expect(html).toContain('Sút trúng đích');
+    expect(html).toContain('<kbd class="kbd">S</kbd>');
+  });
+
+  it('PvP: tên hai người chơi và dòng nhắc riêng', () => {
+    const html = renderToStaticMarkup(
+      <HalfTimeScreen
+        hud={hud({ phase: 'half_time' })}
+        names={{ home: 'an', away: 'binh' }}
+        prompt="chờ đối thủ"
+      />,
+    );
+    expect(html).toContain('an');
+    expect(html).toContain('binh');
+    expect(html).toContain('chờ đối thủ');
+    expect(html).not.toContain('<kbd');
   });
 });

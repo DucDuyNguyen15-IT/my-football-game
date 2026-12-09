@@ -35,7 +35,7 @@ import {
   useMatchHud,
 } from '../play/matchShared';
 import { TeamSide } from '../play/PreMatch';
-import { KeyHints, ShootoutHint, SubstitutionPanel } from '../play/screens';
+import { HalfTimeScreen, KeyHints, ShootoutHint, SubstitutionPanel } from '../play/screens';
 import type { NetMatch, PvpClientStatus } from './useNetMatch';
 import '../play/play.css';
 import '../play/prematch.css';
@@ -298,16 +298,13 @@ export function PvpMatchPage({
             {hud.shootout && <ShootoutPanel shootout={hud.shootout} />}
           </div>
           {hud.phase === 'half_time' && !autopilot && (
-            <div className="event-strip hud-event hud-event--half hud-half-strip" role="status">
-              <span className="event-strip__mark" aria-hidden="true">
-                ■
-              </span>
-              <span>
-                {t(hud.halfTimeReady ? 'pvp.halfTimeWaiting' : 'pvp.halfTime', {
-                  seconds: HALF_TIME_MAX_TICKS / TICK_RATE,
-                })}
-              </span>
-            </div>
+            <HalfTimeScreen
+              hud={hud}
+              names={names}
+              prompt={t(hud.halfTimeReady ? 'pvp.halfTimeWaiting' : 'pvp.halfTime', {
+                seconds: HALF_TIME_MAX_TICKS / TICK_RATE,
+              })}
+            />
           )}
           <Minimap stateRef={latestState} side={side} />
           <div className="hud-tl">

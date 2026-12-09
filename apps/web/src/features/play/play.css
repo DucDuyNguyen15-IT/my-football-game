@@ -292,19 +292,119 @@
   color: var(--c-card-ink);
 }
 
-/* Dòng "Hết hiệp 1" nằm sát đáy giữa màn hình, trên thanh phím gợi ý (không đè HUD khác) */
-.hud-half-strip {
+/* Màn hết hiệp 1 (phương án A): lớp tối phủ sân đang dừng, tỉ số lớn giữa màn, dòng thời gian 0'–45' */
+.halftime {
   position: absolute;
-  left: 50%;
-  bottom: 72px;
+  inset: 0;
+  z-index: 5;
+  display: grid;
+  place-items: center;
+  padding: var(--sp-4);
+  background: var(--c-scrim);
+  backdrop-filter: blur(3px);
+  color: var(--c-card-ink);
+  overflow-y: auto;
+}
+.halftime__in {
+  width: min(760px, 100%);
+  display: grid;
+  gap: var(--sp-5);
+  justify-items: center;
+  text-align: center;
+}
+.halftime__title {
+  margin: 0;
+  font-size: clamp(28px, 4vw, 44px);
+  letter-spacing: 0.12em;
+}
+.halftime__score {
+  margin: 0;
+  width: 100%;
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  gap: var(--sp-5);
+}
+.halftime__goals {
+  grid-column: 2;
+  grid-row: 1;
+  font-size: clamp(72px, 11vw, 150px);
+  line-height: 1;
+}
+.halftime__team {
+  grid-row: 1;
+  display: grid;
+  gap: 8px;
+  font-size: clamp(18px, 2.4vw, 28px);
+}
+.halftime__team--home {
+  grid-column: 1;
+  justify-items: end;
+}
+.halftime__team--away {
+  grid-column: 3;
+  justify-items: start;
+}
+.halftime__bar {
+  width: 72px;
+  height: 6px;
+  border-radius: 2px;
+}
+.halftime__timeline {
+  position: relative;
+  width: 100%;
+  height: 112px;
+}
+.halftime__axis {
+  position: absolute;
+  inset: 50% 0 auto;
+  display: flex;
+  justify-content: space-between;
+  border-top: 2px solid var(--c-hud-line);
+  padding-top: 4px;
+  font-size: var(--fs-xs);
+  opacity: 0.8;
+}
+.halftime__events {
+  position: absolute;
+  inset: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.halftime__goal {
+  position: absolute;
   transform: translateX(-50%);
-  height: auto;
-  min-height: 40px;
-  padding: 6px 18px 6px 0;
-  max-width: calc(100% - 32px);
+  display: grid;
+  justify-items: center;
+  gap: 4px;
+  font-size: var(--fs-xs);
+  white-space: nowrap;
+}
+/* Bàn đội nhà phía trên trục, đội khách phía dưới */
+.halftime__goal--home {
+  bottom: calc(50% - 6px);
+}
+.halftime__goal--home .halftime__goal-text {
+  order: -1;
+}
+.halftime__goal--away {
+  top: calc(50% - 6px);
+}
+.halftime__dot {
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  outline: 2px solid var(--c-card-ink);
+}
+.halftime__stats {
+  width: min(520px, 100%);
+  display: grid;
+  gap: var(--sp-3);
+}
+.halftime__prompt {
+  margin: 0;
   font-size: var(--fs-md);
-  background: rgb(14 26 21 / 0.82);
-  backdrop-filter: blur(6px);
 }
 
 /* Góc trên-trái: chú thích lực & nút tạm dừng */

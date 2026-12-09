@@ -48,7 +48,7 @@ import {
 } from './matchShared';
 import { isTouchOnly, NeedKeyboard, PreMatch, Versus } from './PreMatch';
 import {
-  HalfTimeStrip,
+  HalfTimeScreen,
   KeyHints,
   PauseMenu,
   ResultScreen,
@@ -193,14 +193,10 @@ interface MatchResultViewProps {
  * Màn kết quả + nộp tỉ số lên server một lần khi mở. Lỗi mạng/5xx: hook tự thử lại, rồi cho bấm
  * "Gửi lại" — luôn cùng token nên server không cộng xu hai lần.
  */
-function MatchResultView({ difficulty, match, hud, inputLog, onRematch }: MatchResultViewProps) {
-  const { locale, t } = useI18n();
-  const { mutate, data, error, isError, isPending } = useSubmitMatchResult();
-  const me = useMe().data;
-  const missionsQuery = useTodayMissions(Boolean(data));
-  const claimMission = useClaimMission();
+/** Tên ngắn cầu thủ theo id (`home-P1`) từ thẻ trong danh mục; thiếu thẻ thì để trống (hiện số áo). */
+function usePlayerNames(match: StartedMatch): Record<string, string> {
   const catalog = useCardCatalog().data;
-  const playerNames = useMemo(() => {
+  return useMemo(() => {
     const names: Record<string, string> = {};
     for (const team of ['home', 'away'] as const) {
       for (const p of match[team].players) {
@@ -210,6 +206,15 @@ function MatchResultView({ difficulty, match, hud, inputLog, onRematch }: MatchR
     }
     return names;
   }, [match, catalog]);
+}
+
+function MatchResultView({ difficulty, match, hud, inputLog, onRematch }: MatchResultViewProps) {
+  const { locale, t } = useI18n();
+  const { mutate, data, error, isError, isPending } = useSubmitMatchResult();
+  const me = useMe().data;
+  const missionsQuery = useTodayMissions(Boolean(data));
+  const claimMission = useClaimMission();
+  const playerNames = usePlayerNames(match);
   // Đã bấm "Gửi lại" (chỉ có với lỗi mạng/5xx) — khi chờ thì giữ khối lỗi, nút quay chờ.
   const [retried, setRetried] = useState(false);
   const vars = useMemo(
@@ -368,6 +373,7 @@ function MatchView({ difficulty, match, halfLengthSec, autopilot, onEnd, onQuit 
   }, [started, later]);
 
   const catalog = useCardCatalog().data;
+  const playerNames = usePlayerNames(match);
   const avatarSeeds = useMemo(() => avatarSeedsForMatch(match, catalog), [match, catalog]);
   const catalogRef = useRef(catalog);
   const homePlayersRef = useRef(match.home.players);
@@ -451,7 +457,9 @@ function MatchView({ difficulty, match, halfLengthSec, autopilot, onEnd, onQuit 
             <EventStrip events={events} />
             {hud.shootout && <ShootoutPanel shootout={hud.shootout} />}
           </div>
-          {hud.phase === 'half_time' && !autopilot && !paused && <HalfTimeStrip />}
+          {hud.phase === 'half_time' && !autopilot && !paused && (
+            <HalfTimeScreen hud={hud} playerNames={playerNames} />
+          )}
           <Minimap stateRef={latestState} />
           <div className="hud-tl">
             {hints && !autopilot && !hud.shootout && <PowerLegend />}
