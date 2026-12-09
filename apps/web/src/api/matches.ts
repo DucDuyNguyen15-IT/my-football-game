@@ -1,5 +1,6 @@
-import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { useInfiniteQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import {
+  MatchHistoryPage,
   MatchResult,
   StartedMatch,
   type Difficulty,
@@ -51,5 +52,18 @@ export function useSubmitMatchResult() {
       qc.setQueryData(missionsKey, result.missions);
       void qc.invalidateQueries({ queryKey: meKey });
     },
+  });
+}
+
+export const matchHistoryKey = ['matches', 'history'] as const;
+
+/** Lịch sử trận của mình (GET /matches), tải thêm bằng `nextCursor`. */
+export function useMatchHistory() {
+  return useInfiniteQuery({
+    queryKey: matchHistoryKey,
+    queryFn: ({ pageParam }) =>
+      apiFetch(`/matches${pageParam ? `?cursor=${pageParam}` : ''}`, MatchHistoryPage),
+    initialPageParam: '',
+    getNextPageParam: (last) => last.nextCursor ?? undefined,
   });
 }

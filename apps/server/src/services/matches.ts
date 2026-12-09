@@ -1,18 +1,20 @@
 // Trận vs máy (ARCHITECTURE §4.3 #15–16, §5.2): bắt đầu trận (match token) + nộp kết quả & thưởng.
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
-import { and, count, eq, gt, or } from 'drizzle-orm';
+import { and, count, desc, eq, gt, isNotNull, lt, or } from 'drizzle-orm';
 import { buildMatchSetup, TICK_RATE, type MatchSetup } from '@pitch/sim';
 import {
   SquadSlot,
   type Difficulty,
   type MatchTeamSetup,
+  type MatchHistoryItem,
+  type MatchHistoryPage,
   type MatchResult,
   type StartedMatch,
   type SubmitMatchResultRequest,
 } from '@pitch/shared';
 import { MATCH_MAX_AGE_SEC, MATCH_REWARD_DAILY_CAP } from '../config/economy';
 import type { Db, Tx } from '../db/client';
-import { matches, playerCards, squads, squadSlots } from '../db/schema';
+import { matches, playerCards, squads, squadSlots, users } from '../db/schema';
 import { buildHomeTeam, generateCpuTeam, type SquadEntry } from '../domain/match-teams';
 import { gameDay, judgeMatchResult, matchReward } from '../domain/rewards';
 import { cryptoRng, type Rng } from '../domain/rng';
@@ -47,7 +49,11 @@ export async function countRewardedMatches(
   const [row] = await db
     .select({ n: count() })
     .from(matches)
-    .where(and(eq(matches.userId, userId), eq(matches.rewardDay, day), or(gt(matches.reward, 0), eq(matches.consumesDailyCap, true)),
+    .where(
+      and(
+        eq(matches.userId, userId),
+        eq(matches.rewardDay, day),
+        or(gt(matches.reward, 0), eq(matches.consumesDailyCap, true)),
       ),
     );
   return row?.n ?? 0;
@@ -294,4 +300,55 @@ export async function submitMatchResult(
     );
     return { outcome: judged.outcome, reward, balance, missions };
   });
+}
+
+/**
+ * GET /matches: trận đã kết thúc của chính `userId` (mới → cũ, keyset theo id). Đối thủ chỉ lộ
+ * `username`. Trận hết hạn / PvP bị huỷ (không có tỉ số) bị loại.
+ */
+export async function listMatchHistory(
+  db: Db,
+  userId: number,
+  limit: number,
+  cursor?: number,
+): Promise<MatchHistoryPage> {
+  const rows = await db
+    .select({
+      id: matches.id,
+      finishedAt: matches.finishedAt,
+      mode: matches.mode,
+      difficulty: matches.difficulty,
+      opponent: users.username,
+      goalsFor: matches.homeGoals,
+      goalsAgainst: matches.awayGoals,
+      outcome: matches.outcome,
+      reward: matches.reward,
+    })
+    .from(matches)
+    .leftJoin(users, eq(users.id, matches.opponentUserId))
+    .where(
+      and(
+        eq(matches.userId, userId),
+        eq(matches.status, 'finished'),
+        isNotNull(matches.outcome),
+        isNotNull(matches.homeGoals),
+        isNotNull(matches.awayGoals),
+        cursor === undefined ? undefined : lt(matches.id, cursor),
+      ),
+    )
+    .orderBy(desc(matches.id))
+    .limit(limit + 1);
+  const page = rows.slice(0, limit);
+  const items: MatchHistoryItem[] = page.map((r) => ({
+    id: String(r.id),
+    finishedAt: (r.finishedAt ?? new Date(0)).toISOString(),
+    mode: r.mode,
+    difficulty: r.mode === 'cpu' ? r.difficulty : null,
+    opponent: r.mode === 'cpu' ? null : r.opponent,
+    goalsFor: r.goalsFor!,
+    goalsAgainst: r.goalsAgainst!,
+    outcome: r.outcome!,
+    reward: r.reward,
+  }));
+  return { items, nextCursor: rows.length > limit ? String(page[page.length - 1]!.id) : null };
 }

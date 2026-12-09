@@ -68,6 +68,13 @@ export const router = createBrowserRouter([
                   import('../features/squad/SquadPage').then((m) => ({ Component: m.SquadPage })),
               },
               {
+                path: '/history',
+                lazy: () =>
+                  import('../features/history/HistoryPage').then((m) => ({
+                    Component: m.HistoryPage,
+                  })),
+              },
+              {
                 path: '/upgrade',
                 lazy: () =>
                   import('../features/upgrade/UpgradePage').then((m) => ({

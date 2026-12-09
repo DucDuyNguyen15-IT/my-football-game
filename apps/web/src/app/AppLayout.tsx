@@ -61,6 +61,7 @@ const NAV = [
   { to: '/shop', labelKey: 'nav.shop', end: false },
   { to: '/collection', labelKey: 'nav.collection', end: false },
   { to: '/squad', labelKey: 'nav.squad', end: false },
+  { to: '/history', labelKey: 'nav.history', end: false },
 ] as const;
 
 /** Thanh trên 56px — logo · menu · ví xu · người chơi · đăng xuất (dùng cả ở màn trước trận). */
