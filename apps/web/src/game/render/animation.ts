@@ -404,11 +404,22 @@ export function animationEvents(prev: MatchState, curr: MatchState): AnimEvent[]
     }
   }
 
-  // Bị phạm lỗi: đang dẫn bóng thì trận dừng và đội mình được đá phạt / phạt đền.
-  const r = curr.restart;
+  // Tắc đứng (F1): bắt đầu ra chân thì phát cú đá chân làm động tác ra chân (tái dùng clip chuyền,
+  // chạm ~0,2 s sau khi bắt đầu, khớp pha ra chân 0,3 s của sim); không cần clip riêng.
+  for (const [id, st] of Object.entries(curr.standTackle)) {
+    if (prev.standTackle[id]?.startTick === st.startTick) continue;
+    const tackler = prev.players.find((p) => p.id === id);
+    const foot = tackler ? kickFoot(tackler, prev.ball.pos, st.dir) : 'right';
+    events.push({ playerId: id, clip: withFoot('pass', foot) });
+  }
+
+  // Bị phạm lỗi: đang dẫn bóng thì trận dừng và đội mình được đá phạt / phạt đền. Quãng dừng sau
+  // phạm lỗi (`deadPause`) bắt đầu là lúc ngã; trận luân lưu / hết quãng dừng thì `restart` mới có.
+  const r = curr.restart ?? (!prev.deadPause ? curr.deadPause?.plan : undefined);
   const owner = prev.ballOwnerId;
   if (
     prev.phase === 'play' &&
+    !prev.deadPause &&
     r &&
     (r.type === 'free_kick' || r.type === 'penalty') &&
     owner !== null &&

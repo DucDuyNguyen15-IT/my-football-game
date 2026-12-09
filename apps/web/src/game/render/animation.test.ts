@@ -396,6 +396,50 @@ describe('animationEvents', () => {
     expect(animationEvents(prev, curr)).toEqual([{ playerId: ME, clip: 'trip' }]);
   });
 
+  it('tắc đứng bắt đầu ra chân → người tắc phát động tác đá chân một lần (F1)', () => {
+    const prev = base();
+    const started: MatchState = {
+      ...prev,
+      tick: prev.tick + 1,
+      standTackle: { [ME]: { startTick: prev.tick + 1, dir: v(1, 0) } },
+    };
+    const events = animationEvents(prev, started);
+    expect(events).toHaveLength(1);
+    expect(events[0]!.playerId).toBe(ME);
+    expect(['pass', 'pass_l']).toContain(events[0]!.clip);
+    // Các tick sau (vẫn đang ra chân) không phát lại.
+    expect(animationEvents(started, { ...started, tick: started.tick + 1 })).toEqual([]);
+  });
+
+  it('tắc đứng phạm lỗi: quãng dừng bắt đầu thì người bị phạm lỗi ngã (trip), không phát lại khi hết quãng dừng', () => {
+    const prev = owning(base());
+    const pause: MatchState = {
+      ...prev,
+      tick: prev.tick + 1,
+      deadPause: {
+        endTick: prev.tick + 60,
+        plan: { type: 'free_kick', team: 'home', spot: v(0, 0) },
+      },
+    };
+    expect(animationEvents(prev, pause)).toEqual([{ playerId: ME, clip: 'trip' }]);
+    const after: MatchState = {
+      ...pause,
+      tick: pause.tick + 60,
+      deadPause: null,
+      phase: 'dead_ball',
+      ballOwnerId: null,
+      restart: {
+        type: 'free_kick',
+        team: 'home',
+        spot: v(0, 0),
+        takerId: ME,
+        startTick: 1,
+        readyTick: 1,
+      },
+    };
+    expect(animationEvents(pause, after)).toEqual([]);
+  });
+
   it('thủ môn bắt được cú sút → clip theo độ cao bóng', () => {
     for (const [z, clip] of [
       [0.1, 'gk_scoop'],

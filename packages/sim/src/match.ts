@@ -1535,7 +1535,9 @@ function stepPlay(
     Object.entries(state.standTackleCooldown).filter(([, until]) => until > tick),
   );
   const standTackle = Object.fromEntries(
-    Object.entries(state.standTackle).filter(([, st]) => tick <= st.startTick + STAND_TACKLE_WINDUP_TICKS),
+    Object.entries(state.standTackle).filter(
+      ([, st]) => tick <= st.startTick + STAND_TACKLE_WINDUP_TICKS,
+    ),
   );
   let slidingId: string | null = null;
   let { windup, passReceiver, backPass } = state;
@@ -1606,14 +1608,15 @@ function stepPlay(
       : state.players
           .filter((p) => p.team === team && p.position !== 'GK')
           .reduce<PlayerState | undefined>(
-            (b, p) =>
-              !b || length(sub(p.pos, land)) < length(sub(b.pos, land)) ? p : b,
+            (b, p) => (!b || length(sub(p.pos, land)) < length(sub(b.pos, land)) ? p : b),
             undefined,
           );
     if (
       target &&
       target.id !== cur?.id &&
-      (!cur || recv || length(sub(target.pos, land)) + AERIAL_SWITCH_MARGIN < length(sub(cur.pos, land)))
+      (!cur ||
+        recv ||
+        length(sub(target.pos, land)) + AERIAL_SWITCH_MARGIN < length(sub(cur.pos, land)))
     ) {
       controlledId[team] = target.id;
     }
