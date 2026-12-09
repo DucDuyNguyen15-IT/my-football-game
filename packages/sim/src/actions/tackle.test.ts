@@ -47,32 +47,46 @@ describe('tham số tắc bóng đứng', () => {
   });
 });
 
-describe('resolveStandTackle', () => {
-  it('bóng ngoài tầm tắc đứng → không tắc, không tung xác suất', () => {
-    const d = duel({ me: vec2(-3, 0) });
+const AHEAD = vec2(1, 0);
+
+describe('resolveStandTackle (F1: kết quả theo hình học tại tick ra chân)', () => {
+  it('không có người dẫn bóng đối phương → miss, không tung xác suất', () => {
+    const d = duel();
+    const mate = { ...d.owner, team: 'home' as const };
     const rng = seedRng(5);
-    const r = resolveStandTackle(d.players, d.me, d.ball, d.owner.id, rng);
-    expect(r.outcome).toEqual({ type: 'miss' });
+    expect(resolveStandTackle([d.me, mate], d.me, AHEAD, d.ball, mate.id, rng)).toEqual({
+      outcome: { type: 'miss' },
+      rng,
+    });
+    expect(resolveStandTackle(d.players, d.me, AHEAD, d.ball, null, rng).outcome).toEqual({
+      type: 'miss',
+    });
+  });
+
+  it('chân hướng đi chỗ khác, xa người và bóng → hụt (failed), không tung xác suất', () => {
+    const d = duel();
+    const rng = seedRng(5);
+    const r = resolveStandTackle(d.players, d.me, vec2(-1, 0), d.ball, d.owner.id, rng);
+    expect(r.outcome).toEqual({ type: 'failed' });
     expect(r.rng).toBe(rng);
   });
 
-  it('đồng đội dẫn bóng hoặc bóng tự do → không tắc', () => {
-    const d = duel();
-    const mate = { ...d.owner, team: 'home' as const };
-    expect(resolveStandTackle([d.me, mate], d.me, d.ball, mate.id, seedRng(5)).outcome).toEqual({
-      type: 'miss',
-    });
-    expect(resolveStandTackle(d.players, d.me, d.ball, null, seedRng(5)).outcome).toEqual({
-      type: 'miss',
+  it('từ phía sau mà chân không chạm gì (xa hơn hitbox) → hụt, không phạm lỗi', () => {
+    // Người dẫn bóng quay mặt +x, người tắc đứng sau lưng cách 2 m, chân dài chưa tới.
+    const d = duel({ me: vec2(-2, 0), ownerFacing: vec2(1, 0), defending: 1 });
+    const ball = { ...d.ball, pos: vec2(0.6, 0) };
+    expect(
+      resolveStandTackle(d.players, d.me, AHEAD, ball, d.owner.id, seedRng(5)).outcome,
+    ).toEqual({
+      type: 'failed',
     });
   });
 
-  it('từ phía sau vẫn là lỗi (không tính thô bạo), không tung xác suất', () => {
-    // Người dẫn bóng quay mặt về +x, người tắc đứng sau lưng, bóng vẫn trong tầm.
-    const d = duel({ me: vec2(-0.5, 0), ownerFacing: vec2(1, 0) });
-    const ball = { ...d.ball, pos: vec2(0.3, 0) };
+  it('chạm người mà không chạm bóng từ phía sau → phạm lỗi fromBehind, không tung xác suất', () => {
+    const d = duel({ me: vec2(-0.9, 0), ownerFacing: vec2(1, 0) });
+    const ball = { ...d.ball, pos: vec2(2, 0) };
     const rng = seedRng(5);
-    const r = resolveStandTackle(d.players, d.me, ball, d.owner.id, rng);
+    const r = resolveStandTackle(d.players, d.me, AHEAD, ball, d.owner.id, rng);
     expect(r.outcome).toEqual({
       type: 'foul',
       victimId: d.owner.id,
@@ -82,29 +96,25 @@ describe('resolveStandTackle', () => {
     expect(r.rng).toBe(rng);
   });
 
-  it('tắc đứng có tỉ lệ phạm lỗi thấp hơn xoạc (1.000 lần, seed cố định)', () => {
+  it('chạm người không chạm bóng từ phía trước → phạm lỗi, không phải fromBehind', () => {
+    // Bóng lệch sang bên (y = 1.5), chân quét thẳng vào thân người dẫn bóng.
     const d = duel();
-    let standFouls = 0;
-    let slideFouls = 0;
-    for (let seed = 1; seed <= 1000; seed++) {
-      const rng = seedRng(seed);
-      if (resolveStandTackle(d.players, d.me, d.ball, d.owner.id, rng).outcome.type === 'foul') {
-        standFouls++;
-      }
-      if (resolveTackle(d.players, d.me, d.ball, d.owner.id, rng).outcome.type === 'foul') {
-        slideFouls++;
-      }
-    }
-    expect(standFouls).toBeGreaterThan(0);
-    expect(standFouls).toBeLessThan(slideFouls * 0.6);
+    const ball = { ...d.ball, pos: vec2(-0.6, 1.5) };
+    const r = resolveStandTackle(d.players, d.me, AHEAD, ball, d.owner.id, seedRng(5));
+    expect(r.outcome).toEqual({
+      type: 'foul',
+      victimId: d.owner.id,
+      fromBehind: false,
+      rough: false,
+    });
   });
 
-  it('Phòng ngự 90 giành bóng nhiều hơn Phòng ngự 50 (1.000 lần, seed cố định)', () => {
+  it('chạm bóng thì tung giành bóng: Phòng ngự 90 thắng nhiều hơn Phòng ngự 50 (1.000 lần)', () => {
     const wins = (defending: number) => {
       const d = duel({ defending });
       let n = 0;
       for (let seed = 1; seed <= 1000; seed++) {
-        const r = resolveStandTackle(d.players, d.me, d.ball, d.owner.id, seedRng(seed));
+        const r = resolveStandTackle(d.players, d.me, AHEAD, d.ball, d.owner.id, seedRng(seed));
         if (r.outcome.type === 'won') n++;
       }
       return n;
@@ -114,13 +124,15 @@ describe('resolveStandTackle', () => {
     expect(strong / 1000).toBeCloseTo(standTackleWinChance(90, duel().owner.stats.dribbling), 1);
   });
 
-  it('trượt có thể là "failed" (không chạm người, người dẫn bóng giữ bóng) hoặc phạm lỗi', () => {
+  it('chạm bóng nhưng thua tung: phạm lỗi nếu chân cũng chạm người, không thì failed', () => {
     const d = duel();
     const outcomes = new Set<string>();
     for (let seed = 1; seed <= 200; seed++) {
-      const r = resolveStandTackle(d.players, d.me, d.ball, d.owner.id, seedRng(seed));
-      outcomes.add(r.outcome.type);
+      outcomes.add(
+        resolveStandTackle(d.players, d.me, AHEAD, d.ball, d.owner.id, seedRng(seed)).outcome.type,
+      );
     }
-    expect(outcomes).toEqual(new Set(['won', 'failed', 'foul']));
+    expect(outcomes.has('won')).toBe(true);
+    expect(outcomes.has('failed') || outcomes.has('foul')).toBe(true);
   });
 });

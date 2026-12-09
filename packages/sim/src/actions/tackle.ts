@@ -1,12 +1,14 @@
 import { add, dot, length, normalize, scale, sub, type Vec2 } from '../math/vec2';
 import { nextFloat, type RngState } from '../rng';
 import {
-  STAND_TACKLE_FOUL_CHANCE,
+  STAND_TACKLE_BALL_REACH,
+  STAND_TACKLE_BODY_MARGIN,
   standTackleReachFor,
   standTackleWinChance,
   tackleReachFor,
   tackleWinChance,
 } from '../stats/params';
+import { PLAYER_RADIUS } from '../physics/player';
 import { TICK_DT } from '../tick';
 import type { BallState, PlayerState } from '../types';
 
@@ -102,48 +104,55 @@ export function resolveTackle(
 /** Tắc đứng: như xoạc, thêm `failed` = trượt mà không chạm người, người dẫn bóng giữ bóng. */
 export type StandTackleOutcome = TackleOutcome | { type: 'failed' };
 
+/** Khoảng cách từ điểm `p` tới đoạn thẳng a–b. */
+function distToSegment(p: Vec2, a: Vec2, b: Vec2): number {
+  const ab = sub(b, a);
+  const len2 = dot(ab, ab);
+  const t = len2 === 0 ? 0 : Math.min(1, Math.max(0, dot(sub(p, a), ab) / len2));
+  return dist(p, add(a, scale(ab, t)));
+}
+
 /**
- * Tắc bóng đứng (giữ D khi không có bóng, task 5.15) vào người dẫn bóng đối phương. Chỉ tắc khi bóng
- * trong tầm tắc đứng (ngắn hơn xoạc), không trượt người. Từ phía sau → phạm lỗi (không thô bạo, không
- * tung xác suất). Ngược lại tung giành bóng; trượt thì tung tiếp có chạm người (phạm lỗi) hay không.
- * Bóng tự do, đồng đội dẫn bóng, bóng ngoài tầm → `miss` (không tắc, PRNG giữ nguyên).
+ * Kết quả tắc bóng đứng (giữ D khi không có bóng; F1) tại tick ra chân, tính bằng hình học: chân là
+ * đoạn dài `standTackleReachFor` từ tâm người tắc theo hướng tắc `dir` (đã chốt từ lúc bắt đầu ra chân).
+ * - Chân chạm bóng (`STAND_TACKLE_BALL_REACH`) → tung giành bóng; trượt thì phạm lỗi nếu chân/thân cũng
+ *   chạm người dẫn bóng, không thì `failed`.
+ * - Không chạm bóng nhưng chân/thân chạm người dẫn bóng → phạm lỗi (từ phía sau → `fromBehind`).
+ * - Không chạm gì → `failed` (hụt, kể cả từ phía sau). Không có người dẫn bóng đối phương → `miss`.
+ * PRNG chỉ tiến khi bóng chạm chân.
  */
 export function resolveStandTackle(
   players: readonly PlayerState[],
   tackler: PlayerState,
+  dir: Vec2,
   ball: BallState,
   ballOwnerId: string | null,
   rng: RngState,
 ): { outcome: StandTackleOutcome; rng: RngState } {
   const owner = ballOwnerId === null ? undefined : players.find((p) => p.id === ballOwnerId);
-  if (
-    !owner ||
-    owner.team === tackler.team ||
-    dist(ball.pos, tackler.pos) > standTackleReachFor(tackler.stats.defending)
-  ) {
-    return { outcome: { type: 'miss' }, rng };
-  }
-  if (isFromBehind(tackler, owner)) {
-    return { outcome: { type: 'foul', victimId: owner.id, fromBehind: true, rough: false }, rng };
-  }
-  const [roll, r1] = nextFloat(rng);
+  if (!owner || owner.team === tackler.team) return { outcome: { type: 'miss' }, rng };
+  const tip = add(tackler.pos, scale(dir, standTackleReachFor(tackler.stats.defending)));
+  const ballTouched = distToSegment(ball.pos, tackler.pos, tip) <= STAND_TACKLE_BALL_REACH;
+  const bodyTouched =
+    distToSegment(owner.pos, tackler.pos, tip) <= PLAYER_RADIUS + STAND_TACKLE_BODY_MARGIN ||
+    dist(owner.pos, tackler.pos) <= 2 * PLAYER_RADIUS;
+  const foul: StandTackleOutcome = {
+    type: 'foul',
+    victimId: owner.id,
+    fromBehind: isFromBehind(tackler, owner),
+    rough: false,
+  };
+  if (!ballTouched) return { outcome: bodyTouched ? foul : { type: 'failed' }, rng };
+  const [roll, next] = nextFloat(rng);
   if (roll < standTackleWinChance(tackler.stats.defending, owner.stats.dribbling)) {
-    return { outcome: { type: 'won', victimId: owner.id }, rng: r1 };
+    return { outcome: { type: 'won', victimId: owner.id }, rng: next };
   }
-  const [contact, r2] = nextFloat(r1);
-  const outcome: StandTackleOutcome =
-    contact < STAND_TACKLE_FOUL_CHANCE
-      ? { type: 'foul', victimId: owner.id, fromBehind: false, rough: false }
-      : { type: 'failed' };
-  return { outcome, rng: r2 };
+  return { outcome: bodyTouched ? foul : { type: 'failed' }, rng: next };
 }
 
 /** Bắt đầu xoạc: cầu thủ lao theo hướng mặt, tốc độ kẹp trong [TACKLE_SLIDE_SPEED, TACKLE_SLIDE_MAX_SPEED]. */
 export function slideTackle(tackler: PlayerState): PlayerState {
-  const speed = Math.min(
-    TACKLE_SLIDE_MAX_SPEED,
-    Math.max(length(tackler.vel), TACKLE_SLIDE_SPEED),
-  );
+  const speed = Math.min(TACKLE_SLIDE_MAX_SPEED, Math.max(length(tackler.vel), TACKLE_SLIDE_SPEED));
   return { ...tackler, vel: scale(tackler.facing, speed) };
 }
 

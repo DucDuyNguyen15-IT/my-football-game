@@ -133,6 +133,9 @@ import {
 } from './rules/restarts';
 import {
   AI_STAND_TACKLE_COOLDOWN_TICKS,
+  STAND_TACKLE_LUNGE,
+  STAND_TACKLE_WINDUP_TICKS,
+  standTackleReachFor,
   CONTAIN_DIST,
   controlRadiusAt,
   GK_REACH_HEIGHT,
@@ -316,6 +319,7 @@ function enterDeadBall(
     firstTouch: null,
     tackleRecovery: {},
     standTackleCooldown: {},
+    standTackle: {},
     windup: null,
     passReceiver: noReceivers(),
     backPass: null,
@@ -427,6 +431,7 @@ export function createMatch(setup: MatchSetup): MatchState {
     tackleRecovery: {},
     lastTackle: null,
     standTackleCooldown: {},
+    standTackle: {},
     bench: { home: benchOf(home), away: benchOf(away) },
     subsUsed: { home: 0, away: 0 },
     substitutions: [],
@@ -1529,6 +1534,9 @@ function stepPlay(
   const standTackleCooldown = Object.fromEntries(
     Object.entries(state.standTackleCooldown).filter(([, until]) => until > tick),
   );
+  const standTackle = Object.fromEntries(
+    Object.entries(state.standTackle).filter(([, st]) => tick <= st.startTick + STAND_TACKLE_WINDUP_TICKS),
+  );
   let slidingId: string | null = null;
   let { windup, passReceiver, backPass } = state;
   const humanTeams = state.humans;
@@ -1806,6 +1814,7 @@ function stepPlay(
         }
         // Trúng bóng hay hụt đều nằm trượt; trúng bóng thì bóng bật ra, người bị xoạc ngã hoặc vấp.
         slidingId = me.id;
+        delete standTackle[me.id];
         tackleRecovery[me.id] = tick + TACKLE_RECOVERY_TICKS;
         let reaction: 'fall' | 'stumble' | null = null;
         if (outcome.type === 'won') {
@@ -1843,19 +1852,15 @@ function stepPlay(
         tackleRecovery[me.id] === undefined &&
         standTackleCooldown[me.id] === undefined
       ) {
-        // Giữ D (nút sút) khi không có bóng: bóng vào tầm thì tắc bóng đứng.
-        const tackle = resolveStandTackle(state.players, me, ball, ballOwnerId, rng);
-        rng = tackle.rng;
-        const { outcome } = tackle;
-        if (outcome.type === 'foul') {
-          const victim = byId(outcome.victimId)!;
-          return enterFoul({ ...state, tick, rng, input: inputs }, me, victim, outcome, tick);
-        }
-        if (outcome.type === 'won') {
-          ballOwnerId = me.id;
-          kickLock = outcome.victimId === null ? null : lock(outcome.victimId);
-        } else if (outcome.type === 'failed') {
-          standTackleCooldown[me.id] = tick + STAND_TACKLE_COOLDOWN_TICKS;
+        // Giữ D (nút sút) khi không có bóng: bóng vào tầm thì bắt đầu ra chân tắc (kết quả ở bước 2c).
+        const carrier = ballOwnerId === null ? undefined : byId(ballOwnerId);
+        if (
+          standTackle[me.id] === undefined &&
+          carrier &&
+          carrier.team !== me.team &&
+          length(sub(ball.pos, me.pos)) <= standTackleReachFor(me.stats.defending)
+        ) {
+          standTackle[me.id] = { startTick: tick, dir: normalize(sub(ball.pos, me.pos)) };
         }
       }
     }
@@ -1911,8 +1916,39 @@ function stepPlay(
     }
   }
 
-  // 2c. Người áp sát AI tắc bóng đứng khi bóng vào tầm (không tắc từ phía sau, không tắc thủ môn
-  // đang ôm bóng).
+  // 2c. Tắc bóng đứng (F1): chốt kết quả những cú đã ra chân đủ WINDUP (người chơi bấm D ở bước 2, người
+  // áp sát AI bắt đầu ở dưới), rồi người áp sát AI bắt đầu ra chân khi bóng vào tầm (không tắc từ phía
+  // sau, không tắc thủ môn đang ôm bóng, và đội có người chơi thì đồng đội máy không tự tắc — F5).
+  for (const [tacklerId, st] of Object.entries(standTackle)) {
+    if (tick < st.startTick + STAND_TACKLE_WINDUP_TICKS) continue;
+    delete standTackle[tacklerId];
+    const tackler = byId(tacklerId);
+    if (!tackler || tackleRecovery[tacklerId] !== undefined) continue;
+    const tackle = resolveStandTackle(state.players, tackler, st.dir, ball, ballOwnerId, rng);
+    rng = tackle.rng;
+    const { outcome } = tackle;
+    if (outcome.type === 'foul') {
+      return enterFoul(
+        { ...state, tick, rng, shots, input: inputs, standTackle: {} },
+        tackler,
+        byId(outcome.victimId)!,
+        outcome,
+        tick,
+      );
+    }
+    if (outcome.type === 'won') {
+      ballOwnerId = tackler.id;
+      kickLock = lock(outcome.victimId!);
+      carrierMove = null;
+      if (tackler.id === humanBefore[tackler.team]) controlledId[tackler.team] = tackler.id;
+    } else if (outcome.type === 'failed') {
+      standTackleCooldown[tackler.id] =
+        tick +
+        (tackler.id === humanBefore[tackler.team]
+          ? STAND_TACKLE_COOLDOWN_TICKS
+          : AI_STAND_TACKLE_COOLDOWN_TICKS + aiProfile(state, tackler.team).reactionDelayTicks);
+    }
+  }
   const owned = state.ai && ballOwnerId !== null ? byId(ballOwnerId) : undefined;
   const victim = owned && !isKeeperHandling(owned, state.half, backPass) ? owned : undefined;
   const defendingPlan = victim ? state.ai?.[other(victim.team)]?.plan : undefined;
@@ -1923,34 +1959,15 @@ function stepPlay(
   if (
     victim &&
     presser &&
-    presser.id !== humanBefore.home &&
-    presser.id !== humanBefore.away &&
+    (state.autopilot || !isHuman(state, presser.team)) &&
+    standTackle[presser.id] === undefined &&
     presser.id !== kickLock?.playerId &&
     tackleRecovery[presser.id] === undefined &&
     standTackleCooldown[presser.id] === undefined &&
-    !isFromBehind(presser, victim)
+    !isFromBehind(presser, victim) &&
+    length(sub(ball.pos, presser.pos)) <= standTackleReachFor(presser.stats.defending)
   ) {
-    const tackle = resolveStandTackle(state.players, presser, ball, ballOwnerId, rng);
-    rng = tackle.rng;
-    const { outcome } = tackle;
-    if (outcome.type === 'foul') {
-      return enterFoul(
-        { ...state, tick, rng, shots, input: inputs },
-        presser,
-        victim,
-        outcome,
-        tick,
-      );
-    }
-    if (outcome.type === 'won') {
-      ballOwnerId = presser.id;
-      kickLock = lock(victim.id);
-      carrierMove = null;
-      if (isHuman(state, presser.team)) controlledId[presser.team] = presser.id;
-    } else if (outcome.type === 'failed') {
-      const delay = aiProfile(state, presser.team).reactionDelayTicks;
-      standTackleCooldown[presser.id] = tick + AI_STAND_TACKLE_COOLDOWN_TICKS + delay;
-    }
+    standTackle[presser.id] = { startTick: tick, dir: normalize(sub(ball.pos, presser.pos)) };
   }
   const human = humansOf(state, controlledId);
 
@@ -2003,6 +2020,11 @@ function stepPlay(
     state.players.map((p) => {
       if (p.id === slidingId) return slideStep(slideTackle(p));
       if (tackleRecovery[p.id] !== undefined) return slideStep(p);
+      const lunge = standTackle[p.id];
+      if (lunge) {
+        // Ra chân tắc đứng: bước nhẹ theo hướng tắc, mặt quay theo hướng đó.
+        return { ...stepPlayer(p, scale(lunge.dir, STAND_TACKLE_LUNGE), false), facing: lunge.dir };
+      }
       if (p.id === windup?.playerId) {
         // Lấy đà: quay mặt về hướng ném/phát (render làm mượt).
         const k = windup.kick;
@@ -2119,6 +2141,7 @@ function stepPlay(
     tackleRecovery,
     lastTackle,
     standTackleCooldown,
+    standTackle,
     shots,
     lastShot,
     lastTouchTeam,

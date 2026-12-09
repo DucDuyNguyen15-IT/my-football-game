@@ -145,8 +145,14 @@ export const STAND_TACKLE_REACH_RANGE = [0.9, 1.4] as const;
 export const STAND_TACKLE_WIN_CHANCE_RANGE = [0.2, 0.7] as const;
 /** …trừ phần này theo Rê bóng người dẫn bóng. Kẹp theo TACKLE_WIN_CHANCE_BOUNDS. */
 export const STAND_TACKLE_RESIST_RANGE = [0, 0.3] as const;
-/** Tắc đứng trượt (không từ phía sau): xác suất chạm người → phạm lỗi; còn lại người dẫn bóng giữ bóng. */
-export const STAND_TACKLE_FOUL_CHANCE = 0.25;
+/** Tắc đứng (F1): pha ra chân kéo dài chừng này tick (0,3 s); kết quả chỉ tính ở tick cuối pha. */
+export const STAND_TACKLE_WINDUP_TICKS = 18;
+/** Trong pha ra chân người tắc bước theo hướng tắc với phần này của tốc độ tối đa (0..1). */
+export const STAND_TACKLE_LUNGE = 0.5;
+/** Chân tắc chạm bóng khi bóng cách đoạn chân (từ tâm người tắc dài `standTackleReachFor` theo hướng tắc) không quá mức này (m). */
+export const STAND_TACKLE_BALL_REACH = 0.35;
+/** Chân/thân người tắc chạm người dẫn bóng khi tâm người đó cách đoạn chân không quá bán kính thân cộng mức này (m). */
+export const STAND_TACKLE_BODY_MARGIN = -0.2;
 /** Tắc đứng trượt xong phải chờ chừng này tick (0,4 s) mới tắc lại; vẫn di chuyển bình thường. */
 export const STAND_TACKLE_COOLDOWN_TICKS = 24;
 /** Thủ môn (task 5.8b): số tick phản ứng với cú sút theo Phản xạ. */

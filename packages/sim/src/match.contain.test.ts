@@ -1,13 +1,15 @@
 import { describe, expect, it } from 'vitest';
 import { cpuEasyTeam, starterLikeTeam } from './fixtures/demoTeams';
 import { createMatch, step } from './match';
-import { length, sub, vec2, ZERO, type Vec2 } from './math/vec2';
+import { add, length, sub, vec2, ZERO, type Vec2 } from './math/vec2';
 import { nextFloat, seedRng, type RngState } from './rng';
+import { isFromBehind } from './actions/tackle';
 import { dribbleBall } from './rules/possession';
 import {
   CONTAIN_DIST,
   STAND_TACKLE_COOLDOWN_TICKS,
-  STAND_TACKLE_FOUL_CHANCE,
+  STAND_TACKLE_WINDUP_TICKS,
+  standTackleReachFor,
   standTackleWinChance,
 } from './stats/params';
 import { TICK_RATE } from './tick';
@@ -74,8 +76,7 @@ function rngWhere(pred: (r1: number, r2: number) => boolean): RngState {
   throw new Error('không tìm được seed');
 }
 const winRoll = rngWhere((r1) => r1 < chance);
-const failRoll = rngWhere((r1, r2) => r1 >= chance && r2 >= STAND_TACKLE_FOUL_CHANCE);
-const foulRoll = rngWhere((r1, r2) => r1 >= chance && r2 < STAND_TACKLE_FOUL_CHANCE);
+const loseRoll = rngWhere((r1) => r1 >= chance);
 
 describe('giữ D: áp sát', () => {
   // Người dẫn bóng quay lưng (bóng ở phía +x) nên bóng không vào tầm tắc — chỉ kiểm việc áp sát.
@@ -114,13 +115,42 @@ describe('giữ D: áp sát', () => {
   });
 });
 
-describe('giữ D: tắc bóng đứng khi bóng vào tầm', () => {
-  const front = (rng: RngState) => scene(vec2(0, 5), vec2(-CONTAIN_DIST, 5), vec2(-1, 0), rng);
+/** Số tick từ lúc bấm D (tick 1) tới khi `done` đúng lần đầu (tối đa `max`). */
+function ticksUntil(s: MatchState, input: PlayerInput, done: (s: MatchState) => boolean, max = 60) {
+  let cur = s;
+  for (let i = 1; i <= max; i++) {
+    cur = step(cur, input);
+    if (done(cur)) return { n: i, state: cur };
+  }
+  return { n: -1, state: cur };
+}
+
+describe('giữ D: tắc bóng đứng có pha ra chân (F1)', () => {
+  const front = (rng: RngState) =>
+    scene(vec2(0, 5), vec2(-CONTAIN_DIST + 0.4, 5), vec2(-1, 0), rng);
+
+  it('bấm D chỉ bắt đầu ra chân: chưa đổi chủ, chưa tung xác suất; kết quả đúng sau WINDUP tick', () => {
+    const before = front(winRoll);
+    const first = step(before, D);
+    expect(first.standTackle[ME]).toBeDefined();
+    expect(first.ballOwnerId).toBe(OWNER);
+    expect(first.rng).toBe(before.rng);
+    const r = ticksUntil(before, D, (x) => x.ballOwnerId !== OWNER);
+    expect(r.n).toBe(STAND_TACKLE_WINDUP_TICKS + 1);
+    expect(r.state.ballOwnerId).toBe(ME);
+    expect(r.state.kickLock?.playerId).toBe(OWNER);
+    expect(r.state.standTackle[ME]).toBeUndefined();
+  });
+
+  it('trong pha ra chân người tắc bước theo hướng tắc và quay mặt theo hướng đó', () => {
+    const before = front(winRoll);
+    const mid = repeat(before, D, 6);
+    expect(playerOf(mid, ME).pos.x).toBeGreaterThan(playerOf(before, ME).pos.x);
+    expect(playerOf(mid, ME).facing.x).toBeGreaterThan(0.9);
+  });
 
   it('giành bóng; giữ tiếp D rồi thả không thành sút', () => {
-    const won = step(front(winRoll), D);
-    expect(won.ballOwnerId).toBe(ME);
-    expect(won.kickLock?.playerId).toBe(OWNER);
+    const won = ticksUntil(front(winRoll), D, (x) => x.ballOwnerId === ME).state;
     const held = repeat(won, D, 30);
     expect(held.shotChargeTicks.home).toBe(0);
     const released = step(held, NO_INPUT);
@@ -128,21 +158,59 @@ describe('giữ D: tắc bóng đứng khi bóng vào tầm', () => {
     expect(released.phase).toBe('play');
   });
 
-  it('trượt không chạm người: người dẫn bóng giữ bóng, phải chờ hồi mới tắc lại', () => {
-    const before = front(failRoll);
-    const failed = step(before, D);
-    expect(failed.phase).toBe('play');
-    expect(failed.ballOwnerId).toBe(OWNER);
-    expect(failed.rng).not.toBe(before.rng);
-    // Trong thời gian hồi không tung thêm xác suất.
-    const waiting = repeat(failed, D, STAND_TACKLE_COOLDOWN_TICKS - 2);
-    expect(waiting.rng).toBe(failed.rng);
-  });
-
-  it('trượt chạm người: phạm lỗi, đội khách đá phạt, không thẻ', () => {
-    const s = settle(step(front(foulRoll), D));
+  it('chân chạm bóng nhưng thua tung và thân chạm người: phạm lỗi đúng tick ra chân, đội khách đá phạt, không thẻ', () => {
+    const before = front(loseRoll);
+    const r = ticksUntil(before, D, (x) => x.deadPause !== null);
+    expect(r.n).toBe(STAND_TACKLE_WINDUP_TICKS + 1);
+    const s = settle(r.state);
     expect(s.phase).toBe('dead_ball');
     expect(s.restart).toMatchObject({ type: 'free_kick', team: 'away' });
     expect(s.bookings).toEqual([]);
+  });
+
+  it('người dẫn bóng thoát khỏi chân giữa chừng → hụt: giữ bóng, không phạm lỗi, phải chờ hồi mới tắc lại', () => {
+    const started = step(front(loseRoll), D);
+    const away = vec2(6, 0);
+    const moved: MatchState = {
+      ...started,
+      players: started.players.map((p) => (p.id === OWNER ? { ...p, pos: add(p.pos, away) } : p)),
+    };
+    const done = ticksUntil(moved, D, (x) => x.standTackle[ME] === undefined);
+    expect(done.state.phase).toBe('play');
+    expect(done.state.deadPause).toBeNull();
+    expect(done.state.ballOwnerId).toBe(OWNER);
+    expect(done.state.standTackleCooldown[ME]).toBeGreaterThan(done.state.tick);
+  });
+
+  it('hụt kể cả từ phía sau: người dẫn bóng quay lưng và đã chạy xa, không phạm lỗi', () => {
+    const reach = standTackleReachFor(playerOf(createMatch(setup), ME).stats.defending);
+    // Người tắc đứng sau lưng, bóng (phía trước người dẫn) vừa trong tầm lúc bấm.
+    const start = scene(vec2(0, 5), vec2(0.6 - reach + 0.02, 5), vec2(1, 0), loseRoll);
+    expect(isFromBehind(playerOf(start, ME), playerOf(start, OWNER))).toBe(true);
+    const started = step(start, D);
+    expect(started.standTackle[ME]).toBeDefined();
+    const moved: MatchState = {
+      ...started,
+      players: started.players.map((p) =>
+        p.id === OWNER ? { ...p, pos: add(p.pos, vec2(8, 0)) } : p,
+      ),
+    };
+    const done = ticksUntil(moved, D, (x) => x.standTackle[ME] === undefined);
+    expect(done.state.deadPause).toBeNull();
+    expect(done.state.ballOwnerId).toBe(OWNER);
+  });
+
+  it('người tắc đứng yên cạnh người dẫn bóng (không bấm D) không bao giờ gây phạm lỗi', () => {
+    const start = scene(vec2(0, 5), vec2(-0.9, 5), vec2(-1, 0), loseRoll);
+    const s = repeat(start, NO_INPUT, 5 * TICK_RATE);
+    expect(s.phase).toBe('play');
+    expect(s.deadPause).toBeNull();
+    expect(s.ballOwnerId).toBe(OWNER);
+    expect(s.standTackle).toEqual({});
+  });
+
+  it('bóng ngoài tầm: giữ D không bắt đầu ra chân', () => {
+    const s = step(scene(vec2(0, 5), vec2(-5, 5), vec2(-1, 0), winRoll), D);
+    expect(s.standTackle).toEqual({});
   });
 });

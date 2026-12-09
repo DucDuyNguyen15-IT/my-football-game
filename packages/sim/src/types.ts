@@ -338,6 +338,11 @@ export interface MatchState {
   } | null;
   /** Người vừa tắc đứng trượt: chưa tắc lại được trước tick này (vẫn di chuyển bình thường). */
   standTackleCooldown: Record<string, number>;
+  /**
+   * Tắc đứng đang ra chân (F1): người tắc → tick bắt đầu và hướng tắc cố định. Kết quả tính ở tick
+   * `startTick + STAND_TACKLE_WINDUP_TICKS`; trong lúc đó người tắc bước theo `dir`, không điều khiển được.
+   */
+  standTackle: Record<string, { startTick: number; dir: Vec2 }>;
   /** Dự bị còn ngồi ghế (người đã vào sân bị bỏ khỏi đây). */
   bench: Record<TeamSide, MatchPlayerSetup[]>;
   /** Số lượt thay người đã dùng (tối đa 3, `rules/substitution.ts`). */
