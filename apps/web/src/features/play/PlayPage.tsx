@@ -10,6 +10,7 @@ import { useClaimMission, useTodayMissions } from '../../api/missions';
 import { MatchCanvas } from '../../game/MatchCanvas';
 import type { GraphicsSettings, MatchBridge, MatchCommand } from '../../game/bridge';
 import { avatarSeedsForMatch } from '../../game/render/kit';
+import { shortCardName } from '../../components/card/rarity';
 import { MatchTutorialOverlay } from '../onboarding/MatchTutorialOverlay';
 import { markTutorialSeen, readTutorialSeen, resetTutorialSeen } from '../onboarding/onboarding';
 import { errorMessageFor } from '../../i18n/i18n';
@@ -198,6 +199,17 @@ function MatchResultView({ difficulty, match, hud, inputLog, onRematch }: MatchR
   const me = useMe().data;
   const missionsQuery = useTodayMissions(Boolean(data));
   const claimMission = useClaimMission();
+  const catalog = useCardCatalog().data;
+  const playerNames = useMemo(() => {
+    const names: Record<string, string> = {};
+    for (const team of ['home', 'away'] as const) {
+      for (const p of match[team].players) {
+        const card = p.cardId ? catalog?.get(p.cardId) : undefined;
+        if (card) names[`${team}-${p.slot}`] = shortCardName(card.name);
+      }
+    }
+    return names;
+  }, [match, catalog]);
   // Đã bấm "Gửi lại" (chỉ có với lỗi mạng/5xx) — khi chờ thì giữ khối lỗi, nút quay chờ.
   const [retried, setRetried] = useState(false);
   const vars = useMemo(
@@ -229,6 +241,7 @@ function MatchResultView({ difficulty, match, hud, inputLog, onRematch }: MatchR
   return (
     <ResultScreen
       hud={hud}
+      playerNames={playerNames}
       difficulty={difficulty}
       matches={
         data && me ? { today: me.rewardedMatchesToday, limit: me.rewardedMatchesLimit } : null

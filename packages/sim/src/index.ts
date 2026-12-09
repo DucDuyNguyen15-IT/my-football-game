@@ -6,6 +6,7 @@ export * from './pitch';
 export * from './physics/ball';
 export * from './physics/player';
 export * from './stats/params';
+export * from './stats/matchStats';
 export * from './rules/possession';
 export * from './actions/foot';
 export * from './actions/volley';

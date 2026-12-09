@@ -4,10 +4,11 @@
  */
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import { Link } from 'react-router';
-import { HALF_TIME_MAX_TICKS, TICK_RATE } from '@pitch/sim';
+import { HALF_TIME_MAX_TICKS, TICK_RATE, type TeamSide } from '@pitch/sim';
 import type { Difficulty, MissionProgress, Position, SquadSlot } from '@pitch/shared';
 import type { GraphicsSettings } from '../../game/bridge';
 import { Avatar } from '../../components/card/Avatar';
+import { playerNumber } from '../../game/render/view';
 import { positionName } from '../../components/card/rarity';
 import { formatNumber, type TranslationKey } from '../../i18n/i18n';
 import { useI18n } from '../../i18n/I18nContext';
@@ -705,16 +706,27 @@ function RewardBlock({
   );
 }
 
-function StatRow({ title, home, away }: { title: string; home: number; away: number }) {
+function StatRow({
+  title,
+  home,
+  away,
+  percent,
+}: {
+  title: string;
+  home: number;
+  away: number;
+  percent?: boolean;
+}) {
   const { t } = useI18n();
+  const fmt = (n: number) => (percent ? `${n}%` : n);
   const total = home + away;
   return (
     <div
       className="result-stat"
       role="group"
-      aria-label={t('result.statAria', { title, home, away })}
+      aria-label={t('result.statAria', { title, home: fmt(home), away: fmt(away) })}
     >
-      <span className="display num">{home}</span>
+      <span className="display num">{fmt(home)}</span>
       <div className="result-stat__mid" aria-hidden="true">
         <span className="label">{title}</span>
         <div className={`result-stat__bars${total ? '' : ' is-empty'}`}>
@@ -722,13 +734,15 @@ function StatRow({ title, home, away }: { title: string; home: number; away: num
           <span className="result-stat__away" style={{ flexGrow: total ? away : 1 }} />
         </div>
       </div>
-      <span className="display num result-stat__r">{away}</span>
+      <span className="display num result-stat__r">{fmt(away)}</span>
     </div>
   );
 }
 
 interface ResultScreenProps {
   hud: HudSnapshot;
+  /** Tên cầu thủ theo id (`home-P1`); thiếu thì hiện số áo. */
+  playerNames?: Readonly<Record<string, string>>;
   difficulty: Difficulty;
   reward: RewardStatus;
   matches: RewardedMatches | null;
@@ -743,6 +757,7 @@ interface ResultScreenProps {
 /** Màn kết quả (result.html, result-states.html). Xu nhận lấy từ server. */
 export function ResultScreen({
   hud,
+  playerNames,
   difficulty,
   reward,
   matches,
@@ -759,6 +774,17 @@ export function ResultScreen({
   const pens = hud.shootout && shootoutScore(hud.shootout);
   const count = (team: 'home' | 'away', card: 'yellow' | 'red') =>
     hud.bookings.filter((b) => b.team === team && b.card === card).length;
+  const nameOf = (id: string) => playerNames?.[id] ?? `#${playerNumber(id)}`;
+  const goalLine = (team: TeamSide) =>
+    hud.goals
+      .filter((g) => g.team === team)
+      .map((g) => {
+        const who = g.scorerId ? nameOf(g.scorerId) : '?';
+        const tag = g.ownGoal ? ` ${t('result.ownGoal')}` : '';
+        const assist = g.assistId ? ` (${t('result.assistBy', { name: nameOf(g.assistId) })})` : '';
+        return `${who} ${g.clock}${tag}${assist}`;
+      })
+      .join(', ');
   const headline = shootout ? t(SHOOTOUT_KEY[shootout]) : t(OUTCOME_KEY[outcome]);
   const level = t(DIFFICULTY_KEY[difficulty]);
   const unsaved = isUnsavedResult(reward);
@@ -809,6 +835,17 @@ export function ResultScreen({
         <section className="panel result__stats" aria-label={t('result.statsAria')}>
           <StatRow title={t('result.statShots')} home={hud.shots.home} away={hud.shots.away} />
           <StatRow
+            title={t('result.statOnTarget')}
+            home={hud.shotsOnTarget.home}
+            away={hud.shotsOnTarget.away}
+          />
+          <StatRow
+            title={t('result.statPossession')}
+            home={hud.possession.home}
+            away={hud.possession.away}
+            percent
+          />
+          <StatRow
             title={t('result.statYellow')}
             home={count('home', 'yellow')}
             away={count('away', 'yellow')}
@@ -819,6 +856,11 @@ export function ResultScreen({
             away={count('away', 'red')}
           />
         </section>
+        {hud.goals.length > 0 && (
+          <p className="muted result__bookings">
+            {t('result.goalsPrefix')} {goalLine('home') || '—'} — {goalLine('away') || '—'}
+          </p>
+        )}
         {hud.bookings.length > 0 && (
           <p className="muted result__bookings">
             {t('result.bookingsPrefix')}{' '}

@@ -244,6 +244,31 @@ export interface Stoppage {
   goals: number;
 }
 
+/** Bàn thắng đã ghi (cho màn kết quả). `team` = đội được cộng bàn; phản lưới thì `ownGoal`. */
+export interface GoalRecord {
+  team: TeamSide;
+  /** Người chạm bóng cuối (phản lưới: cầu thủ đội kia); null nếu không xác định. */
+  scorerId: string | null;
+  assistId: string | null;
+  ownGoal: boolean;
+  tick: number;
+  /** Phút hiển thị: `minute` (+ `addedMinute` nếu bù giờ), như `MatchClock`. */
+  minute: number;
+  addedMinute: number;
+}
+
+/** Số liệu sau trận, chỉ để hiển thị, không nằm trong `stateHash` (`stats/matchStats.ts`). */
+export interface MatchStats {
+  /** Số tick mỗi đội giữ bóng (bóng dính chân người dẫn). */
+  possessionTicks: Record<TeamSide, number>;
+  /** Số cú sút trúng đích (`isOnTarget`). */
+  shotsOnTarget: Record<TeamSide, number>;
+  goals: GoalRecord[];
+  /** Người chạm bóng cuối / người chạm trước đó cùng đội (cho kiến tạo); xoá sau mỗi bàn. */
+  lastTouch: { playerId: string; team: TeamSide; tick: number } | null;
+  prevTouch: { playerId: string; team: TeamSide; tick: number } | null;
+}
+
 /** Toàn bộ trạng thái trận — object thường, serialize được bằng JSON. */
 export interface MatchState {
   /** Tổng số tick đã chạy. */
@@ -273,6 +298,8 @@ export interface MatchState {
   score: Record<TeamSide, number>;
   /** Số cú sút (cả sút phạt, phạt đền) — cho màn kết quả và cân chỉnh. */
   shots: Record<TeamSide, number>;
+  /** Số liệu sau trận (bàn thắng, sút trúng đích, kiểm soát bóng). */
+  stats: MatchStats;
   /** Cú sút đang bay (thủ môn đội kia phản ứng tính từ `tick`); null khi bóng đã được chạm/chết. */
   lastShot: {
     team: TeamSide;
