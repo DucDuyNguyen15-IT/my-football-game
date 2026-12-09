@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { cpuEasyTeam, starterLikeTeam } from '../fixtures/demoTeams';
 import { createMatch, step } from '../match';
-import { dot, length, normalize, sub, vec2, ZERO } from '../math/vec2';
+import { dot, length, normalize, scale, sub, vec2, ZERO } from '../math/vec2';
 import { HALF_LENGTH } from '../pitch';
 import { NO_INPUT, type MatchState } from '../types';
 import { setupRestart } from './restarts';
@@ -69,5 +69,34 @@ describe('hàng rào đá phạt', () => {
       (id) => length(sub(s.players.find((q) => q.id === id)!.pos, restart.wall![id]!.pos)) > 0.5,
     );
     expect(moved.length).toBeGreaterThan(0);
+  });
+
+  it('bóng sút thấp vào hàng rào bị chặn, bóng vọt qua đầu thì đi tiếp', () => {
+    const spot = vec2(HALF_LENGTH - 22, 0);
+    const { players, restart } = setup(spot);
+    const wallIds = Object.keys(restart.wall!).filter((id) => id !== 'away-GK');
+    const target = players.find((p) => p.id === wallIds[0])!;
+    const dir = normalize(sub(target.pos, spot));
+    const run = (z: number) => {
+      let s: MatchState = {
+        ...base(),
+        players,
+        humans: [],
+        phase: 'play',
+        ballDead: false,
+        ballOwnerId: null,
+        restart: null,
+        kickLock: { playerId: 'home-P1', untilTick: 1e9 },
+        ball: { pos: spot, vel: scale(dir, 30), z, vz: z > 1 ? 3 : 0 },
+      };
+      for (let i = 0; i < 40; i++) s = step(s, NO_INPUT);
+      return s;
+    };
+    const low = run(0.1);
+    // Người rào khống chế hoặc làm bóng bật ra: dù cách nào cũng là người chạm cuối.
+    expect(low.lastTouchTeam).toBe('away');
+    const high = run(2.2);
+    expect(high.lastTouchTeam).toBe('home');
+    expect(dot(sub(high.ball.pos, target.pos), dir)).toBeGreaterThan(0);
   });
 });

@@ -196,21 +196,24 @@ Ghi chú các cơ chế gameplay vừa sửa theo `note.txt` (đợt 06/12/2026,
 
 ### 12. Hàng rào đá phạt
 
-**Hành vi:** đá phạt cách khung trong 30 m (góc đủ mở) thì đội phòng ngự xếp hàng rào 2 đến 4 người tuỳ khoảng cách. Hàng rào cách bóng 9,15 m trên đường bóng tới khung, lệch về cột gần, cách nhau 0,6 m, quay mặt về bóng và đứng yên tới khi bóng được đá. Thủ môn đứng lệch về phía không có rào. Sim chưa có va chạm bóng với người nên hàng rào chưa cản được bóng.
+**Hành vi:** đá phạt cách khung trong 30 m (góc đủ mở) thì đội phòng ngự xếp hàng rào 2 đến 4 người tuỳ khoảng cách. Hàng rào cách bóng 9,15 m trên đường bóng tới khung, lệch về cột gần, cách nhau 0,6 m, quay mặt về bóng và đứng yên tới khi bóng được đá. Thủ môn đứng lệch về phía không có rào. Hàng rào cản bóng bằng va chạm bóng với thân người (xem dưới).
 
-**Code:** `packages/sim/src/rules/wall.ts` (`buildWall`), `packages/sim/src/rules/restarts.ts` (`setupRestart` gắn `restart.wall`, `holdRestart` giữ từng ô), `packages/sim/src/types.ts` (`WallSlot`, `Restart.wall`).
+**Code:** `packages/sim/src/rules/wall.ts` (`buildWall`), `packages/sim/src/rules/restarts.ts` (`setupRestart` gắn `restart.wall`, `holdRestart` giữ từng ô), `packages/sim/src/types.ts` (`WallSlot`, `Restart.wall`). Va chạm bóng với thân người: `rules/possession.ts` (`bodyBlock`), gọi ở `match.ts` bước 6 ngay sau `findCapturer`.
 
 **Hằng số chỉnh:**
 - `WALL_DISTANCE` = 9.15 (m), `WALL_SPACING` = 0.6 (m).
 - `WALL_TIERS` = [[20, 4], [25, 3], [30, 2]]: khoảng cách tới số người.
 - `WALL_MIN_OPENING` = 0.5: góc tới khung đủ mở (≈ 60°).
+- `BODY_HEIGHT` = 1.9 (m, đáy bóng thấp hơn thì chạm thân, cao hơn bay qua đầu), `BODY_BLOCK_MIN_SPEED` = 3 (m/s), `BODY_RESTITUTION` = 0.35, `BODY_KEEP_VZ` = 0.5 (possession.ts).
 
-**Test bảo vệ:** `packages/sim/src/rules/wall.test.ts` (3 test: vị trí và mặt; số người theo khoảng cách và xa 40 m không xếp; thủ môn lệch phía, rào đứng yên tới khi đá).
+**Test bảo vệ:** `packages/sim/src/rules/wall.test.ts` (4 test: vị trí và mặt; số người theo khoảng cách và xa 40 m không xếp; thủ môn lệch phía, rào đứng yên tới khi đá; sút thấp vào rào bị chặn, vọt qua đầu đi tiếp), `packages/sim/src/rules/possession.test.ts` (`bodyBlock`).
 
 **Dễ vỡ / lưu ý:**
 - Người đang điều khiển nếu là thành viên hàng rào vẫn bị giữ ở ô đó. Đã chấp nhận (chú thích trong `types.ts`).
 - Vị trí thủ môn trong `buildWall` là hằng cứng (`goal.x - sign * 0.8`, `-side * GOAL_WIDTH * 0.25`).
 - Đổi `WALL_TIERS` hay hình học hàng rào đổi golden hash.
+- `bodyBlock` chỉ chạy khi `findCapturer` trả null (không ai khống chế): người trong bán kính khống chế vẫn bắt/hỏng bóng theo luật cũ (`MISCONTROL_*`). Áp cho mọi cầu thủ ngoài sân (không chỉ hàng rào), trừ thủ môn, người đang bị khoá chạm và người nằm sân; chạm thân thì người đó thành người chạm cuối (`lastTouchTeam`), bị khoá chạm `KICK_LOCK_TICKS` và `lastShot = null`. Chạm tay không xét.
+- Bóng ở độ cao 1–1,9 m (quá `CONTROL_HEIGHT` nên không ai bắt) mà không bị đánh đầu cũng bật khỏi thân.
 
 ### 13. Đồng đội xâm nhập vòng cấm khi dẫn bóng ở cánh
 
@@ -321,7 +324,6 @@ Ghi chú các cơ chế gameplay vừa sửa theo `note.txt` (đợt 06/12/2026,
 
 ## Việc còn bỏ ngỏ
 
-- Hàng rào đá phạt chưa chặn được bóng: sim chưa có va chạm bóng với người.
 - Tạt của AI mới một kiểu (bổng vào người thoáng nhất trong vòng cấm), chưa phân cột gần/xa hay tạt sệt.
 - Chưa tự đổi người điều khiển sang người đón bóng bổng.
 - Vòng tròn giữa sân 6 m và giữ bóng thủ môn 10 s là số cho sân 11 người; chưa xét cho sân 7v7 thu nhỏ.

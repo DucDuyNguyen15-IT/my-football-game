@@ -12,6 +12,8 @@ import {
 } from '../stats/params';
 import type { BallState, PlayerState, TeamSide } from '../types';
 import {
+  BODY_HEIGHT,
+  bodyBlock,
   CONTROL_HEIGHT,
   TURN_LOSS_MIN_SPEED,
   chooseDefensiveSwitchTarget,
@@ -235,5 +237,36 @@ describe('controlRadiusAt / miscontrolChance — bóng nhanh khó khống chế'
     expect(miscontrolChance(70, MISCONTROL_SPEED_RANGE[0])).toBe(0);
     expect(miscontrolChance(70, 20)).toBeGreaterThan(0);
     expect(miscontrolChance(99, 30)).toBeLessThan(miscontrolChance(1, 30));
+  });
+});
+
+describe('bodyBlock — bóng đập vào thân người', () => {
+  const wallMan = player('away-P1', vec2(0, 0));
+  const shot = (z: number, vx = 25): [BallState, BallState] => [
+    { pos: vec2(-0.3, 0), vel: vec2(vx, 0), z, vz: 0 },
+    { pos: vec2(0.1, 0), vel: vec2(vx, 0), z, vz: 0 },
+  ];
+
+  it('bóng thấp lao vào người thì bật ngược ra, mất tốc, nằm ngoài thân', () => {
+    const [from, to] = shot(0.3);
+    const hit = bodyBlock([wallMan], from, to, null)!;
+    expect(hit.player.id).toBe('away-P1');
+    expect(hit.ball.vel.x).toBeLessThan(0);
+    expect(length(hit.ball.vel)).toBeLessThan(25 * 0.5);
+    expect(length(sub(hit.ball.pos, wallMan.pos))).toBeGreaterThanOrEqual(0.5);
+  });
+
+  it('bóng vọt qua đầu, thủ môn, người bị khoá, bóng bay ra xa, bóng chậm: không va', () => {
+    expect(bodyBlock([wallMan], ...shot(BODY_HEIGHT), null)).toBeNull();
+    expect(bodyBlock([player('away-GK', vec2(0, 0))], ...shot(0.3), null)).toBeNull();
+    expect(bodyBlock([wallMan], ...shot(0.3), 'away-P1')).toBeNull();
+    expect(bodyBlock([wallMan], ...shot(0.3, -25), null)).toBeNull();
+    expect(bodyBlock([wallMan], ...shot(0.3, 1), null)).toBeNull();
+  });
+
+  it('bóng cực nhanh không xuyên qua thân trong một tick', () => {
+    const from: BallState = { pos: vec2(-0.4, 0.2), vel: vec2(35, 0), z: 0, vz: 0 };
+    const to: BallState = { ...from, pos: vec2(0.2, 0.2) };
+    expect(bodyBlock([wallMan], from, to, null)).not.toBeNull();
   });
 });
