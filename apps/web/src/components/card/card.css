@@ -438,3 +438,14 @@ html.tab-hidden .r-legend .card__body::after {
     transform: none;
   }
 }
+
+/* Chân thuận / chân nghịch (FootInfo) */
+.foot-info {
+  display: flex;
+  gap: 16px;
+  margin: 6px 0 0;
+}
+.foot-info dd {
+  margin: 0;
+  font-weight: 600;
+}

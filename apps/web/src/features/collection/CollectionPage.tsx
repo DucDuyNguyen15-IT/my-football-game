@@ -40,6 +40,7 @@ import {
   writeFilter,
   type CollectionFilter,
 } from './collection';
+import { FootInfo } from '../../components/card/FootInfo';
 import { enterSheet, SHEET_QUERY } from './sheetFocus';
 import './collection.css';
 
@@ -638,6 +639,7 @@ function CardDetail({ item, maxLevel, price, selling, onSell, onClose }: CardDet
               {card.position}
             </span>
           </div>
+          <FootInfo card={card} />
           {pc.inSquad && <span className="tag tag--info">{t('coll.inSquadTag')}</span>}
         </div>
       </div>

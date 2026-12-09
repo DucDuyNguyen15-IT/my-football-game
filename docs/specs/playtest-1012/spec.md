@@ -18,7 +18,7 @@ Trước khi deploy: mọi mục ở đây phải "Xong" hoặc người dùng g
 | F4 | Rê bóng có động tác đẩy / kéo bóng | Chưa làm | | |
 | F5 | Không mất bóng khi đối thủ không làm gì | Chưa làm | | |
 | F6 | Chỉ đánh đầu khi hợp lý | Chưa làm | | |
-| F7 | Hiện chân thuận / chân nghịch trên thẻ | Chưa làm | | |
+| F7 | Hiện chân thuận / chân nghịch trên thẻ | Code xong 10/12 (chi tiết thẻ ở Kho thẻ, `FootInfo`), chờ người dùng xem | `FootInfo.test.tsx` | |
 | F8 | Model cầu thủ mới (Blender) | Chờ ảnh + prompt | | |
 | F9 | Kính lúp xem chi tiết thẻ ở màn Đội hình | Chưa làm | | |
 | F10 | Test render còn thiếu (bảng THAY NGƯỜI, trang Lịch sử trận) | Chưa làm | | |
