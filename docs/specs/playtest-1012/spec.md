@@ -11,7 +11,7 @@ Trước khi deploy: mọi mục ở đây phải "Xong" hoặc người dùng g
 
 | # | Mục | Trạng thái | Test | Người dùng duyệt |
 |---|---|---|---|---|
-| F0 | Rà lại các vòng sửa cũ, tìm mục sót (làm ĐẦU TIÊN) | Chưa làm | | |
+| F0 | Rà lại các vòng sửa cũ, tìm mục sót (làm ĐẦU TIÊN) | Xong 10/12 — `docs/specs/playtest-history.md`, chờ duyệt | | |
 | F1 | Tắc bóng có động tác, phạm lỗi phải có va chạm | Chưa làm | | |
 | F2 | Bỏ banner "HẾT HIỆP 1" | Chưa làm | | |
 | F3 | Chạy đà sút phạt đền | Chưa làm | | |
@@ -21,6 +21,8 @@ Trước khi deploy: mọi mục ở đây phải "Xong" hoặc người dùng g
 | F7 | Hiện chân thuận / chân nghịch trên thẻ | Chưa làm | | |
 | F8 | Model cầu thủ mới (Blender) | Chờ ảnh + prompt | | |
 | F9 | Kính lúp xem chi tiết thẻ ở màn Đội hình | Chưa làm | | |
+| F10 | Test render còn thiếu (bảng THAY NGƯỜI, trang Lịch sử trận) | Chưa làm | | |
+| F11 | Demo đợt 10 agent cho người dùng duyệt | Chưa làm | | |
 
 ---
 
@@ -94,6 +96,18 @@ Xem memory `blender-mcp-player-model`: giữ chuẩn xương Mixamo (68 clip ch�
 2. Bấm kính lúp mở chi tiết thẻ cùng nội dung với Kho thẻ (gồm chân thuận / chân nghịch của F7).
 3. Dùng được bằng bàn phím (Tab tới kính lúp, Enter mở, Esc đóng), có nhãn cho trình đọc màn hình, i18n vi + en.
 4. Có test render / tương tác.
+
+## F10. Test render còn thiếu (từ F0)
+
+**Hiện tại:** bảng THAY NGƯỜI 4 s (`SubBoard`, `MatchHud.tsx`) và trang Lịch sử trận (`features/history/HistoryPage.tsx`) không có test web nào (server có `matches.history.test.ts`).
+
+**TCCN:** `SubBoard` có test render (hiện người ra / người vào, ẩn sau `SUB_BOARD_MS`); `HistoryPage` có test render (phân biệt máy / PvP xếp hạng / giao hữu, tên đối thủ, trang rỗng). GAMEPLAY-NOTES mục 3 ghi đúng tên test.
+
+## F11. Demo đợt 10 agent (từ F0)
+
+**Hiện tại:** các tính năng gộp 09–10/12 (thống kê, quãng dừng, bóng va thân, tự đổi người đón bóng bổng, AI tạt cánh, tự xếp đội, zxcvbn, lịch sử trận) người dùng chưa xem tận mắt.
+
+**TCCN:** bật `pnpm dev`, chỉ cho người dùng chỗ xem từng tính năng (hoặc quay video theo danh sách "Kiểm bằng mắt" trong `playtest-history.md`); ghi ngày duyệt từng dòng nhóm D của playtest-history.
 
 ## F0. Rà lại các vòng sửa cũ (làm đầu tiên)
 
