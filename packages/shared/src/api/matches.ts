@@ -70,3 +70,45 @@ export type MatchResult = z.infer<typeof MatchResult>;
 
 export const MatchResultResponse = dataEnvelope(MatchResult);
 export type MatchResultResponse = z.infer<typeof MatchResultResponse>;
+
+/** Số dòng mỗi trang của lịch sử trận: mặc định / trần (server kẹp, client không vượt được). */
+export const MATCH_HISTORY_DEFAULT_LIMIT = 20;
+export const MATCH_HISTORY_MAX_LIMIT = 50;
+
+/** GET /api/v1/matches?limit&cursor — cursor = `nextCursor` của trang trước (id trận, mới → cũ). */
+export const MatchHistoryQuery = z.object({
+  limit: z.coerce
+    .number()
+    .int()
+    .min(1)
+    .max(MATCH_HISTORY_MAX_LIMIT)
+    .default(MATCH_HISTORY_DEFAULT_LIMIT),
+  cursor: Id.optional(),
+});
+export type MatchHistoryQuery = z.infer<typeof MatchHistoryQuery>;
+
+export const MatchHistoryItem = z.object({
+  id: Id,
+  finishedAt: z.string(),
+  mode: z.enum(['cpu', 'pvp_ranked', 'pvp_friendly']),
+  /** Độ khó máy; null ở trận PvP. */
+  difficulty: Difficulty.nullable(),
+  /** Tên hiển thị của đối thủ (chỉ PvP; null nếu là máy hoặc tài khoản đối thủ đã xoá). */
+  opponent: z.string().nullable(),
+  /** Tỉ số theo góc nhìn của người xem: bàn mình / bàn đối thủ. */
+  goalsFor: z.number().int(),
+  goalsAgainst: z.number().int(),
+  outcome: MatchOutcome,
+  reward: z.number().int().min(0),
+});
+export type MatchHistoryItem = z.infer<typeof MatchHistoryItem>;
+
+export const MatchHistoryPage = z.object({
+  items: z.array(MatchHistoryItem),
+  /** null khi hết trận. */
+  nextCursor: Id.nullable(),
+});
+export type MatchHistoryPage = z.infer<typeof MatchHistoryPage>;
+
+export const MatchHistoryResponse = dataEnvelope(MatchHistoryPage);
+export type MatchHistoryResponse = z.infer<typeof MatchHistoryResponse>;

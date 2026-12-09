@@ -32,6 +32,7 @@ export const vi = {
   'nav.shop': 'Cửa hàng',
   'nav.collection': 'Kho thẻ',
   'nav.squad': 'Đội hình',
+  'nav.history': 'Lịch sử trận',
   'nav.accountAria': 'Tài khoản {username}',
   'nav.logout': 'Đăng xuất',
 
@@ -178,6 +179,23 @@ export const vi = {
   'pw.hint.addVariety': 'Thêm chữ hoa, số hoặc ký tự đặc biệt để mạnh hơn.',
   'pw.hint.makeLonger': 'Dài từ 12 ký tự để đạt mức Rất mạnh.',
   'pw.hint.strong': 'Mật khẩu rất mạnh.',
+
+  // Lịch sử trận
+  'history.title': 'Lịch sử trận',
+  'history.empty': 'Bạn chưa có trận nào kết thúc.',
+  'history.emptyCta': 'Đá trận đầu tiên',
+  'history.loadError': 'Không tải được lịch sử trận.',
+  'history.more': 'Xem thêm',
+  'history.mode.cpu': 'Đấu máy · {level}',
+  'history.mode.pvp_ranked': 'PvP xếp hạng',
+  'history.mode.pvp_friendly': 'PvP giao hữu',
+  'history.vs': 'vs {name}',
+  'history.outcome.win': 'Thắng',
+  'history.outcome.draw': 'Hoà',
+  'history.outcome.loss': 'Thua',
+  'history.outcome.shootout_win': 'Thắng luân lưu',
+  'history.outcome.shootout_loss': 'Thua luân lưu',
+  'history.reward': '+{n} xu',
 
   // Trang Tài khoản
   'account.title': 'Tài khoản',

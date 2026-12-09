@@ -34,6 +34,7 @@ export const en: Record<TranslationKey, string> = {
   'nav.shop': 'Shop',
   'nav.collection': 'Collection',
   'nav.squad': 'Squad',
+  'nav.history': 'Match history',
   'nav.accountAria': 'Account {username}',
   'nav.logout': 'Log out',
 
@@ -180,6 +181,23 @@ export const en: Record<TranslationKey, string> = {
   'pw.hint.addVariety': 'Add uppercase letters, numbers, or symbols to make it stronger.',
   'pw.hint.makeLonger': 'Use 12+ characters to reach Very strong.',
   'pw.hint.strong': 'Very strong password.',
+
+  // Match history
+  'history.title': 'Match history',
+  'history.empty': 'You have no finished matches yet.',
+  'history.emptyCta': 'Play your first match',
+  'history.loadError': 'Could not load match history.',
+  'history.more': 'Load more',
+  'history.mode.cpu': 'Vs CPU · {level}',
+  'history.mode.pvp_ranked': 'Ranked PvP',
+  'history.mode.pvp_friendly': 'Friendly PvP',
+  'history.vs': 'vs {name}',
+  'history.outcome.win': 'Win',
+  'history.outcome.draw': 'Draw',
+  'history.outcome.loss': 'Loss',
+  'history.outcome.shootout_win': 'Won on penalties',
+  'history.outcome.shootout_loss': 'Lost on penalties',
+  'history.reward': '+{n} coins',
 
   // Account page
   'account.title': 'Account',

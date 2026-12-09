@@ -4,6 +4,7 @@ import { AccountPage } from '../features/account/AccountPage';
 import { AdminPage } from '../features/admin/AdminPage';
 import { AuthPage } from '../features/auth/AuthPage';
 import { CollectionPage } from '../features/collection/CollectionPage';
+import { HistoryPage } from '../features/history/HistoryPage';
 import { HomePage } from '../features/home/HomePage';
 import { IntroGate } from '../features/intro/IntroGate';
 import { PrivacyPage, TermsPage } from '../features/legal/LegalPage';
@@ -60,6 +61,7 @@ export const router = createBrowserRouter([
               { path: '/shop', element: <ShopPage /> },
               { path: '/collection', element: <CollectionPage /> },
               { path: '/squad', element: <SquadPage /> },
+              { path: '/history', element: <HistoryPage /> },
               { path: '/upgrade', element: <UpgradePage /> },
               { path: '/admin', element: <AdminPage /> },
               { path: '/account', element: <AccountPage /> },
