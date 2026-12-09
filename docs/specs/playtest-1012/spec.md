@@ -12,11 +12,11 @@ Trước khi deploy: mọi mục ở đây phải "Xong" hoặc người dùng g
 | # | Mục | Trạng thái | Test | Người dùng duyệt |
 |---|---|---|---|---|
 | F0 | Rà lại các vòng sửa cũ, tìm mục sót (làm ĐẦU TIÊN) | Xong 10/12 — `docs/specs/playtest-history.md`, chờ duyệt | | |
-| F1 | Tắc bóng có động tác, phạm lỗi phải có va chạm | Chưa làm | | |
+| F1 | Tắc bóng có động tác, phạm lỗi phải có va chạm | Code xong 10/12 (ra chân 0,3 s, phạm lỗi theo hitbox), chờ người dùng xem | `tackle.test.ts`, `match.contain.test.ts`, `match.standtackle.test.ts`, `animation.test.ts` | |
 | F2 | Bỏ banner "HẾT HIỆP 1" | Code xong 10/12, chờ người dùng xem | `MatchHud.test.tsx` (F2 + HalfTimeScreen) | |
 | F3 | Chạy đà sút phạt đền | Chưa làm | | |
 | F4 | Rê bóng có động tác đẩy / kéo bóng | Chưa làm | | |
-| F5 | Không mất bóng khi đối thủ không làm gì | Chưa làm | | |
+| F5 | Không mất bóng khi đối thủ không làm gì | Code xong 10/12 (nguyên nhân: đồng đội máy đội người chơi tự tắc, GAMEPLAY-NOTES mục 22), chờ người dùng xem | `match.standtackle.test.ts` (F5) | |
 | F6 | Chỉ đánh đầu khi hợp lý | Chưa làm | | |
 | F7 | Hiện chân thuận / chân nghịch trên thẻ | Code xong 10/12 (chi tiết thẻ ở Kho thẻ, `FootInfo`), chờ người dùng xem | `FootInfo.test.tsx` | |
 | F8 | Model cầu thủ mới (Blender) | Đang làm (10/12, nhánh `feat/player-model-v2`) | | |
