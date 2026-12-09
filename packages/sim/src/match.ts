@@ -33,6 +33,7 @@ import {
   PASS_FULL_CHARGE_TICKS,
   type PassKind,
 } from './actions/pass';
+import { createMatchStats, trackStats } from './stats/matchStats';
 import { attackSign, finesseShot, shootBall, shotPower, shotTarget } from './actions/shoot';
 import { headerKick, keeperClaim, tryHeader } from './actions/header';
 import { kickFoot } from './actions/foot';
@@ -358,6 +359,7 @@ export function createMatch(setup: MatchSetup): MatchState {
     rng: seedRng(setup.seed),
     score: { home: 0, away: 0 },
     shots: { home: 0, away: 0 },
+    stats: createMatchStats(),
     lastShot: null,
     autopilot: setup.autopilot ?? false,
     humans: setup.humans ? TEAMS.filter((t) => setup.humans!.includes(t)) : ['home'],
@@ -646,10 +648,21 @@ function performKick(
 const shotFrom = (shot: boolean, team: TeamSide, tick: number): MatchState['lastShot'] =>
   shot ? { team, tick } : null;
 
-const addShot = (shots: Record<TeamSide, number>, team: TeamSide): Record<TeamSide, number> => ({
-  ...shots,
-  [team]: shots[team] + 1,
-});
+/**
+ * Thủ môn phát/ném bóng không tính vào số cú sút hiển thị (vẫn đặt `lastShot` để thủ môn đối phương
+ * phản ứng như cũ); `kicker` bỏ trống = cú sút luôn tính (phạt đền, đánh đầu, một chạm).
+ */
+const addShot = (
+  shots: Record<TeamSide, number>,
+  team: TeamSide,
+  kicker?: PlayerState,
+): Record<TeamSide, number> =>
+  kicker?.position === 'GK'
+    ? shots
+    : {
+        ...shots,
+        [team]: shots[team] + 1,
+      };
 
 /**
  * AI tầng đội cho tick này: lập lại kế hoạch hai đội nếu tới hạn, trả kế hoạch mới và hàm cho input
@@ -719,7 +732,8 @@ export function step(state: MatchState, rawInput: PlayerInput): MatchState {
 /** Như `step`, nhưng mỗi đội người có input riêng (PvP). Đội máy bỏ qua input của mình. */
 export function stepBoth(state: MatchState, inputs: TeamInputs): MatchState {
   if (state.phase === 'full_time') return state;
-  const next = advance(state, inputs);
+  const advanced = advance(state, inputs);
+  const next = { ...advanced, stats: trackStats(state, advanced) };
   const prev = state.actionDeadline;
   const home = nextDeadline(prev.home, next, 'home');
   const away = nextDeadline(prev.away, next, 'away');
@@ -1308,7 +1322,9 @@ function stepDeadBall(
       passCharge: { home: null, away: null },
       aerialPending: { home: null, away: null },
       firstTouch: null,
-      shots: kicked.shot ? addShot(state.shots, restart.team) : state.shots,
+      shots: kicked.shot
+        ? addShot(state.shots, restart.team, restart.type === 'penalty' ? undefined : taker)
+        : state.shots,
       lastShot,
       input: inputs,
     };
@@ -1446,7 +1462,7 @@ function stepPlay(
       if (isHuman(state, keeper.team)) controlledId[keeper.team] = kick.receiver.playerId;
       passReceiver = receiverOf(keeper.team, kick.receiver);
     }
-    if (kick.shot) shots = addShot(shots, keeper.team);
+    if (kick.shot) shots = addShot(shots, keeper.team, keeper);
     lastShot = shotFrom(kick.shot, keeper.team, tick);
     windup = null;
     backPass = null;
@@ -1621,7 +1637,7 @@ function stepPlay(
         ballOwnerId = null;
         kickLock = lock(me.id);
         shotChargeTicks = 0;
-        shots = addShot(shots, me.team);
+        shots = addShot(shots, me.team, me);
         lastShot = shotFrom(true, me.team, tick);
         backPass = kickedBy(me);
       }
@@ -1761,7 +1777,7 @@ function stepPlay(
         passReceiver = receiverOf(aiCarrier.team, aiReceiver(action, aiCarrier.pos, tick));
         ballOwnerId = null;
         kickLock = lock(aiCarrier.id);
-        if (kick.shot) shots = addShot(shots, aiCarrier.team);
+        if (kick.shot) shots = addShot(shots, aiCarrier.team, aiCarrier);
         lastShot = shotFrom(kick.shot, aiCarrier.team, tick);
         backPass = kickedBy(aiCarrier);
       }

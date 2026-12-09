@@ -23,6 +23,9 @@ const hud = (over: Partial<HudSnapshot> = {}): HudSnapshot => ({
   controlled: { id: 'home-P5', number: 6, position: 'FW', stamina: 42 },
   bookings: [],
   shots: { home: 5, away: 3 },
+  shotsOnTarget: { home: 3, away: 1 },
+  possession: { home: 58, away: 42 },
+  goals: [],
   foulRestart: null,
   ballDead: false,
   subWindow: 'closed',
@@ -322,6 +325,37 @@ describe('ResultScreen', () => {
     );
     expect(html).toContain('Thắng luân lưu</h1>');
     expect(html).toMatch(/Luân lưu <b class="num">3 – 0<\/b>/);
+  });
+
+  it('hiện sút trúng đích, kiểm soát bóng, người ghi bàn + kiến tạo', () => {
+    const html = renderToStaticMarkup(
+      <MemoryRouter>
+        <ResultScreen
+          hud={hud({
+            score: { home: 1, away: 0 },
+            phase: 'full_time',
+            goals: [
+              {
+                team: 'home',
+                clock: "12'",
+                scorerId: 'home-P5',
+                assistId: 'home-P2',
+                ownGoal: false,
+              },
+            ],
+          })}
+          playerNames={{ 'home-P5': 'Vuketic' }}
+          difficulty="easy"
+          matches={null}
+          reward={{ kind: 'pending' }}
+          onRetryReward={() => {}}
+          onRematch={() => {}}
+        />
+      </MemoryRouter>,
+    );
+    expect(html).toContain('Sút trúng đích');
+    expect(html).toContain('58%');
+    expect(html).toContain('Vuketic 12&#x27; (kiến tạo #3)');
   });
 
   it('menu đồ hoạ: preset Cao chọn sẵn; tắt hậu kỳ thì SSAO bị khoá', () => {

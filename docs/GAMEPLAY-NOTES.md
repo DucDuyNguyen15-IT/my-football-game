@@ -288,6 +288,22 @@ Ghi chú các cơ chế gameplay vừa sửa theo `note.txt` (đợt 06/12/2026,
 
 **Dễ vỡ / lưu ý:** FBX gốc ở `assets-src/mixamo/extra/` (gitignore), máy mới phải chép lại rồi `pnpm assets`. Thiếu clip nào thì `turnClipFor` trả null và cầu thủ chỉ xoay người như cũ. Không dùng `Math.random` khi chọn clip, vì PvP và replay cần kết quả giống nhau.
 
+### 19. Thống kê trận (người ghi bàn, kiến tạo, cú sút, trúng đích, kiểm soát bóng)
+
+**Hành vi:** sim ghi `MatchState.stats` cho màn kết quả (trận máy; PvP cũng có số liệu vì chạy cùng `stepBoth`).
+- **Sút trúng đích** (`isOnTarget`): lúc bóng rời chân, đường bay thẳng vào trong hai cột và dưới xà ở vạch cuối khung thành đối phương. Bóng vào lưới hoặc bị thủ môn cản đều tính vì đã hướng vào khung.
+- **Kiểm soát bóng:** số tick có người giữ bóng (`ballOwnerId`) khi `phase === 'play'`; bóng tự do không tính cho đội nào. Tỉ lệ = tick đội mình / tổng hai đội (web: `possessionPercent`, chưa ai giữ thì 50–50).
+- **Người ghi bàn / kiến tạo:** người chạm bóng cuối (dẫn bóng, hoặc `kickLock` đổi) là người ghi bàn; người chạm trước đó cùng đội trong `ASSIST_MAX_TICKS` là người kiến tạo. Đội kia chạm cuối thì là phản lưới, không có kiến tạo.
+- **Cú sút:** thủ môn phát bóng, ném, goal kick không cộng vào `shots` (hàm `addShot(shots, team, kicker)` bỏ qua kicker `GK`, trừ phạt đền). Vẫn đặt `lastShot` như cũ để thủ môn đối phương phản ứng: đừng bỏ `lastShot` của cú đá thủ môn, sẽ đổi hành vi sim và golden hash.
+
+**Code:** `packages/sim/src/stats/matchStats.ts` (`trackStats`, `isOnTarget`), gọi trong `stepBoth` (`match.ts`); kiểu `MatchStats`/`GoalRecord` ở `types.ts`. Web: `toHudSnapshot` (`hud.ts`), `ResultScreen` (`screens.tsx`), tên cầu thủ ở `MatchResultView` (`PlayPage.tsx`).
+
+**Hằng số chỉnh:** `ASSIST_MAX_TICKS` = 10 s (`matchStats.ts`).
+
+**Test bảo vệ:** `packages/sim/src/stats/matchStats.test.ts` (trúng đích, kiến tạo, bàn khớp tỉ số, thủ môn phát bóng không là cú sút), `apps/web/src/features/play/MatchHud.test.tsx` (màn kết quả).
+
+**Dễ vỡ / lưu ý:** `stats` nằm NGOÀI `stateHash`, đừng đưa vào hash (sẽ đổi golden hash). Số liệu suy từ chênh lệch hai state liên tiếp nên không đổi hành vi sim. Giới hạn: `isOnTarget` bỏ qua xoáy và sức cản; luân lưu không tính vào sút/bàn; người vừa mất bóng có thể bị tính là người chạm cuối.
+
 ## Việc còn bỏ ngỏ
 
 - Hàng rào đá phạt chưa chặn được bóng: sim chưa có va chạm bóng với người.

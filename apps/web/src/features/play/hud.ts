@@ -46,6 +46,14 @@ export interface HudSub {
   clock: string;
 }
 
+export interface HudGoal {
+  team: TeamSide;
+  clock: string;
+  scorerId: string | null;
+  assistId: string | null;
+  ownGoal: boolean;
+}
+
 export interface HudSnapshot {
   score: Score;
   half: 1 | 2;
@@ -56,6 +64,12 @@ export interface HudSnapshot {
   controlled: { id: string; number: number; position: Position; stamina: number } | null;
   bookings: HudBooking[];
   shots: Score;
+  /** Sút trúng đích (định nghĩa ở `isOnTarget` của sim). */
+  shotsOnTarget: Score;
+  /** Kiểm soát bóng (%), tổng 100; 50–50 khi chưa ai giữ bóng. */
+  possession: Score;
+  /** Bàn thắng theo thứ tự thời gian (người ghi, kiến tạo, phút). */
+  goals: HudGoal[];
   /** Đá phạt / phạt đền đang chờ thực hiện (sau phạm lỗi), null nếu không có. */
   foulRestart: {
     type: 'free_kick' | 'penalty';
@@ -105,6 +119,14 @@ export function staminaLevel(stamina: number): StaminaLevel {
   if (stamina < 30) return 'critical';
   if (stamina < 50) return 'low';
   return 'ok';
+}
+
+/** Tỉ lệ kiểm soát bóng (%) từ số tick giữ bóng mỗi đội; chưa ai giữ thì 50–50. */
+export function possessionPercent(ticks: Score): Score {
+  const total = ticks.home + ticks.away;
+  if (total === 0) return { home: 50, away: 50 };
+  const home = Math.round((ticks.home / total) * 100);
+  return { home, away: 100 - home };
 }
 
 /** Kết quả theo góc nhìn người chơi (đội nhà). */
@@ -161,6 +183,15 @@ export function toHudSnapshot(
       turn: state.restart ? state.shootout.kicking : null,
     },
     shots: state.shots,
+    shotsOnTarget: state.stats.shotsOnTarget,
+    possession: possessionPercent(state.stats.possessionTicks),
+    goals: state.stats.goals.map((g) => ({
+      team: g.team,
+      clock: formatClock({ ...g, addedMinutes: null }),
+      scorerId: g.scorerId,
+      assistId: g.assistId,
+      ownGoal: g.ownGoal,
+    })),
     halfTimeReady: state.halfTimeReady.includes(side),
     foulRestart:
       r && (r.type === 'free_kick' || r.type === 'penalty')
