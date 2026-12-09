@@ -19,6 +19,7 @@ Trước khi deploy: mọi mục ở đây phải "Xong" hoặc người dùng g
 | F6 | Chỉ đánh đầu khi hợp lý | Chưa làm | | |
 | F7 | Hiện chân thuận / chân nghịch trên thẻ | Chưa làm | | |
 | F8 | Model cầu thủ mới (Blender) | Chờ ảnh + prompt | | |
+| F9 | Kính lúp xem chi tiết thẻ ở màn Đội hình | Chưa làm | | |
 
 ---
 
@@ -80,3 +81,15 @@ Trước khi deploy: mọi mục ở đây phải "Xong" hoặc người dùng g
 ## F8. Model cầu thủ mới
 
 Xem memory `blender-mcp-player-model`: giữ chuẩn xương Mixamo (68 clip chạy luôn), ~5–10k tam giác, không dùng mặt/logo thật, nhánh riêng, người dùng duyệt trong trận rồi mới gộp. `player.glb` không commit (giấy phép Mixamo).
+
+## F9. Kính lúp xem chi tiết thẻ ở màn Đội hình
+
+**Hiện tại:** ở màn Đội hình, click vào cầu thủ không xem được chỉ số chi tiết; muốn xem phải sang Kho thẻ.
+
+**Mong muốn:** click vào cầu thủ trong đội hình → hiện nút kính lúp ở bên phải thẻ; bấm kính lúp mở chi tiết chỉ số thẻ, giống hệt chi tiết ở Kho thẻ (dùng lại đúng component của Kho thẻ, không làm bản thứ hai).
+
+**TCCN:**
+1. Click cầu thủ (sân hoặc dự bị) → kính lúp hiện bên phải thẻ đó; click chỗ khác thì ẩn. Không phá thao tác đổi chỗ / thay người hiện có ở màn Đội hình.
+2. Bấm kính lúp mở chi tiết thẻ cùng nội dung với Kho thẻ (gồm chân thuận / chân nghịch của F7).
+3. Dùng được bằng bàn phím (Tab tới kính lúp, Enter mở, Esc đóng), có nhãn cho trình đọc màn hình, i18n vi + en.
+4. Có test render / tương tác.
