@@ -6,7 +6,7 @@ import { seedRng } from '../rng';
 import { dribbleBall } from '../rules/possession';
 import { standTackleReachFor, standTackleWinChance, tackleReachFor } from '../stats/params';
 import type { PlayerState } from '../types';
-import { resolveStandTackle, resolveTackle } from './tackle';
+import { resolveStandTackle } from './tackle';
 
 /*
  * Tắc bóng đứng (giữ D khi không có bóng, task 5.15) so với xoạc (task 5.6).

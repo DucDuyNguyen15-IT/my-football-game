@@ -179,7 +179,7 @@ describe('giữ D: tắc bóng đứng có pha ra chân (F1)', () => {
     expect(done.state.phase).toBe('play');
     expect(done.state.deadPause).toBeNull();
     expect(done.state.ballOwnerId).toBe(OWNER);
-    expect(done.state.standTackleCooldown[ME]).toBeGreaterThan(done.state.tick);
+    expect(done.state.standTackleCooldown[ME]).toBe(done.state.tick + STAND_TACKLE_COOLDOWN_TICKS);
   });
 
   it('hụt kể cả từ phía sau: người dẫn bóng quay lưng và đã chạy xa, không phạm lỗi', () => {
