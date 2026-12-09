@@ -358,6 +358,27 @@ Ghi chú các cơ chế gameplay vừa sửa theo `note.txt` (đợt 06/12/2026,
 
 **Dễ vỡ / lưu ý:** nếu bị chặn bởi nút đang giữ thì tick sau thử lại (cờ chưa đặt). Điểm rơi tính bằng chính vật lý bóng nên đổi `physics/ball.ts` là đổi hành vi này. Đã chuyền có người nhận thì `controlledId` vốn đã đổi ngay lúc đá (5.17).
 
+### 22. Tắc đứng có pha ra chân, phạm lỗi cần va chạm (F1) và không tự mất bóng (F5)
+
+**Hành vi:** giữ D khi đối thủ dẫn bóng và bóng trong tầm tắc đứng (`standTackleReachFor`): người tắc bắt đầu ra chân (`standTackle[id] = { startTick, dir }`, `dir` chốt lúc bắt đầu), 18 tick (0,3 s) bước nhẹ theo `dir` (không điều khiển được), tới tick `startTick + 18` mới tính kết quả bằng hình học (`resolveStandTackle`): chân là đoạn dài `standTackleReachFor` từ tâm người tắc theo `dir`.
+- Chân chạm bóng (`STAND_TACKLE_BALL_REACH`) → tung `standTackleWinChance`; thắng giành bóng. Thua tung: phạm lỗi nếu chân/thân cũng chạm người dẫn bóng, không thì `failed` (hồi chiêu).
+- Không chạm bóng nhưng chân/thân chạm người dẫn bóng → phạm lỗi (`fromBehind` nếu đứng sau lưng, không thô bạo). Không chạm gì → `failed`, kể cả từ phía sau.
+- Người tắc không bấm D / đứng yên không bao giờ gây phạm lỗi. Đã bỏ `STAND_TACKLE_FOUL_CHANCE` (tung xác suất không cần va chạm). Xoạc (A, `resolveTackle`) giữ nguyên.
+- AI người áp sát (vai `press`, bước 2c) cũng bắt đầu ra chân rồi mới có kết quả (không tắc tức thì, vẫn không bắt đầu khi đứng sau lưng người dẫn bóng hay khi thủ môn đang ôm bóng).
+- **Nguyên nhân F5:** bước 2c từng chạy cả cho đội người chơi: đồng đội do máy điều khiển có vai `press` tự tắc đứng người dẫn bóng của đội máy, thắng thì `ballOwnerId = presser.id` và `controlledId` nhảy sang người đó — người chơi không bấm gì mà bóng "dính" sang đội mình. Test `match.standtackle.test.ts` (bỏ điều kiện chặn thì đỏ: `home-P2` có `standTackle`). Đã loại trừ: `findCapturer`/`controlRadiusAt` và `bodyBlock` chỉ chạy khi bóng tự do (bước 6, `!owner`), bóng đang có chủ dính chân qua `dribbleBall` nên không bị chúng giật. Cách sửa: đội người chơi (`isHuman` và không autopilot) thì đồng đội máy không tự tắc; muốn giành bóng phải tự giữ D. Chọn cách này vì nhỏ nhất và đúng nguyên tắc "đổi chủ chỉ khi có tắc/xoạc/va chạm thật do người chơi gây ra". Lưu ý: người dẫn bóng AI có thể tự chuyền/đá nhẹ rồi người đứng sát nhặt bóng tự do — đó là quyết định của AI, không phải giật bóng.
+- Render: bắt đầu ra chân phát clip `pass` (hoặc `pass_l`) làm động tác ra chân (không cần clip Mixamo mới); người bị phạm lỗi phát `trip` ngay lúc quãng dừng `deadPause` bắt đầu (trước đây chỉ khi tình huống đã xếp).
+
+**Code:** `packages/sim/src/actions/tackle.ts` (`resolveStandTackle(players, tackler, dir, ball, ownerId, rng)`), `match.ts` (bắt đầu ra chân người chơi ở nhánh giữ D bước 2; chốt kết quả + bắt đầu AI ở bước 2c; bước di chuyển `lunge`), `types.ts` (`MatchState.standTackle`, lọc theo tick như `standTackleCooldown`), web: `render/animation.ts`.
+
+**Hằng số chỉnh (`stats/params.ts`):** `STAND_TACKLE_WINDUP_TICKS` = 18, `STAND_TACKLE_LUNGE` = 0,5, `STAND_TACKLE_BALL_REACH` = 0,35 m, `STAND_TACKLE_BODY_MARGIN` = −0,2 m (chân chạm người khi tâm người cách đoạn chân ≤ `PLAYER_RADIUS` + margin; hoặc hai thân chạm nhau ≤ 2×`PLAYER_RADIUS`). Cân bằng (100 trận, `pnpm --filter @pitch/sim balance`): thắng Dễ 80% → 90%, thắng Khó 14% → 14%; phạm lỗi đội Dễ ~0,8 → ~1,3 / trận.
+
+**Test bảo vệ:** `actions/tackle.test.ts` (hình học), `match.contain.test.ts` (nhóm "pha ra chân": đúng tick, đứng yên không lỗi, hụt kể cả từ sau), `match.standtackle.test.ts` (AI ra chân, F5), `render/animation.test.ts`.
+
+**Dễ vỡ / lưu ý:**
+- Đổi tầm/hit-box tắc đổi tỉ lệ phạm lỗi mạnh (thua tung + chạm người = phạm lỗi): chạy `pnpm balance` sau khi sửa. Golden hash đổi.
+- `dir` chốt lúc bắt đầu nên người dẫn bóng chạy thoát trong 0,3 s thì tắc hụt (cố ý).
+- Nếu sau này muốn đồng đội máy của đội người chơi tự phòng ngự thì phải cho họ qua pha ra chân và KHÔNG tự đổi `controlledId` khi thắng.
+
 ## Việc còn bỏ ngỏ
 
 - Tạt của AI mới một kiểu (bổng vào người thoáng nhất trong vòng cấm), chưa phân cột gần/xa hay tạt sệt.
