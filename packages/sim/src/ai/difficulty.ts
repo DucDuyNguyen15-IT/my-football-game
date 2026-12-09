@@ -20,6 +20,8 @@ export interface AiProfile {
    * = đoán sai nhiều hơn, người sút dễ ghi bàn hơn. Không ảnh hưởng cú sút phạt đền của chính đội đó.
    */
   penaltyGuessMult: number;
+  /** 0–1: xác suất mỗi lượt cầm bóng ở cánh quyết định tạt bổng (nhân hệ số chuyền 0,5–1). */
+  crossRate: number;
 }
 
 /**
@@ -37,6 +39,7 @@ export const AI_PROFILES: Record<Difficulty | 'teammate' | 'proxy', AiProfile> =
     shotErrorMult: 2.5,
     aggression: 0.2,
     penaltyGuessMult: 0.8,
+    crossRate: 0.3,
   },
   hard: {
     reactionDelayTicks: 12,
@@ -44,6 +47,7 @@ export const AI_PROFILES: Record<Difficulty | 'teammate' | 'proxy', AiProfile> =
     shotErrorMult: 1.3,
     aggression: 0.4,
     penaltyGuessMult: 1,
+    crossRate: 0.6,
   },
   teammate: {
     reactionDelayTicks: 10,
@@ -51,6 +55,7 @@ export const AI_PROFILES: Record<Difficulty | 'teammate' | 'proxy', AiProfile> =
     shotErrorMult: 1.2,
     aggression: 0.5,
     penaltyGuessMult: 1,
+    crossRate: 0.5,
   },
   proxy: {
     reactionDelayTicks: 16,
@@ -58,5 +63,6 @@ export const AI_PROFILES: Record<Difficulty | 'teammate' | 'proxy', AiProfile> =
     shotErrorMult: 1.3,
     aggression: 0.55,
     penaltyGuessMult: 1,
+    crossRate: 0.5,
   },
 };

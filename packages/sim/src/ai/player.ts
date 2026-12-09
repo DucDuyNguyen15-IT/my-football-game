@@ -1,7 +1,7 @@
 import type { PassKind } from '../actions/pass';
 import { attackSign, shotTarget } from '../actions/shoot';
 import { add, dot, length, normalize, scale, sub, vec2, ZERO, type Vec2 } from '../math/vec2';
-import { HALF_LENGTH, HALF_WIDTH } from '../pitch';
+import { HALF_LENGTH, HALF_WIDTH, PENALTY_AREA_DEPTH, PENALTY_AREA_WIDTH } from '../pitch';
 import { nextFloat, type RngState } from '../rng';
 import { cpuRestartKick } from '../rules/restarts';
 import { lobRangeFor } from '../stats/params';
@@ -28,6 +28,12 @@ export interface CarrierContext {
   heldTicks: number;
   /** Giữ bóng ít nhất chừng này tick (khống chế) rồi mới chuyền/sút. */
   minHoldTicks: number;
+  /**
+   * Tạt bổng từ cánh: `crossRoll` (0–1, tất định, cố định trong một lượt cầm bóng) < `crossRate`
+   * (xác suất cơ bản, `AiProfile.crossRate`) nhân hệ số chuyền thì tạt. Thiếu = không tạt.
+   */
+  crossRoll?: number;
+  crossRate?: number;
 }
 
 /** Đối phương đứng gần hơn chừng này (m) là đang bị áp sát: phải chuyền/sút ngay. */
@@ -72,6 +78,15 @@ const PASS_MARGIN = 0.1;
 const CLEARANCE_RANGE_FRAC = 0.6;
 /** Chuyền vào khoảng trống khi thực hiện bóng chết: sệt đi chừng này mét. */
 const LOOSE_GROUND_DIST = 15;
+
+/** Tạt từ cánh: hành lang cánh/1/3 cuối (khớp WING_BAND, BOX_THIRD ở team.ts), người nhận trong/sát vòng cấm. */
+const CROSS_WING_BAND = 7;
+const CROSS_THIRD = 20;
+const CROSS_BOX_MARGIN = 2;
+const CROSS_MIN_DIST = 6;
+/** Điểm tạt nằm trước người nhận (hướng khung thành) chừng này mét, cộng đà chạy của họ. */
+const CROSS_AHEAD = 1.5;
+const CROSS_LEAD_SEC = 0.5;
 
 /** Rê: né đối phương gần hơn DRIBBLE_AVOID_DIST (m) với trọng số DRIBBLE_AVOID_WEIGHT. */
 const DRIBBLE_AVOID_DIST = 5;
@@ -223,6 +238,39 @@ function clearance(carrier: PlayerState, from: Vec2, half: 1 | 2): CarrierAction
   return { type: 'pass', kind: 'lob', to: add(from, scale(dir, range)), targetId: null };
 }
 
+/** Tạt bổng vào đồng đội thoáng nhất trong/sát vòng cấm, null nếu không ở cánh hoặc không có ai. */
+function crossOption(
+  carrier: PlayerState,
+  players: readonly PlayerState[],
+  half: 1 | 2,
+): CarrierAction | null {
+  const sign = attackSign(carrier.team, half);
+  const { pos } = carrier;
+  if (Math.abs(pos.y) < HALF_WIDTH - CROSS_WING_BAND || sign * pos.x < HALF_LENGTH - CROSS_THIRD) {
+    return null;
+  }
+  const opponents = players.filter((p) => p.team !== carrier.team);
+  const range = lobRangeFor(carrier.stats.passing);
+  let target: PlayerState | null = null;
+  let space = -1;
+  for (const t of players) {
+    if (t.team !== carrier.team || t.id === carrier.id || t.position === 'GK') continue;
+    const inBox =
+      sign * t.pos.x >= HALF_LENGTH - PENALTY_AREA_DEPTH - CROSS_BOX_MARGIN &&
+      Math.abs(t.pos.y) <= PENALTY_AREA_WIDTH / 2 + CROSS_BOX_MARGIN;
+    const L = dist(pos, t.pos);
+    if (!inBox || L < CROSS_MIN_DIST || L > range) continue;
+    const open = nearestDist(t.pos, opponents);
+    if (open > space) {
+      space = open;
+      target = t;
+    }
+  }
+  if (!target) return null;
+  const to = add(add(target.pos, scale(target.vel, CROSS_LEAD_SEC)), vec2(sign * CROSS_AHEAD, 0));
+  return { type: 'pass', kind: 'lob', to, targetId: target.id };
+}
+
 const passAction = (p: PassOption): CarrierAction => ({
   type: 'pass',
   kind: p.kind,
@@ -258,6 +306,14 @@ export function decideCarrier(ctx: CarrierContext): CarrierAction {
     power: dist(carrier.pos, shot.target) > SHOT_FULL_POWER_DIST ? 1 : SHOT_NEAR_POWER,
   };
   if (shot.score >= SHOOT_THRESHOLD) return shoot;
+
+  if (
+    ctx.crossRoll !== undefined &&
+    ctx.crossRoll < (ctx.crossRate ?? 0) * (0.5 + carrier.stats.passing / 200)
+  ) {
+    const cross = crossOption(carrier, players, half);
+    if (cross) return cross;
+  }
 
   const pass = best(passOptions(carrier, carrier.pos, players, half));
   if (nearestDist(carrier.pos, opponents) < PRESSURE_DIST) {

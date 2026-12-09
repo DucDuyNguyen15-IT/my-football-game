@@ -228,6 +228,18 @@ Ghi chú các cơ chế gameplay vừa sửa theo `note.txt` (đợt 06/12/2026,
 
 **Dễ vỡ / lưu ý:** nhánh chỉ bật khi `mode === 'attack'`, không bóng chết và đúng đội giữ bóng. Đổi `WING_BAND` hay `BOX_THIRD` thì đội hình AI đổi toàn bộ, không chỉ tình huống cánh.
 
+### 13b. AI tạt bổng có chủ đích từ cánh
+
+**Hành vi:** cầu thủ AI cầm bóng ở hành lang cánh, 1/3 cuối, có đồng đội trong/sát vòng cấm (thoáng nhất được chọn) thì tạt bổng tới điểm trước người đó (cộng đà chạy), thay vì rê. Mỗi lượt cầm bóng có một roll tất định (hash của `ownerSinceTick` và chỉ số người cầm, không tiêu rng); tạt khi roll < `crossRate` x (0,5 + passing/200). Roll cố định trong lượt nên người đã xoay mặt (`AI_KICK_FACING_COS`) không đổi ý. Sút tốt vẫn ưu tiên hơn tạt.
+
+**Code:** `packages/sim/src/ai/player.ts` (`crossOption`, `decideCarrier`), `ai/difficulty.ts` (`crossRate`), `match.ts` (truyền `crossRoll`, `crossRate`).
+
+**Hằng số chỉnh:** `crossRate` = 0,3 (Dễ), 0,6 (Khó), 0,5 (teammate, proxy); `CROSS_WING_BAND` = 7, `CROSS_THIRD` = 20 (khớp `WING_BAND`, `BOX_THIRD`), `CROSS_BOX_MARGIN` = 2, `CROSS_MIN_DIST` = 6, `CROSS_AHEAD` = 1,5, `CROSS_LEAD_SEC` = 0,5.
+
+**Test bảo vệ:** `packages/sim/src/ai/player.test.ts` (nhóm "tạt bổng từ cánh").
+
+**Dễ vỡ / lưu ý:** đổi `crossRate` hay hằng vùng đổi golden hash và số bàn TB. Hằng vùng tạt chép riêng khỏi team.ts, phải đổi cùng nhau.
+
 ### 14. Camera phạt đền kiểu truyền hình, ẩn cầu thủ chắn khung
 
 **Hành vi:** phạt đền (cả đội khách và loạt luân lưu) dùng góc truyền hình: camera sau người sút, cao, lệch một bên, nhìn về khung. Cầu thủ đứng giữa camera và khung bị ẩn, trừ người sút và thủ môn.
@@ -291,7 +303,7 @@ Ghi chú các cơ chế gameplay vừa sửa theo `note.txt` (đợt 06/12/2026,
 ## Việc còn bỏ ngỏ
 
 - Hàng rào đá phạt chưa chặn được bóng: sim chưa có va chạm bóng với người.
-- AI chưa tạt có chủ đích từ cánh; hiện chỉ xâm nhập vòng cấm để đón bóng.
+- Tạt của AI mới một kiểu (bổng vào người thoáng nhất trong vòng cấm), chưa phân cột gần/xa hay tạt sệt.
 - Chưa tự đổi người điều khiển sang người đón bóng bổng.
 - Vòng tròn giữa sân 6 m và giữ bóng thủ môn 10 s là số cho sân 11 người; chưa xét cho sân 7v7 thu nhỏ.
 - Số liệu camera phạt đền và ngưỡng hành lang cánh (`WING_BAND`, `BOX_THIRD`) chưa playtest kỹ.

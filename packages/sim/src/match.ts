@@ -1743,6 +1743,11 @@ function stepPlay(
       half: state.half,
       heldTicks: ballOwnerId === state.ballOwnerId ? tick - state.ownerSinceTick : 0,
       minHoldTicks: AI_MIN_HOLD_TICKS,
+      // Roll cố định theo lượt cầm bóng (không tiêu rng) để người cầm đã xoay người tạt thì không đổi ý.
+      crossRoll: nextFloat(
+        seedRng(state.ownerSinceTick * 31 + state.players.indexOf(aiCarrier)),
+      )[0],
+      crossRate: profile.crossRate,
     });
     const aim = action.type === 'dribble' ? null : kickAim(aiCarrier, action);
     if (action.type === 'dribble') {
