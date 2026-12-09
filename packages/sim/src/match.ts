@@ -310,6 +310,7 @@ function enterDeadBall(
     shotChargeTicks: { home: 0, away: 0 },
     passCharge: { home: null, away: null },
     aerialPending: { home: null, away: null },
+    aerialSwitched: { home: false, away: false },
     firstTouch: null,
     tackleRecovery: {},
     standTackleCooldown: {},
@@ -385,6 +386,7 @@ export function createMatch(setup: MatchSetup): MatchState {
     shotChargeTicks: { home: 0, away: 0 },
     passCharge: { home: null, away: null },
     aerialPending: { home: null, away: null },
+    aerialSwitched: { home: false, away: false },
     firstTouch: null,
     controlledId: { home: '', away: '' },
     windup: null,
@@ -421,6 +423,27 @@ export const KICK_LOCK_TICKS = 12;
 export const AERIAL_PENDING_TICKS = 18;
 /** Bóng bổng/đường chuyền cách người chơi không quá chừng này (m) thì giữ D chuyển sang nạp lực đón bóng. */
 export const AERIAL_INCOMING_RADIUS = 8;
+/** Tự đổi người đón bóng bổng: người mới phải gần điểm rơi hơn người cũ ít nhất chừng này (m). */
+export const AERIAL_SWITCH_MARGIN = 1.5;
+/** Bóng bổng chỉ tính khi bay cao quá chừng này (m): thấp hơn thì chân đón được, khỏi đổi người. */
+const AERIAL_MIN_APEX = 1.5;
+
+/** Điểm rơi đầu tiên của bóng đang bay (mô phỏng bằng chính vật lý bóng); null nếu không bay cao hoặc rơi ngoài sân. */
+export function aerialLanding(ball: BallState): Vec2 | null {
+  let b = ball;
+  let apex = b.z;
+  for (let i = 0; i < 60; i++) {
+    const next = stepBall(b, 'home', TICK_DT * 2).ball;
+    if (next === b) return null;
+    apex = Math.max(apex, next.z);
+    if (next.z <= 0 || (b.vz < 0 && next.vz > 0)) {
+      return apex >= AERIAL_MIN_APEX ? next.pos : null;
+    }
+    b = next;
+  }
+  return null;
+}
+
 /** Đỡ bóng mượt: số tick bóng nội suy về điểm dẫn bóng, và hệ số giảm tốc của người đỡ. */
 export const RECEIVE_TICKS = 9;
 export const RECEIVE_MOVE_SCALE = 0.5;
@@ -891,6 +914,7 @@ function whistle(state: MatchState, phase: 'half_time' | 'full_time'): MatchStat
     shotChargeTicks: { home: 0, away: 0 },
     passCharge: { home: null, away: null },
     aerialPending: { home: null, away: null },
+    aerialSwitched: { home: false, away: false },
     firstTouch: null,
     windup: null,
     passReceiver: noReceivers(),
@@ -1307,6 +1331,7 @@ function stepDeadBall(
       shotChargeTicks: { home: 0, away: 0 },
       passCharge: { home: null, away: null },
       aerialPending: { home: null, away: null },
+      aerialSwitched: { home: false, away: false },
       firstTouch: null,
       shots: kicked.shot ? addShot(state.shots, restart.team) : state.shots,
       lastShot,
@@ -1365,6 +1390,7 @@ function stepDeadBall(
     shotChargeTicks: { home: 0, away: 0, [restart.team]: shotChargeTicks },
     passCharge: { home: null, away: null, [restart.team]: passCharge },
     aerialPending: { home: null, away: null },
+    aerialSwitched: { home: false, away: false },
     firstTouch: null,
     stoppage: { ...state.stoppage, overrunTicks: state.stoppage.overrunTicks + overrun },
     input: inputs,
@@ -1419,6 +1445,7 @@ function stepPlay(
   const shotChargeTicks = { ...state.shotChargeTicks };
   const passCharge = { ...state.passCharge };
   const aerialPending = { ...state.aerialPending };
+  const aerialSwitched = { ...state.aerialSwitched };
   let firstTouch = state.firstTouch;
   let { lastShot, lastTouchTeam, lastTackle } = state;
   const byId = (id: string) => state.players.find((p) => p.id === id);
@@ -1470,6 +1497,44 @@ function stepPlay(
               controlledId[team],
             )
           : chooseSwitchTarget(state.players, team, ball.pos, controlledId[team]);
+    }
+  }
+
+  // 1b. Bóng bổng đang bay: tự đổi sang người đội gần điểm rơi (hoặc người nhận dự kiến), một lần mỗi đường bóng.
+  for (const team of humanTeams) {
+    if (ballOwnerId !== null || (ball.z < 0.15 && Math.abs(ball.vz) < 1)) {
+      aerialSwitched[team] = false;
+      continue;
+    }
+    const input = inputs[team];
+    const busy =
+      input.switch ||
+      input.shoot ||
+      pressedBy(team, 'pass') ||
+      shotChargeTicks[team] > 0 ||
+      passCharge[team] !== null ||
+      aerialPending[team] !== null;
+    if (aerialSwitched[team] || busy || windup) continue;
+    const land = aerialLanding(ball);
+    if (!land) continue;
+    aerialSwitched[team] = true;
+    const cur = byId(controlledId[team]);
+    const recv = passReceiver[team]?.playerId;
+    const target = recv
+      ? byId(recv)
+      : state.players
+          .filter((p) => p.team === team && p.position !== 'GK')
+          .reduce<PlayerState | undefined>(
+            (b, p) =>
+              !b || length(sub(p.pos, land)) < length(sub(b.pos, land)) ? p : b,
+            undefined,
+          );
+    if (
+      target &&
+      target.id !== cur?.id &&
+      (!cur || recv || length(sub(target.pos, land)) + AERIAL_SWITCH_MARGIN < length(sub(cur.pos, land)))
+    ) {
+      controlledId[team] = target.id;
     }
   }
 
@@ -1967,6 +2032,7 @@ function stepPlay(
     shotChargeTicks,
     passCharge,
     aerialPending,
+    aerialSwitched,
     firstTouch,
     controlledId,
     windup,

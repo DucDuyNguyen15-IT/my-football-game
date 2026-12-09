@@ -288,10 +288,19 @@ Ghi chú các cơ chế gameplay vừa sửa theo `note.txt` (đợt 06/12/2026,
 
 **Dễ vỡ / lưu ý:** FBX gốc ở `assets-src/mixamo/extra/` (gitignore), máy mới phải chép lại rồi `pnpm assets`. Thiếu clip nào thì `turnClipFor` trả null và cầu thủ chỉ xoay người như cũ. Không dùng `Math.random` khi chọn clip, vì PvP và replay cần kết quả giống nhau.
 
+### 10. Tự đổi người đón bóng bổng
+
+**Hành vi:** đội có người chơi (cả hai bên PvP): khi bóng bổng bay tự do (đỉnh cao >= 1,5 m), tự chuyển quyền điều khiển sang người nhận dự kiến, hoặc cầu thủ ngoài sân gần điểm rơi nhất nếu gần hơn người đang điều khiển ít nhất 1,5 m. Chỉ xét một lần mỗi đường bóng (`aerialSwitched`, reset khi có người giữ bóng hoặc bóng lăn đất). Không đổi khi đang giữ nút đổi người/chuyền/D, đang nạp lực hay có lệnh chờ đánh đầu.
+
+**Code:** `packages/sim/src/match.ts`: bước 1b trong `stepPlay`, `aerialLanding` (mô phỏng `stepBall` tìm điểm rơi), `AERIAL_SWITCH_MARGIN`, `AERIAL_MIN_APEX`; cờ `aerialSwitched` trong `MatchState`.
+
+**Test bảo vệ:** `packages/sim/src/actions/aerialSwitch.test.ts`.
+
+**Dễ vỡ / lưu ý:** nếu bị chặn bởi nút đang giữ thì tick sau thử lại (cờ chưa đặt). Điểm rơi tính bằng chính vật lý bóng nên đổi `physics/ball.ts` là đổi hành vi này. Đã chuyền có người nhận thì `controlledId` vốn đã đổi ngay lúc đá (5.17).
+
 ## Việc còn bỏ ngỏ
 
 - Hàng rào đá phạt chưa chặn được bóng: sim chưa có va chạm bóng với người.
 - AI chưa tạt có chủ đích từ cánh; hiện chỉ xâm nhập vòng cấm để đón bóng.
-- Chưa tự đổi người điều khiển sang người đón bóng bổng.
 - Vòng tròn giữa sân 6 m và giữ bóng thủ môn 10 s là số cho sân 11 người; chưa xét cho sân 7v7 thu nhỏ.
 - Số liệu camera phạt đền và ngưỡng hành lang cánh (`WING_BAND`, `BOX_THIRD`) chưa playtest kỹ.
