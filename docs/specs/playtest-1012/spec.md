@@ -19,7 +19,7 @@ Trước khi deploy: mọi mục ở đây phải "Xong" hoặc người dùng g
 | F5 | Không mất bóng khi đối thủ không làm gì | Chưa làm | | |
 | F6 | Chỉ đánh đầu khi hợp lý | Chưa làm | | |
 | F7 | Hiện chân thuận / chân nghịch trên thẻ | Code xong 10/12 (chi tiết thẻ ở Kho thẻ, `FootInfo`), chờ người dùng xem | `FootInfo.test.tsx` | |
-| F8 | Model cầu thủ mới (Blender) | Chờ ảnh + prompt | | |
+| F8 | Model cầu thủ mới (Blender) | Đang làm (10/12, nhánh `feat/player-model-v2`) | | |
 | F9 | Kính lúp xem chi tiết thẻ ở màn Đội hình | Chưa làm | | |
 | F10 | Test render còn thiếu (bảng THAY NGƯỜI, trang Lịch sử trận) | Chưa làm | | |
 | F11 | Demo đợt 10 agent cho người dùng duyệt | Chưa làm | | |
@@ -83,7 +83,17 @@ Trước khi deploy: mọi mục ở đây phải "Xong" hoặc người dùng g
 
 ## F8. Model cầu thủ mới
 
-Xem memory `blender-mcp-player-model`: giữ chuẩn xương Mixamo (68 clip chạy luôn), ~5–10k tam giác, không dùng mặt/logo thật, nhánh riêng, người dùng duyệt trong trận rồi mới gộp. `player.glb` không commit (giấy phép Mixamo).
+**Hiện tại:** cầu thủ là Y Bot của Mixamo (ma-nơ-canh trơn). Màu đội được tô theo các mốc độ cao cố định (`KIT_REGION_BOUNDS`, `render/kit.ts`). Mặt không theo miniface, chỉ có màu da/tóc lấy từ `avatarSpec`.
+
+**Mong muốn:** model bán thực tế dựng bằng Blender MCP, theo ảnh tham khảo `ref/Soccer Player Character Turnaround Sheet.png` (thư mục cha của repo, không commit). Thân từ MPFB (CC0), nắn khớp armature Y Bot, giữ chữ T để mọi clip Mixamo chạy nguyên. Gồm một mesh thân + đồ, material slot `shirt/shorts/socks/skin/hair/boots` được chuyển thành thuộc tính `aRegion`. Mặt và tóc theo miniface của thẻ: `hairStyle` 8 kiểu → mesh tóc, `beard` → mesh râu, `faceWidth`/`jawRatio` → scale xương đầu hoặc shape key. Thân có shape key `build_heavy`. Không làm mặt/texture riêng cho từng thẻ. Kế hoạch chi tiết lưu ngoài repo (`~/.claude/plans/`).
+
+**TCCN:**
+- Thân ≤ 8k tam giác, cộng tóc + râu ≤ 10k mỗi người. FPS trận không tụt quá 10% so với mốc 8.3.
+- Mọi clip đang có phát đúng, không méo hay thủng lưới, không cần sửa hằng số sim.
+- Màu đội tô đúng vùng, ranh giới sắc nét. Tóc, râu, dáng mặt khớp miniface của thẻ (cùng seed → cùng kiểu).
+- Thiếu `assets-src/player-mesh/` thì `pnpm assets` vẫn ra Y Bot cũ; thiếu `player.glb` thì vẫn dùng cầu thủ khối.
+- Không dùng mặt/logo thật. `player.glb`, nguồn Mixamo và mesh có armature Y Bot không commit.
+- Có test (`aRegion` / fallback, chọn biến thể tất định, clone giữ biến thể riêng); có mục trong GAMEPLAY-NOTES; người dùng duyệt trong trận.
 
 ## F9. Kính lúp xem chi tiết thẻ ở màn Đội hình
 
