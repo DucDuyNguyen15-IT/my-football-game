@@ -8,6 +8,7 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import type { MatchState, PlayerState, TeamSide } from '@pitch/sim';
+import { avatarSpec } from '@pitch/shared';
 import {
   baseClip,
   diveClip,
@@ -119,6 +120,9 @@ const REGION_GLSL = (() => {
 }`;
 })();
 
+/** Màu mắt (vùng 6 của lưới Blender, ngoài bảng màu đội): gần đen. */
+const EYE_RGB = '0.04, 0.03, 0.03';
+
 /** Material tô màu theo vùng: bảng màu `palette` (thứ tự REGION) đè lên màu gốc, chiếu sáng per-pixel. */
 function kitMaterial(palette: readonly number[]): THREE.MeshStandardMaterial {
   const m = new THREE.MeshStandardMaterial({ roughness: 0.8, metalness: 0.04 });
@@ -130,12 +134,15 @@ function kitMaterial(palette: readonly number[]): THREE.MeshStandardMaterial {
         '#include <common>',
         `#include <common>
 attribute vec3 aRestPos;
-varying vec3 vRestPos;`,
+attribute float _aregion;
+varying vec3 vRestPos;
+varying float vRegion;`,
       )
       .replace(
         '#include <begin_vertex>',
         `#include <begin_vertex>
-vRestPos = aRestPos;`,
+vRestPos = aRestPos;
+vRegion = _aregion;`,
       );
     shader.fragmentShader = shader.fragmentShader
       .replace(
@@ -143,11 +150,17 @@ vRestPos = aRestPos;`,
         `#include <common>
 uniform vec3 uPal[${pal.length}];
 varying vec3 vRestPos;
-${REGION_GLSL}`,
+varying float vRegion;
+${REGION_GLSL}
+vec3 kitColor() {
+  // Lưới Blender (F8) ghi vùng + 1 vào aRegion; lưới Y Bot không có (0) thì đoán vùng theo độ cao.
+  int r = vRegion > 0.5 ? int(vRegion - 0.5) : bodyRegionFrag(vRestPos);
+  return r >= ${pal.length} ? vec3(${EYE_RGB}) : uPal[r];
+}`,
       )
       .replace(
         'vec4 diffuseColor = vec4( diffuse, opacity );',
-        'vec4 diffuseColor = vec4( uPal[bodyRegionFrag(vRestPos)], opacity );',
+        'vec4 diffuseColor = vec4( kitColor(), opacity );',
       );
   };
   // Mọi bộ quần áo cùng một chương trình shader, chỉ khác uniform.
@@ -501,10 +514,13 @@ export class ModelActor {
     const material = this.materials.kit(
       kitColors(this.team, this.isKeeper, this.playerId, avatarSeed),
     );
+    // Lưới Blender có 8 mesh tóc `hair_k` và 4 mesh râu `beard_k`: chỉ hiện kiểu của miniface thẻ.
+    const { hairStyle, beard } = avatarSpec(avatarSeed ?? this.playerId);
     this.root.traverse((o) => {
-      if (o instanceof THREE.SkinnedMesh && o.material !== material) {
-        o.material = material;
-      }
+      if (!(o instanceof THREE.SkinnedMesh)) return;
+      if (o.material !== material) o.material = material;
+      const extra = /^(hair|beard)_(\d)$/.exec(o.name);
+      if (extra) o.visible = Number(extra[2]) === (extra[1] === 'hair' ? hairStyle : beard);
     });
   }
 

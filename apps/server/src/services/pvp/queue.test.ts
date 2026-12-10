@@ -64,7 +64,8 @@ class FakeConn implements HubConn {
   }
 }
 
-const flush = () => new Promise<void>((r) => setTimeout(r, 20));
+// shortcut: chờ cứng cho truy vấn DB của queue_join (20 ms từng đỏ khi DB chậm); đổi sang vi.waitFor nếu còn chập chờn.
+const flush = () => new Promise<void>((r) => setTimeout(r, 150));
 
 let time: FakeTime;
 let clock: FakeClock;

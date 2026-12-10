@@ -388,6 +388,22 @@ Ghi chú các cơ chế gameplay vừa sửa theo `note.txt` (đợt 06/12/2026,
 **Test bảo vệ:** `match.limits.test.ts` ("máy đá phạt đền…": tốc độ đầu < 1,5 m/s, cuối > 4 m/s, không giảm), `rules/shootout.test.ts` (người sút đứng sẵn trong `PENALTY_STANDOFF`).
 
 **Dễ vỡ / lưu ý:** đổi `PENALTY_STANDOFF` / `PENALTY_WALK_SHARE` đổi golden hash; standoff lớn hơn ~4 m thì người sút đứng ra ngoài vòng cấm và có thể che camera phạt đền. Không dùng `**` trong sim (luật lint tất định).
+### 24. Model cầu thủ dựng bằng Blender (F8): vùng màu theo slot, tóc/râu theo miniface
+
+**Hành vi:** có `assets-src/player-mesh/player-mesh.glb` thì `pnpm assets` thay lưới Y Bot bằng lưới Blender (MPFB, đồ bóng đá, ~8,7k tam giác thân) + 8 mesh tóc `hair_0..7` + 4 mesh râu `beard_1..4`. Trận hiện tóc `hair_<hairStyle>` và râu `beard_<beard>` của `avatarSpec(avatarSeed ?? playerId)` (khớp miniface thẻ), ẩn các mesh còn lại. Thiếu file thì giữ lưới Y Bot và cách đoán vùng theo độ cao như cũ.
+
+**Code:**
+- Blender: `assets-src/player-mesh/build_kit.py` (giảm lưới, vùng `kit_*`), `build_hair.py` (vỏ tóc/râu cắt theo đường đồng mức chân tóc, viền được giữ khi decimate). File `.blend`/`.glb` không commit (gắn armature Y Bot của Mixamo).
+- `apps/web/scripts/build-player-model.mjs` (`useBlenderMesh`): gắn lưới mới vào **khung xương FBX Y Bot** theo tên xương (khung xương glb của Blender có trục xương khác, clip Mixamo sẽ méo), đặt đỉnh theo toạ độ thế giới lúc nghỉ rồi bind lại. Slot vật liệu → `aRegion` = vùng + 1 (`SLOT_REGION`; 7 = mắt). Thân gộp 1 geometry, không simplify thêm (material `kit`).
+- `apps/web/src/game/three/playerModel.ts`: shader `kitColor()` đọc `_aregion` (GLTFLoader hạ chữ thường `_AREGION`), 0 thì `bodyRegionFrag(aRestPos)`; vùng ≥ 6 = `EYE_RGB`. `setAvatarSeed` bật/tắt `hair_k` / `beard_k`.
+
+**Giới hạn:** ≤ 10k tam giác/người (thân 8,7k + tóc 0,7k + râu ≤ 0,5k). Thêm 1–2 draw call/người.
+
+**Test bảo vệ:** `playerModel.test.ts` (chọn tóc/râu tất định và riêng từng bản clone; shader dùng `aRegion`, thiếu thì `aRestPos`).
+
+**Dễ vỡ / lưu ý:**
+- Đổi tên slot trong Blender phải sửa `SLOT_REGION` (pipeline báo lỗi slot lạ). Thêm xương mới không có trong Y Bot → pipeline báo lỗi.
+- Chưa làm: `faceWidth` / `jawRatio` (scale xương đầu), shape key `build_heavy`, normal map; số áo sau lưng cần soát trên áo mới.
 
 ## Việc còn bỏ ngỏ
 

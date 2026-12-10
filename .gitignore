@@ -38,6 +38,9 @@ CLEAR_PROMPT.md
 
 # File gốc Mixamo: giấy phép không cho phát tán, repo public (ADR-0009, task 5.18d)
 assets-src/mixamo/
+# Mesh cầu thủ dựng bằng Blender (F8): gắn armature Y Bot của Mixamo nên cũng không phát tán
+assets-src/player-mesh/*
+!assets-src/player-mesh/*.py
 apps/web/public/models/player.glb
 # Dữ liệu cầu thủ tham khảo (có tên thật) — chỉ dùng lấy mẫu chỉ số, không phát tán
 assets-src/dls/
