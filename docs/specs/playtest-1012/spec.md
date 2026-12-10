@@ -23,6 +23,7 @@ Trước khi deploy: mọi mục ở đây phải "Xong" hoặc người dùng g
 | F9 | Kính lúp xem chi tiết thẻ ở màn Đội hình | Chưa làm | | |
 | F10 | Test render còn thiếu (bảng THAY NGƯỜI, trang Lịch sử trận) | Chưa làm | | |
 | F11 | Demo đợt 10 agent cho người dùng duyệt | Chưa làm | | |
+| F12 | Màn thay người trong trận hiện cả đội hình như màn Xếp đội hình | Chưa làm | | |
 
 ---
 
@@ -118,6 +119,19 @@ Trước khi deploy: mọi mục ở đây phải "Xong" hoặc người dùng g
 **Hiện tại:** các tính năng gộp 09–10/12 (thống kê, quãng dừng, bóng va thân, tự đổi người đón bóng bổng, AI tạt cánh, tự xếp đội, zxcvbn, lịch sử trận) người dùng chưa xem tận mắt.
 
 **TCCN:** bật `pnpm dev`, chỉ cho người dùng chỗ xem từng tính năng (hoặc quay video theo danh sách "Kiểm bằng mắt" trong `playtest-history.md`); ghi ngày duyệt từng dòng nhóm D của playtest-history.
+
+## F12. Màn thay người trong trận hiện cả đội hình
+
+**Hiện tại (người dùng báo 10/12):** màn thay người trong trận chỉ là danh sách chọn người ra / người vào, không biết cầu thủ vào sân sẽ đá vị trí nào.
+
+**Mong muốn:** màn thay người hiện sơ đồ đội hình trên sân như màn Xếp đội hình (dùng lại component của màn Đội hình, không làm bản thứ hai) cùng hàng dự bị. Chọn cầu thủ dự bị rồi bấm cầu thủ trên sân, hoặc kéo cầu thủ dự bị thả vào vị trí trên sân, để xếp lệnh thay người. Người vào đá đúng vị trí của người ra. Lệnh vẫn chỉ thực hiện khi bóng chết (cơ chế hiện có, GAMEPLAY-NOTES mục 3).
+
+**TCCN:**
+1. Màn thay người hiện sơ đồ đội hình hiện tại trên sân + hàng dự bị, cùng kiểu với màn Xếp đội hình.
+2. Hai cách xếp lệnh: chọn dự bị → bấm người trên sân, hoặc kéo thả dự bị vào vị trí. Dùng được bằng bàn phím, có nhãn cho trình đọc màn hình, i18n vi + en.
+3. Lệnh đang chờ hiện ngay trên sơ đồ (người vào ở vị trí người ra, ghi "Sẽ thay khi bóng chết"); hủy được trước khi thực hiện.
+4. Giữ luật cũ: thay khi bóng chết, giới hạn số lần thay, không thay trong phạt đền / luân lưu / sau hết trận; PvP cũng đúng. Bảng THAY NGƯỜI 4 s vẫn hiện.
+5. Có test render / tương tác; cập nhật GAMEPLAY-NOTES mục 3.
 
 ## F0. Rà lại các vòng sửa cũ (làm đầu tiên)
 
