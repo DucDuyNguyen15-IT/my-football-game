@@ -11,8 +11,9 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import * as THREE from 'three';
 import { FBXLoader } from 'three/examples/jsm/loaders/FBXLoader.js';
+import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { GLTFExporter } from 'three/examples/jsm/exporters/GLTFExporter.js';
-import { mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { mergeGeometries, mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { NodeIO } from '@gltf-transform/core';
 import { ALL_EXTENSIONS } from '@gltf-transform/extensions';
 import {
@@ -29,6 +30,22 @@ const root = join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
 const SRC = join(root, 'assets-src', 'mixamo');
 const PACK = join(SRC, 'soccer-pack');
 const OUT = join(root, 'apps', 'web', 'public', 'models', 'player.glb');
+/** Lưới cầu thủ dựng bằng Blender (F8, `assets-src/player-mesh/build_*.py`); thiếu thì dùng lưới Y Bot. */
+const MESH_SRC = join(root, 'assets-src', 'player-mesh', 'player-mesh.glb');
+/**
+ * Slot vật liệu trong Blender → số vùng tô màu (`REGION` ở `src/game/render/kit.ts`; 6 = mắt, màu cố
+ * định ở `playerModel.ts`). Ghi vào thuộc tính `aRegion` (= vùng + 1; 0 = không có, web đoán theo độ
+ * cao như lưới Y Bot) để web khỏi đoán vùng.
+ */
+const SLOT_REGION = {
+  kit_shirt: 0,
+  kit_shorts: 1,
+  kit_socks: 2,
+  kit_skin: 3,
+  kit_hair: 4,
+  kit_boots: 5,
+  kit_eyes: 6,
+};
 
 /** Tên clip trong game → file trong Soccer Game Pack. Đổi ở đây thì sửa cả `ClipName` ở web. */
 const CLIPS = {
@@ -280,6 +297,84 @@ character.traverse((o) => {
   }
 });
 
+/**
+ * Thay lưới Y Bot bằng lưới Blender, gắn vào **khung xương FBX** (khớp sẵn với mọi clip Mixamo) theo
+ * tên xương. Khung xương trong glb của Blender có trục xương khác FBX nên không dùng thẳng được; ở tư
+ * thế nghỉ hai khung trùng nhau, nên đặt đỉnh theo toạ độ thế giới lúc nghỉ rồi bind lại là đủ.
+ * Thân (nhiều slot) gộp về một geometry (1 draw call); tóc `hair_k` / râu `beard_k` giữ thành mesh
+ * riêng để web bật theo miniface.
+ */
+async function useBlenderMesh(character) {
+  const buf = readFileSync(MESH_SRC);
+  const gltf = await new GLTFLoader().parseAsync(
+    buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength),
+    '',
+  );
+  gltf.scene.updateMatrixWorld(true);
+  character.updateMatrixWorld(true);
+  const old = [];
+  character.traverse((o) => o.isSkinnedMesh && old.push(o));
+  // Mọi xương trong cây FBX (skeleton của Alpha_Surface bỏ các xương mút như Toe_End, glb thì có).
+  const bones = [];
+  character.traverse((o) => o.isBone && bones.push(o));
+  const boneIndex = new Map(bones.map((b, i) => [b.name, i]));
+  // Toạ độ thế giới glb (m) → toạ độ trong `character` (cm, FBX).
+  const toCharacter = new THREE.Matrix4()
+    .copy(character.matrixWorld)
+    .invert()
+    .multiply(new THREE.Matrix4().makeScale(100, 100, 100));
+  /** Geometry của một primitive glb đã đưa về toạ độ `character`, chỉ số xương theo FBX, kèm `aRegion`. */
+  function convert(mesh) {
+    const g = new THREE.BufferGeometry();
+    const src = mesh.geometry;
+    g.setAttribute('position', src.getAttribute('position').clone());
+    g.setAttribute('normal', src.getAttribute('normal').clone());
+    g.setIndex(src.getIndex().clone());
+    g.applyMatrix4(new THREE.Matrix4().multiplyMatrices(toCharacter, mesh.bindMatrix));
+    const joints = src.getAttribute('skinIndex');
+    const remap = mesh.skeleton.bones.map((b) => {
+      const i = boneIndex.get(b.name);
+      if (i === undefined)
+        throw new Error(`Xương "${b.name}" của ${MESH_SRC} không có trong Y Bot`);
+      return i;
+    });
+    const idx = new Uint16Array(joints.count * 4);
+    for (let i = 0; i < joints.count; i++)
+      for (let k = 0; k < 4; k++) idx[i * 4 + k] = remap[joints.getComponent(i, k)];
+    g.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(idx, 4));
+    g.setAttribute('skinWeight', src.getAttribute('skinWeight').clone());
+    const region = SLOT_REGION[mesh.material.name];
+    if (region === undefined) throw new Error(`Slot vật liệu lạ "${mesh.material.name}"`);
+    g.setAttribute(
+      'aRegion',
+      new THREE.Float32BufferAttribute(
+        new Float32Array(g.getAttribute('position').count).fill(region + 1),
+        1,
+      ),
+    );
+    return g;
+  }
+  const skeleton = new THREE.Skeleton(bones); // inverse tính từ tư thế nghỉ hiện tại của FBX
+  for (const o of old) o.removeFromParent();
+  const material = new THREE.MeshStandardMaterial({ name: 'kit' });
+  const add = (name, geometry) => {
+    const m = new THREE.SkinnedMesh(geometry, material);
+    m.name = name;
+    // Con trực tiếp của `character`: geometry ở toạ độ `character` nên bindMatrix = matrixWorld của nó.
+    character.add(m);
+    m.updateMatrixWorld(true);
+    m.bind(skeleton, new THREE.Matrix4().copy(character.matrixWorld));
+    return m;
+  };
+  const body = [];
+  gltf.scene.traverse((o) => {
+    if (!o.isSkinnedMesh) return;
+    if (/^(hair|beard)_\d$/.test(o.name)) add(o.name, convert(o));
+    else body.push(convert(o));
+  });
+  add('body', mergeGeometries(body));
+}
+
 const clips = [];
 /** Tốc độ bước của clip di chuyển, ghi vào `extras` của GLB (web đọc ở `playerModel.ts`). */
 const clipSpeeds = {};
@@ -323,6 +418,9 @@ for (const [name, from] of Object.entries(MIRRORED)) {
   if (src) clips.push(mirrorClip(src, name));
   else console.warn(`Bỏ qua clip "${name}": thiếu clip gốc "${from}"`);
 }
+
+if (existsSync(MESH_SRC)) await useBlenderMesh(character);
+else console.warn(`Không có ${MESH_SRC}: dùng lưới Y Bot.`);
 
 // Mixamo dùng cm; bọc ngoài một nhóm thu nhỏ 0,01 để model cao ~1,8 m.
 const scene = new THREE.Group();
@@ -393,6 +491,8 @@ await doc.transform(resample({ tolerance: 1e-4 }), weld());
 for (const mesh of doc.getRoot().listMeshes()) {
   for (const prim of mesh.listPrimitives()) {
     const matName = prim.getMaterial()?.getName() ?? '';
+    // Lưới Blender đã đúng ngân sách tam giác: không giảm thêm (giảm sẽ phá viền tóc / vùng áo).
+    if (matName === 'kit') continue;
     const ratio = matName.includes('Joints') ? 0.25 : 0.92;
     simplifyPrimitive(prim, { simplifier: MeshoptSimplifier, ratio, error: 0.002 });
   }

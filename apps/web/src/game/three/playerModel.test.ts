@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
 import { cpuEasyTeam, createMatch, starterLikeTeam, type MatchState } from '@pitch/sim';
+import { avatarSpec } from '@pitch/shared';
 import {
   ModelActor,
   ModelMaterials,
@@ -124,10 +125,15 @@ describe('ModelActor — bóng trong tay', () => {
 });
 
 describe('ModelActor — màu da/tóc từ avatar_seed', () => {
-  function skinnedModel(): PlayerModel {
+  function skinnedModel(names: readonly string[] = ['body']): PlayerModel {
     const scene = new THREE.Group();
     const root = new THREE.Bone();
     root.name = 'mixamorigHips';
+    scene.add(root);
+    for (const name of names) scene.add(skinnedMesh(name, root));
+    return { scene, clips: new Map(), speeds: {} };
+  }
+  function skinnedMesh(name: string, root: THREE.Bone): THREE.SkinnedMesh {
     const geo = new THREE.BufferGeometry();
     geo.setAttribute('position', new THREE.Float32BufferAttribute([0, 0, 0, 1, 0, 0, 0, 1, 0], 3));
     geo.setAttribute(
@@ -139,11 +145,9 @@ describe('ModelActor — màu da/tóc từ avatar_seed', () => {
       new THREE.Float32BufferAttribute([1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0], 4),
     );
     const mesh = new THREE.SkinnedMesh(geo, new THREE.MeshStandardMaterial());
-    const skeleton = new THREE.Skeleton([root]);
-    mesh.add(root);
-    mesh.bind(skeleton);
-    scene.add(mesh);
-    return { scene, clips: new Map(), speeds: {} };
+    mesh.name = name;
+    mesh.bind(new THREE.Skeleton([root]));
+    return mesh;
   }
 
   it('gán material theo avatarSeed và cập nhật khi setAvatarSeed, dùng chung material cùng bảng màu', () => {
@@ -167,6 +171,64 @@ describe('ModelActor — màu da/tóc từ avatar_seed', () => {
     const before = mesh1.material;
     a1.setAvatarSeed('ffff0000');
     expect(mesh1.material).not.toBe(before);
+    materials.dispose();
+  });
+
+  /** Kiểu tóc/râu đang hiện của một cầu thủ (lưới Blender, F8). */
+  const shown = (a: ModelActor) => {
+    const out: string[] = [];
+    a.root.traverse((o) => o instanceof THREE.SkinnedMesh && o.visible && out.push(o.name));
+    return out.sort();
+  };
+  const EXTRA = [
+    'body',
+    ...Array.from({ length: 8 }, (_, k) => `hair_${k}`),
+    ...[1, 2, 3, 4].map((k) => `beard_${k}`),
+  ];
+
+  it('lưới Blender: chỉ hiện mesh tóc / râu đúng miniface thẻ, mỗi bản clone riêng (F8)', () => {
+    const state = createMatch({
+      home: starterLikeTeam,
+      away: cpuEasyTeam,
+      difficulty: 'easy',
+      seed: 1,
+    });
+    const materials = new ModelMaterials();
+    const model = skinnedModel(EXTRA);
+    // Tìm hai seed khác kiểu tóc, một seed có râu.
+    const seeds = Array.from({ length: 50 }, (_, i) => `seed-${i}`);
+    const a = seeds.find((x) => avatarSpec(x).beard > 0)!;
+    const b = seeds.find((x) => avatarSpec(x).hairStyle !== avatarSpec(a).hairStyle)!;
+    const expected = (seed: string) => {
+      const { hairStyle, beard } = avatarSpec(seed);
+      return ['body', `hair_${hairStyle}`, ...(beard > 0 ? [`beard_${beard}`] : [])].sort();
+    };
+    const actorA = new ModelActor(model, state.players[1]!, materials, a);
+    const actorB = new ModelActor(model, state.players[2]!, materials, b);
+    expect(shown(actorA)).toEqual(expected(a));
+    expect(shown(actorB)).toEqual(expected(b));
+    // Cùng seed → cùng kiểu; đổi seed thì đổi theo, không đụng bản clone kia.
+    expect(shown(new ModelActor(model, state.players[3]!, materials, a))).toEqual(expected(a));
+    actorA.setAvatarSeed(b);
+    expect(shown(actorA)).toEqual(expected(b));
+    expect(shown(actorB)).toEqual(expected(b));
+    materials.dispose();
+  });
+
+  it('shader tô màu: dùng aRegion của lưới Blender, thiếu thì đoán vùng theo aRestPos', () => {
+    const materials = new ModelMaterials();
+    const m = materials.kit([1, 2, 3, 4, 5, 6]);
+    const shader = {
+      uniforms: {},
+      vertexShader: '#include <common>\n#include <begin_vertex>',
+      fragmentShader: '#include <common>\nvec4 diffuseColor = vec4( diffuse, opacity );',
+    } as unknown as THREE.WebGLProgramParametersWithUniforms;
+    m.onBeforeCompile(shader, {} as THREE.WebGLRenderer);
+    expect(shader.vertexShader).toContain('attribute float _aregion;');
+    expect(shader.fragmentShader).toContain(
+      'vRegion > 0.5 ? int(vRegion - 0.5) : bodyRegionFrag(vRestPos)',
+    );
+    expect(shader.fragmentShader).toContain('vec4( kitColor(), opacity )');
     materials.dispose();
   });
 });
