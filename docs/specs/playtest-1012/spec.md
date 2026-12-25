@@ -276,6 +276,6 @@ Trước khi deploy: mọi mục ở đây phải "Xong" hoặc người dùng g
 **Mong muốn:** chân không bao giờ đi xuyên nhau; áo rũ thẳng qua mông.
 
 **TCCN:**
-1. Mọi clip tự dựng: khoảng hở đùi / ống / bàn chân hai bên > 0 ở mọi khung, script báo lỗi nếu không đạt (áp dụng cho cả nhóm 3–7).
+1. Mọi clip tự dựng: khoảng hở đùi / ống / bàn chân hai bên > 1 cm ở mọi khung và hai chân không bắt chéo chữ X quá 5 cm theo hướng hông (người dùng báo lại ở Cruyff 25/12: bản cũ chéo 45 cm), script báo lỗi nếu không đạt (áp dụng cho cả nhóm 3–7).
 2. Áo phía sau là một mảng liền, không thấy khe, kể cả khi chạy nước rút và khi xoay người.
 3. `smooth_seat.py` chạy sau `build_shapes.py`; `player.glb` trong game dựng lại từ lưới đã sửa.
