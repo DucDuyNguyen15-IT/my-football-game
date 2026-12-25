@@ -11,6 +11,7 @@ import type { MatchState, PlayerState, TeamSide } from '@pitch/sim';
 import { avatarSpec } from '@pitch/shared';
 import {
   baseClip,
+  celebrateClipFor,
   diveClip,
   heldBall,
   locomotionFor,
@@ -244,6 +245,8 @@ const ONE_SHOT: Partial<Record<ClipName, OneShot>> = {
   stall_alt: { start: 0.1, speed: 1.5, stop: 0.9 },
   knee_trap: { start: 0.15, speed: 1.8 },
   knee_trap_alt: { start: 0.05, speed: 1.4 },
+  // Clip Mixamo dài 6,2 s: chỉ lấy đoạn đấm tay rồi vung hai tay lên, vừa quãng dừng 2 s.
+  celebrate_rally: { start: 1.2, speed: 1.15, stop: 3.5 },
 };
 /** Clip quay: đang phát thì xoay người chậm hơn (khớp bước quay của clip) và không phát thêm clip quay. */
 const TURN_CLIPS = new Set<ClipName>([
@@ -441,6 +444,8 @@ export class ModelActor {
   private readonly team: TeamSide;
   private readonly isKeeper: boolean;
   private readonly playerId: string;
+  /** Seed của thẻ (hoặc id nếu chưa có thẻ): chọn kiểu ăn mừng. */
+  private seed = '';
   private readonly materials: ModelMaterials;
   private plate: THREE.Mesh | null = null;
 
@@ -511,11 +516,12 @@ export class ModelActor {
 
   /** Cập nhật màu da/tóc theo `avatar_seed` của thẻ (hoặc theo id nếu chưa có thẻ). */
   setAvatarSeed(avatarSeed?: string): void {
+    this.seed = avatarSeed ?? this.playerId;
     const material = this.materials.kit(
       kitColors(this.team, this.isKeeper, this.playerId, avatarSeed),
     );
     // Lưới Blender có 8 mesh tóc `hair_k` và 4 mesh râu `beard_k`: chỉ hiện kiểu của miniface thẻ.
-    const { hairStyle, beard } = avatarSpec(avatarSeed ?? this.playerId);
+    const { hairStyle, beard } = avatarSpec(this.seed);
     this.root.traverse((o) => {
       if (!(o instanceof THREE.SkinnedMesh)) return;
       if (o.material !== material) o.material = material;
@@ -553,6 +559,12 @@ export class ModelActor {
     const alt = ALTERNATES[wanted];
     const clip = alt && this.variant % 2 === 1 && this.actions.has(alt) ? alt : wanted;
     this.play(clip, 1 + SPEED_JITTER * Math.sin(this.variant * 2.4));
+  }
+
+  /** Ăn mừng bàn thắng theo kiểu của thẻ; model cũ chưa có clip ăn mừng thì thôi. */
+  celebrate(): void {
+    const clip = celebrateClipFor(this.seed, (c) => this.actions.has(c));
+    if (clip) this.play(clip, 1);
   }
 
   private play(clip: ClipName, jitter: number): void {
@@ -781,6 +793,8 @@ export class ModelActor {
     throwing: boolean,
   ): boolean {
     if (shot.hold) return !throwing;
+    // Ăn mừng chỉ trong quãng dừng sau bàn thắng: xếp giao bóng hoặc tua lại pha bóng thì nhả.
+    if (shot.clip.startsWith('celebrate') && !state.deadPause) return true;
     const stop = ONE_SHOT[baseClip(shot.clip)]?.stop;
     if (stop !== undefined && shot.action.time >= stop) return true;
     return (

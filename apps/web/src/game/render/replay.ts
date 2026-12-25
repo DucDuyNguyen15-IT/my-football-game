@@ -10,9 +10,12 @@ import type { CameraState } from './camera';
 export const REPLAY_SPEED = 0.35;
 /** Phát lại chừng này tick trước khi bóng vào lưới… */
 export const REPLAY_BEFORE_TICKS = 210;
-/** …và chừng này tick sau đó (bóng rung lưới) — renderer chờ đủ số tick này mới bắt đầu. */
+/** …và chừng này tick sau đó (bóng rung lưới). */
 export const REPLAY_AFTER_TICKS = 50;
-export const REPLAY_TICKS = REPLAY_BEFORE_TICKS + REPLAY_AFTER_TICKS;
+/** Phát lại bắt đầu sau bàn thắng chừng này tick: chừa chỗ xem ăn mừng, vẫn trong `GOAL_PAUSE_TICKS`. */
+export const REPLAY_START_TICKS = 110;
+/** Buffer phải với tới đầu đoạn phát lại dù đã chờ thêm phần ăn mừng. */
+export const REPLAY_TICKS = REPLAY_BEFORE_TICKS + REPLAY_START_TICKS;
 
 /** Buffer vòng giữ `capacity` trạng thái mới nhất. */
 export class ReplayBuffer {
@@ -40,6 +43,10 @@ export class ReplayBuffer {
     this.start = 0;
   }
 }
+
+/** Bỏ phần chờ xem ăn mừng ở cuối buffer: phát lại chỉ tới `REPLAY_AFTER_TICKS` sau bàn thắng. */
+export const replayFrames = (frames: readonly MatchState[]): MatchState[] =>
+  frames.slice(0, REPLAY_AFTER_TICKS - REPLAY_START_TICKS);
 
 export interface Replay {
   readonly frames: readonly MatchState[];
