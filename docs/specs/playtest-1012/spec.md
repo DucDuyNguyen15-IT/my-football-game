@@ -24,6 +24,10 @@ Trước khi deploy: mọi mục ở đây phải "Xong" hoặc người dùng g
 | F10 | Test render còn thiếu (bảng THAY NGƯỜI, trang Lịch sử trận) | Chưa làm | | |
 | F11 | Demo đợt 10 agent cho người dùng duyệt | Chưa làm | | |
 | F12 | Màn thay người trong trận hiện cả đội hình như màn Xếp đội hình | Chưa làm | | |
+| F15 | Bình luận viên: chữ + giọng đọc TTS | Chưa làm | | |
+| F16 | Lưu highlight và chọn góc camera khi phát lại | Chưa làm | | |
+| F17 | Ăn mừng bàn thắng theo thẻ cầu thủ | Chưa làm | | |
+| F18 | Tuỳ chọn tốc độ trận | Chưa làm | | |
 
 ---
 
@@ -132,6 +136,47 @@ Trước khi deploy: mọi mục ở đây phải "Xong" hoặc người dùng g
 3. Lệnh đang chờ hiện ngay trên sơ đồ (người vào ở vị trí người ra, ghi "Sẽ thay khi bóng chết"); hủy được trước khi thực hiện.
 4. Giữ luật cũ: thay khi bóng chết, giới hạn số lần thay, không thay trong phạt đền / luân lưu / sau hết trận; PvP cũng đúng. Bảng THAY NGƯỜI 4 s vẫn hiện.
 5. Có test render / tương tác; cập nhật GAMEPLAY-NOTES mục 3.
+
+## F15. Bình luận viên: chữ + giọng đọc TTS (người dùng yêu cầu 25/12)
+
+**Hiện tại:** trận không có bình luận, web chưa có âm thanh nào.
+
+**Mong muốn:** dòng bình luận bằng chữ cho các sự kiện chính, kèm giọng đọc tiếng Việt. Giọng tạo sẵn trên máy dev bằng mô hình TTS mã nguồn mở (dự kiến Piper), đóng gói thành file âm thanh; không gọi dịch vụ TTS khi chơi.
+
+**TCCN:**
+1. Có câu cho: giao bóng, bàn thắng, cứu thua, sút hỏng, phạm lỗi, thẻ, phạt đền, thay người, hết hiệp, hết trận. Mỗi loại có nhiều câu, không lặp ngay câu vừa đọc.
+2. Bàn thắng ngắt câu đang đọc; sự kiện nhỏ không chen vào câu quan trọng.
+3. Bật/tắt giọng, âm lượng, bật/tắt chữ, nhớ lựa chọn. Tắt giọng vẫn còn chữ. i18n: chữ vi + en.
+4. Trận máy và PvP đều có; chỉ là render, không đổi sim hay golden hash.
+5. Tải lười, tổng âm thanh ≤ 3 MB. Thiếu file âm thanh thì còn chữ, không lỗi.
+6. Giấy phép của giọng và dữ liệu huấn luyện cho phép dùng trong game công khai, ghi nguồn. Không nhái giọng người thật.
+
+## F16. Lưu highlight và chọn góc camera khi phát lại (người dùng yêu cầu 25/12)
+
+**Hiện tại:** chỉ tự phát lại chậm sau bàn thắng, một góc camera (`render/replay.ts`).
+
+**TCCN:**
+1. Bàn thắng (và cứu thua / cú sút trúng đích đáng xem) được giữ lại; màn kết quả có danh sách highlight để xem lại.
+2. Khi phát lại đổi được góc camera (truyền hình, sau khung thành, theo bóng), dùng được bằng bàn phím.
+3. Bộ nhớ có trần; vào/ra trận nhiều lần không rò. Trận máy và PvP đều có, không đổi sim.
+
+## F17. Ăn mừng bàn thắng theo thẻ cầu thủ (người dùng yêu cầu 25/12)
+
+**Hiện tại:** có quãng dừng 2 s sau bàn thắng nhưng không có động tác. `assets-src/mixamo/` chưa có clip ăn mừng nào.
+
+**TCCN:**
+1. Người ghi bàn ăn mừng, kiểu chọn tất định theo thẻ (cùng thẻ → cùng kiểu), có ít nhất 3 kiểu. Phản lưới thì không ăn mừng.
+2. Có clip Mixamo thì dùng, thiếu thì tư thế dựng bằng code.
+3. Nằm gọn trong quãng dừng hiện có, không làm đổi sim; trận máy và PvP đều có.
+
+## F18. Tuỳ chọn tốc độ trận (người dùng yêu cầu 25/12)
+
+**Hiện tại:** trận luôn chạy 1×. Server từ chối trận có số tick nhiều hơn thời gian thật trôi qua (chống gian lận, `services/matches.ts`), nên chạy nhanh hơn 1× hiện sẽ mất thưởng.
+
+**TCCN:**
+1. Trận máy chọn được 0,75× / 1× / 1,25× / 1,5×, nhớ lựa chọn. PvP luôn 1×.
+2. Server biết tốc độ được phép và kiểm thời gian theo đó; client gửi tốc độ lạ bị từ chối. Không nới chống gian lận cho trận 1×.
+3. Cùng input thì kết quả trận giống nhau ở mọi tốc độ (sim không đổi).
 
 ## F0. Rà lại các vòng sửa cũ (làm đầu tiên)
 
