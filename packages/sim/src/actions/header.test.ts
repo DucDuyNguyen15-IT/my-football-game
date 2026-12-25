@@ -34,10 +34,32 @@ describe('đánh đầu', () => {
     expect(h.ball.z).toBe(1.8);
   });
 
-  it('ngoài vòng cấm: đánh đầu theo hướng tấn công, hoặc theo hướng người chơi bấm', () => {
-    const h = tryHeader([player('a', 0)], ball(0, 1.6), 1, all, seedRng(2))!;
+  it('(b) giữa sân có đồng đội trống phía trước: đánh đầu chuyền về phía người đó', () => {
+    const mate = { ...player('b', 7), pos: vec2(7, 4) };
+    const h = tryHeader([player('a', 0), mate], ball(0, 1.6), 1, all, seedRng(2))!;
+    expect(h.header.id).toBe('a');
     expect(h.shot).toBe(false);
     expect(h.ball.vel.x).toBeGreaterThan(5);
+    expect(h.ball.vel.y).toBeGreaterThan(1);
+  });
+
+  it('(c) trong vòng cấm nhà: đánh đầu phá lên dù không có đồng đội', () => {
+    const x = -HALF_LENGTH + 8;
+    const h = tryHeader([player('a', x, 'DF')], ball(x, 1.6), 1, all, seedRng(2))!;
+    expect(h.shot).toBe(false);
+    expect(h.ball.vel.x).toBeGreaterThan(5);
+  });
+
+  it('còn lại không đánh đầu: không đồng đội, đồng đội ở sau / quá xa / bị kèm', () => {
+    const a = player('a', 0);
+    const b = ball(0, 1.6);
+    const foe = player('foe', 8, 'DF', 'away');
+    for (const others of [[], [player('b', -7)], [player('b', 20)], [player('b', 7), foe]]) {
+      expect(tryHeader([a, ...others], b, 1, (p) => p.id === 'a', seedRng(2))).toBeNull();
+    }
+  });
+
+  it('người chơi: đánh đầu theo hướng mũi tên bấm', () => {
     const back = headerKick(player('a', 0), ball(0, 1.6), 1, seedRng(2), {
       power: 0.5,
       aimY: 0,
@@ -77,7 +99,14 @@ describe('đánh đầu', () => {
 
   it('người gần bóng nhất đánh đầu; bóng thấp, quá cao hoặc ngoài tầm thì không ai', () => {
     const near = player('near', 0.3);
-    const h = tryHeader([player('far', -0.8), near], ball(0, 1.6), 1, all, seedRng(3))!;
+    const x = HALF_LENGTH - 8;
+    const h = tryHeader(
+      [player('far', x - 0.8), player('near', x + 0.3)],
+      ball(x, 1.6),
+      1,
+      all,
+      seedRng(3),
+    )!;
     expect(h.header.id).toBe('near');
     expect(tryHeader([near], ball(0, 0.8), 1, all, seedRng(3))).toBeNull();
     expect(tryHeader([near], ball(0, HEADER_MAX_Z + 0.1), 1, all, seedRng(3))).toBeNull();

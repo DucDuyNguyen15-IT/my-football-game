@@ -35,7 +35,7 @@ import {
 } from './actions/pass';
 import { createMatchStats, trackStats } from './stats/matchStats';
 import { attackSign, finesseShot, shootBall, shotPower, shotTarget } from './actions/shoot';
-import { headerKick, keeperClaim, tryHeader } from './actions/header';
+import { CHEST_MAX_Z, headerKick, keeperClaim, tryHeader } from './actions/header';
 import { kickFoot } from './actions/foot';
 import { tryScissor } from './actions/volley';
 import {
@@ -2316,11 +2316,13 @@ function stepPlay(
         };
       }
     }
+    // F6: bóng đang rơi ngang ngực mà không ai đánh đầu thì đỡ ngực/đùi (không áp cho cú sút).
+    const chest = !lastShot && ball.vz <= 0 && ball.z > CONTROL_HEIGHT && ball.z <= CHEST_MAX_Z;
     const capturer = claim
       ? claim.id
       : findCapturer(
-          up.filter((p) => !holdsKick(p)),
-          ball,
+          up.filter((p) => !holdsKick(p) && !(chest && p.position === 'GK')),
+          chest ? { ...ball, z: CONTROL_HEIGHT } : ball,
           kickLock?.playerId ?? null,
         );
     // Không ai khống chế được mà bóng đập vào thân một người (hàng rào, bóng quá nhanh): bật ra.

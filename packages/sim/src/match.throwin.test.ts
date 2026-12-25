@@ -79,7 +79,9 @@ describe('ném biên của người chơi', () => {
     expect(taker(s).pos.y).toBeGreaterThan(home.y); // lùi ra phía ngoài đường biên
     s = step(s, NO_INPUT);
     expect(s.phase).toBe('play');
-    expect(length(sub(s.players.find((p) => p.id === s0.restart!.takerId)!.pos, home))).toBeLessThan(0.2);
+    expect(
+      length(sub(s.players.find((p) => p.id === s0.restart!.takerId)!.pos, home)),
+    ).toBeLessThan(0.2);
     expect(length(s.ball.vel)).toBeGreaterThan(17);
     expect(s.restartToucher).toBe(s0.restart!.takerId);
   });
@@ -88,7 +90,7 @@ describe('ném biên của người chơi', () => {
 describe('máy ném biên', () => {
   it('quét autopilot: không ném ra ngoài sân ngay', () => {
     let count = 0;
-    for (const seed of [1, 2, 3, 4]) {
+    for (const seed of [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]) {
       let s = createMatch({ ...setup, seed, halfLengthSec: 120, autopilot: true });
       for (let i = 0; i < 4 * 60 * TICK_RATE && s.phase !== 'full_time'; i++) {
         const prev = s;

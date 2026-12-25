@@ -155,6 +155,16 @@ describe('đánh đầu trong trận', () => {
     expect(start).toBeGreaterThanOrEqual(0);
   });
 
+  // F6: đội máy không có lý do đánh đầu (giữa sân, không đồng đội phía trước) thì đỡ bóng cao ngang ngực.
+  it('máy không có lý do đánh đầu thì đỡ bóng cao ngang ngực, có động tác', () => {
+    const base = high(1.45);
+    let s: MatchState = { ...base, humans: [], controlledId: { home: '', away: '' } };
+    s = step(s, NO_INPUT);
+    expect(s.kickLock?.touch).toBeUndefined();
+    expect(s.ballOwnerId).toBe(ME);
+    expect(s.firstTouch!.height).toBeGreaterThan(1);
+  });
+
   // Lỗi playtest: đồng đội máy của đội người chơi tự đánh đầu dù người chơi không bấm D.
   it('đội có người chơi: đồng đội máy gần bóng bổng không tự đánh đầu', () => {
     for (const z of [1.2, 1.9, 2.4]) {
