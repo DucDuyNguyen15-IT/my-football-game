@@ -31,7 +31,7 @@ Trước khi deploy: mọi mục ở đây phải "Xong" hoặc người dùng g
 | F17 | Ăn mừng bàn thắng theo thẻ cầu thủ | Code xong 25/12 (5 kiểu, máy quay lia vào người ghi bàn, GAMEPLAY-NOTES mục 30), chờ người dùng xem | `animation.test.ts`, `playerModel.test.ts`, `replay.test.ts` | |
 | F18 | Tuỳ chọn tốc độ trận | Code xong, chờ người dùng xem | `matches.speed.test.ts`, `matchLoop.test.ts`, `MatchSpeedUi.test.tsx` | |
 | F19 | Rê bóng mượt theo nhịp đi/chạy, bóng va vào chân người khác | Code xong 25/12, chờ người dùng xem (GAMEPLAY-NOTES mục 31) | `dribble.test.ts` | |
-| F20 | Thư viện 41 động tác Blender (7 nhóm) | Nhóm 1 (di chuyển, 01–08) dựng xong 25/12, chờ người dùng xem; nhóm 2–7 chờ người dùng gọi; chưa nối vào game | tự kiểm trong `build_match_actions.py` | |
+| F20 | Thư viện 41 động tác Blender (7 nhóm) | Nhóm 1 (di chuyển, 01–08) + nhóm 2 (rê bóng, 09–17) dựng xong 25/12, chờ người dùng xem; nhóm 3–7 chờ người dùng gọi; chưa nối vào game | tự kiểm trong `build_match_actions.py` | |
 
 ---
 
@@ -235,5 +235,5 @@ Trước khi deploy: mọi mục ở đây phải "Xong" hoặc người dùng g
 
 - **Hiện tại:** clip đi/chạy trong trận là Mixamo; thiếu lùi, bước ngang, phanh quay 180°, các pha rê/sút/thủ môn riêng.
 - **Mong muốn:** 41 Action 30 FPS tự dựng bằng `bpy`, 7 nhóm, làm từng nhóm rồi dừng chờ người dùng xem.
-- **Tiêu chí:** loop khít (khung đầu = khung cuối); chân trụ không trượt (< 6 mm/khung ở tốc độ `action["speed"]`); chân không lún đất; hông nhún và vai ngược hông; F-curve Bezier AUTO_CLAMPED, fake user.
+- **Tiêu chí:** loop khít (khung đầu = khung cuối); chân trụ không trượt (< 6 mm/khung ở tốc độ `action["speed"]`); chân không lún đất; bóng sát giày ở khung chạm và không xuyên bàn chân; hông nhún và vai ngược hông; F-curve Bezier AUTO_CLAMPED, fake user.
 - **Cách chạy:** `assets-src/player-mesh/build_match_actions.py` trong Blender có armature cầu thủ; script tự đo và báo lỗi nếu không đạt.
