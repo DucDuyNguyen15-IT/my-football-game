@@ -94,7 +94,10 @@ export interface PlayerInput {
   modifier: boolean;
   /** Z (giữ) khi nhả D: sút xoáy (cong vào góc xa, nhẹ hơn, chính xác hơn). */
   finesse: boolean;
-  /** Shift (giữ) trong tình huống cố định: mũi tên dời điểm chạm bóng thay vì xoay hướng ngắm. */
+  /**
+   * Shift: đang dẫn bóng thì bấm = động tác kỹ thuật theo hướng mũi tên (F21); giữ trong tình huống cố
+   * định thì mũi tên dời điểm chạm bóng thay vì xoay hướng ngắm.
+   */
   adjust: boolean;
 }
 
@@ -284,6 +287,21 @@ export interface DribbleTouch {
   dir: Vec2;
 }
 
+export type SkillKind = 'stepover' | 'hook' | 'roulette';
+
+/** Động tác kỹ thuật đang làm (F21, `actions/skill.ts`). */
+export interface SkillMove {
+  playerId: string;
+  kind: SkillKind;
+  startTick: number;
+  ticks: number;
+  /** Hướng vào và hướng ra, vector đơn vị. */
+  from: Vec2;
+  dir: Vec2;
+  /** Đã gieo hỏng: giữa chừng bóng văng thành bóng tự do. */
+  fail: boolean;
+}
+
 /** Toàn bộ trạng thái trận — object thường, serialize được bằng JSON. */
 export interface MatchState {
   /** Tổng số tick đã chạy. */
@@ -387,6 +405,10 @@ export interface MatchState {
   ballOwnerId: string | null;
   /** Cú đẩy/kéo bóng đang diễn ra của người dẫn; null khi bóng dính chân bình thường. */
   dribbleTouch: DribbleTouch | null;
+  /** Động tác kỹ thuật đang diễn ra của người dẫn; null khi không. */
+  skill: SkillMove | null;
+  /** Người vừa làm động tác: chưa làm lại được trước tick này. */
+  skillCooldown: Record<string, number>;
   /** Tick `ballOwnerId` đổi lần cuối (AI dùng để biết đã giữ bóng bao lâu). */
   ownerSinceTick: number;
   /** Người vừa chuyền/sút/mất bóng không được chạm lại bóng trước tick `untilTick`. */

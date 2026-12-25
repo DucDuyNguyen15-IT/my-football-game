@@ -32,7 +32,7 @@ Trước khi deploy: mọi mục ở đây phải "Xong" hoặc người dùng g
 | F18 | Tuỳ chọn tốc độ trận | Code xong, chờ người dùng xem | `matches.speed.test.ts`, `matchLoop.test.ts`, `MatchSpeedUi.test.tsx` | |
 | F19 | Rê bóng mượt theo nhịp đi/chạy, bóng va vào chân người khác | Code xong 25/12, chờ người dùng xem (GAMEPLAY-NOTES mục 31) | `dribble.test.ts` | |
 | F20 | Thư viện 41 động tác Blender (7 nhóm) | Nhóm 1 (di chuyển, 01–08) + nhóm 2 (rê bóng, 09–17) dựng xong 25/12, người dùng OK nhóm 2; nhóm 3–7 chờ người dùng gọi; chưa nối vào game | tự kiểm trong `build_match_actions.py` | |
-| F21 | Động tác kỹ thuật (Shift trái) theo sao kỹ thuật | Bước 1 (sao kỹ thuật cho thẻ) code xong 25/12; bước 2–4 chưa làm | `card-generator.test.ts`, `FootInfo.test.tsx` | |
+| F21 | Động tác kỹ thuật (Shift trái) theo sao kỹ thuật | Bước 1–2 (sao kỹ thuật, luật trong sim) code xong 25/12; bước 3–4 đang làm | `card-generator.test.ts`, `FootInfo.test.tsx`, `match.skill.test.ts` | |
 | F22 | Hai chân xuyên nhau ở động tác nhóm 2; áo lún vào khe mông | Code xong 25/12, chờ người dùng xem | `verify_legs` trong `build_match_actions.py` | |
 
 ---

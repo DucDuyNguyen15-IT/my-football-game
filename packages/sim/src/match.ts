@@ -34,6 +34,18 @@ import {
   type PassKind,
 } from './actions/pass';
 import { createMatchStats, trackStats } from './stats/matchStats';
+import {
+  aiSkillMove,
+  SKILL_COOLDOWN_TICKS,
+  SKILL_FAIL_AT,
+  SKILL_FAIL_SPEED,
+  SKILL_GRACE_TICKS,
+  skillBall,
+  skillBeatsTackle,
+  skillProgress,
+  skillStep,
+  startSkill,
+} from './actions/skill';
 import { attackSign, finesseShot, shootBall, shotPower, shotTarget } from './actions/shoot';
 import { CHEST_MAX_Z, headerKick, keeperClaim, tryHeader } from './actions/header';
 import { kickFoot } from './actions/foot';
@@ -321,6 +333,8 @@ function enterDeadBall(
     aerialPending: { home: null, away: null },
     aerialSwitched: { home: false, away: false },
     firstTouch: null,
+    skill: null,
+    skillCooldown: {},
     tackleRecovery: {},
     standTackleCooldown: {},
     standTackle: {},
@@ -448,6 +462,8 @@ export function createMatch(setup: MatchSetup): MatchState {
     ballOwnerId: null,
     ownerSinceTick: 0,
     dribbleTouch: null,
+    skill: null,
+    skillCooldown: {},
     kickLock: null,
     shotChargeTicks: { home: 0, away: 0 },
     passCharge: { home: null, away: null },
@@ -1544,6 +1560,19 @@ function stepPlay(
       ([, st]) => tick <= st.startTick + STAND_TACKLE_WINDUP_TICKS,
     ),
   );
+  const skillCooldown = Object.fromEntries(
+    Object.entries(state.skillCooldown).filter(([, until]) => until > tick),
+  );
+  let skill = state.skill?.playerId === ballOwnerId ? state.skill : null;
+  // Giữa chừng động tác hỏng: bóng văng về hướng ra, thành bóng tự do.
+  const failing = skill?.fail && skillProgress(skill, tick) >= SKILL_FAIL_AT ? skill : null;
+  if (failing || (skill && skillProgress(skill, tick) >= 1)) skill = null;
+  if (state.skill && !skill) skillCooldown[state.skill.playerId] = tick + SKILL_COOLDOWN_TICKS;
+  const trySkill = (p: PlayerState, move: Vec2) => {
+    if (skill || firstTouch || skillCooldown[p.id] !== undefined || p.position === 'GK') return;
+    const started = startSkill(p, move, state.players, tick, rng);
+    if (started) ({ skill, rng } = started);
+  };
   let slidingId: string | null = null;
   let { windup, passReceiver, backPass } = state;
   const humanTeams = state.humans;
@@ -1551,6 +1580,14 @@ function stepPlay(
   // sút, AI) tính với bóng sát chân nên không mất bóng nhiều hơn; bước 4 đặt lại bóng theo cú chạm.
   const touching = state.dribbleTouch ? byId(state.dribbleTouch.playerId) : undefined;
   if (touching && touching.id === ballOwnerId) ball = dribbleBall(touching);
+
+  if (failing) {
+    const loser = byId(failing.playerId)!;
+    ball = { ...ball, vel: add(loser.vel, scale(failing.dir, SKILL_FAIL_SPEED)) };
+    ballOwnerId = null;
+    kickLock = lock(loser.id);
+    backPass = null;
+  }
 
   // 0. Thủ môn lấy đà xong: bóng rời tay/chân (đội người chơi: đổi sang người nhận, người đó chạy đón).
   if (windup && ballOwnerId !== windup.playerId) windup = null;
@@ -1678,6 +1715,11 @@ function stepPlay(
       const moveDir = length(input.move) > 0 ? normalize(input.move) : null;
       const releasedShot = !input.shoot && shotChargeTicks > 0;
       const hold = state.actionDeadline[team];
+      // Shift khi đang dẫn: động tác kỹ thuật (thiếu sao thì không có gì xảy ra).
+      if (pressed('adjust') && !passCharge && shotChargeTicks === 0) trySkill(me, input.move);
+      const turnSafe =
+        skill !== null ||
+        (skillCooldown[me.id] ?? 0) - tick > SKILL_COOLDOWN_TICKS - SKILL_GRACE_TICKS;
       const holdExpired =
         keeperHolds &&
         hold?.kind === 'keeper_hold' &&
@@ -1704,6 +1746,7 @@ function stepPlay(
         shotChargeTicks = 0;
       } else if (
         !keeperHolds &&
+        !turnSafe &&
         losesBallOnTurn(me, input.move) &&
         (input.sprint || !isPullBack(me.vel, input.move))
       ) {
@@ -1912,6 +1955,9 @@ function stepPlay(
     const aim = action.type === 'dribble' ? null : kickAim(aiCarrier, action);
     if (action.type === 'dribble') {
       carrierMove = { id: aiCarrier.id, move: action.move, sprint: action.sprint };
+      const index = state.players.indexOf(aiCarrier);
+      const trick = aiSkillMove(aiCarrier, index, state.players, state.ownerSinceTick);
+      if (trick) trySkill(aiCarrier, trick);
     } else if (aim && !isKeeperHandling(aiCarrier, state.half, backPass)) {
       // Hướng đá lệch quá xa hướng mặt (chuyền về sau): xoay người trước, tick sau mới đá.
       carrierMove = { id: aiCarrier.id, move: scale(aim, AI_TURN_MOVE), sprint: false };
@@ -1941,7 +1987,14 @@ function stepPlay(
     delete standTackle[tacklerId];
     const tackler = byId(tacklerId);
     if (!tackler || tackleRecovery[tacklerId] !== undefined) continue;
-    const tackle = resolveStandTackle(state.players, tackler, st.dir, ball, ballOwnerId, rng);
+    const dodger = skill && byId(skill.playerId);
+    const dodged =
+      skill && dodger && dodger.team !== tackler.team
+        ? skillBeatsTackle(skill, dodger, tackler, tick)
+        : false;
+    const tackle = dodged
+      ? { outcome: { type: 'failed' } as const, rng }
+      : resolveStandTackle(state.players, tackler, st.dir, ball, ballOwnerId, rng);
     rng = tackle.rng;
     const { outcome } = tackle;
     if (outcome.type === 'foul') {
@@ -2053,6 +2106,7 @@ function stepPlay(
         const m = arrive(p, interceptPoint(ball, p, CONTROL_HEIGHT), true);
         return stepPlayer(p, m.move, m.sprint);
       }
+      if (skill?.playerId === p.id && ballOwnerId === p.id) return skillStep(p, skill, tick);
       if (p.id === human[p.team])
         return stepPlayer(p, calm(p, controlledMove(p)), inputs[p.team].sprint);
       if (p.id === carrierMove?.id) {
@@ -2130,7 +2184,9 @@ function stepPlay(
     } else {
       firstTouch = null;
       // Đẩy / kéo bóng khi đổi hướng (F4): chỉ khi đã giữ bóng từ tick trước.
-      if (state.ballOwnerId === owner.id && !isKeeperHandling(owner, state.half, backPass)) {
+      if (skill?.playerId === owner.id) {
+        dribbled = skillBall(owner, skill, tick);
+      } else if (state.ballOwnerId === owner.id && !isKeeperHandling(owner, state.half, backPass)) {
         const move =
           owner.id === human[owner.team]
             ? inputs[owner.team].move
@@ -2162,6 +2218,8 @@ function stepPlay(
     players,
     ballOwnerId,
     dribbleTouch,
+    skill: skill?.playerId === ballOwnerId ? skill : null,
+    skillCooldown,
     kickLock,
     shotChargeTicks,
     passCharge,

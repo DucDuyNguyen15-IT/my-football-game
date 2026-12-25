@@ -507,6 +507,19 @@ Clip quay người và clip đỡ bóng nhả ngay khi người đã chạy nhan
 
 **Dễ vỡ / lưu ý:** thay clip đi/chạy thì nhịp tự đo lại, nhưng clip phải có xương `mixamorig*ToeBase` và người hướng +Z. Bóng vẽ lệch bóng sim tới ~0,4 m: đừng dùng vị trí mesh bóng để tính luật.
 
+### 32. Động tác kỹ thuật bằng Shift, theo sao kỹ thuật (F21)
+
+**Hành vi:** đang dẫn bóng trong bóng sống, bấm Shift (`adjust`): không bấm hướng / hướng tới = đảo chân (2★), sang bên = gảy má ngoài (3★), ngược lại = roulette (4★). Thiếu sao thì không có gì xảy ra. Nửa đầu động tác chạy chậm lại theo hướng cũ, tới `cutAt` thì bẻ sang hướng ra và bứt tốc. Trong khoảng `safe`, cú tắc đứng hụt, trừ khi người tắc đứng ngay trên hướng ra (~37°) hoặc động tác bị hỏng. Hỏng thì bóng văng về hướng ra thành bóng tự do. Dư sao: ngắn hơn 8% mỗi sao và ít hỏng hơn; Rê bóng cao cũng bớt hỏng. Xong phải chờ 1,5 s; 0,4 s đầu bẻ hướng không tuột bóng.
+Máy làm khi có đối thủ chặn trước mặt 1,2–2,6 m, xác suất theo sao, roll cố định theo lượt cầm bóng.
+
+**Code:** `packages/sim/src/actions/skill.ts`, `match.ts` (`trySkill`, `failing`, `turnSafe`, bước 2c tắc đứng), `types.ts` (`SkillMove`, `MatchState.skill`, `skillCooldown`).
+
+**Hằng số chỉnh:** bảng `SKILLS`, `SKILL_FASTER_PER_STAR` 0,08, `SKILL_FAIL_BASE` 0,22 (−0,08 mỗi sao dư, −0,004 mỗi điểm Rê trên 70, kẹp 0,02–0,4), `SKILL_COOLDOWN_TICKS` 90, `SKILL_GRACE_TICKS` 24, `AI_SKILL_RANGE`, `AI_SKILL_RATE_PER_STAR` 0,12.
+
+**Test bảo vệ:** `match.skill.test.ts`; cân bằng: `ai/balance.test.ts`.
+
+**Dễ vỡ / lưu ý:** cầu thủ không có `skillMoves` là 1★ nên không tiêu rng: golden hash và replay cũ giữ nguyên. Bóng chết xoá `skill` và `skillCooldown`. Shift lúc bóng chết vẫn là dời điểm chạm bóng.
+
 ## Việc còn bỏ ngỏ
 
 - AI ít khi tạt (đo 25/12: khoảng 1 quả mỗi 10 trận AI đấu AI) nên ba kiểu tạt (mục 13b) khó thấy trong một trận; muốn thấy nhiều hơn phải tăng `crossRate` / nới hành lang cánh, cần người dùng quyết.
