@@ -14,10 +14,7 @@ import {
   formatCommentarySubject,
   type ActiveCommentary,
 } from './commentary';
-import {
-  createCommentaryAudioPlayer,
-  type CommentaryAudioPlayer,
-} from './commentaryAudio';
+import { createCommentaryAudioPlayer, type CommentaryAudioPlayer } from './commentaryAudio';
 import {
   loadCommentarySettings,
   saveCommentarySettings,
@@ -97,37 +94,40 @@ export function useCommentary({ locale, playerNames, paused = false }: UseCommen
     playerRef.current?.setSettings(next, localeRef.current);
   }, []);
 
-  const onTickPair = useCallback((prev: MatchState, curr: MatchState, anim: readonly AnimEvent[]) => {
-    const selector = selectorRef.current;
-    if (!selector) return;
-    const events = detectCommentaryEvents(prev, curr, anim);
-    if (events.length === 0) return;
-    const chosen = selector.consider(events, performance.now());
-    if (!chosen) return;
+  const onTickPair = useCallback(
+    (prev: MatchState, curr: MatchState, anim: readonly AnimEvent[]) => {
+      const selector = selectorRef.current;
+      if (!selector) return;
+      const events = detectCommentaryEvents(prev, curr, anim);
+      if (events.length === 0) return;
+      const chosen = selector.consider(events, performance.now());
+      if (!chosen) return;
 
-    const currentLocale = localeRef.current;
-    const currentSettings = settingsRef.current;
-    const id = nextIdRef.current++;
-    const text = currentLocale === 'en' ? chosen.line.en : chosen.line.vi;
-    const subject = formatCommentarySubject(chosen.event, namesRef.current);
+      const currentLocale = localeRef.current;
+      const currentSettings = settingsRef.current;
+      const id = nextIdRef.current++;
+      const text = currentLocale === 'en' ? chosen.line.en : chosen.line.vi;
+      const subject = formatCommentarySubject(chosen.event, namesRef.current);
 
-    setActive({
-      id,
-      category: chosen.event.category,
-      lineId: chosen.line.id,
-      text,
-      subject,
-    });
-    if (timerRef.current !== null) window.clearTimeout(timerRef.current);
-    timerRef.current = window.setTimeout(() => {
-      timerRef.current = null;
-      setActive((cur) => (cur?.id === id ? null : cur));
-    }, chosen.showMs);
+      setActive({
+        id,
+        category: chosen.event.category,
+        lineId: chosen.line.id,
+        text,
+        subject,
+      });
+      if (timerRef.current !== null) window.clearTimeout(timerRef.current);
+      timerRef.current = window.setTimeout(() => {
+        timerRef.current = null;
+        setActive((cur) => (cur?.id === id ? null : cur));
+      }, chosen.showMs);
 
-    if (currentLocale === 'vi' && currentSettings.voiceEnabled) {
-      playerRef.current?.play(chosen.line.id, { interrupt: chosen.interrupt });
-    }
-  }, []);
+      if (currentLocale === 'vi' && currentSettings.voiceEnabled) {
+        playerRef.current?.play(chosen.line.id);
+      }
+    },
+    [],
+  );
 
   return { active, settings, updateSettings, onTickPair };
 }

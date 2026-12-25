@@ -371,7 +371,10 @@ describe('CommentarySelector & formatCommentarySubject', () => {
 
   it('ghép tên ngắn hoặc #số_áo cho chữ, không động vào chuỗi giọng đọc', () => {
     expect(
-      formatCommentarySubject({ category: 'goal', tick: 1, playerId: 'home-P5' }, { 'home-P5': 'Minh' }),
+      formatCommentarySubject(
+        { category: 'goal', tick: 1, playerId: 'home-P5' },
+        { 'home-P5': 'Minh' },
+      ),
     ).toBe('Minh');
     expect(formatCommentarySubject({ category: 'save', tick: 1, playerId: 'away-GK' })).toBe('#1');
     expect(
@@ -392,7 +395,9 @@ describe('commentarySettings', () => {
     expect(parseCommentarySettings(null)).toEqual(DEFAULT_COMMENTARY_SETTINGS);
     expect(parseCommentarySettings('{bad json')).toEqual(DEFAULT_COMMENTARY_SETTINGS);
     expect(
-      parseCommentarySettings(JSON.stringify({ textEnabled: false, voiceEnabled: false, volume: 2 })),
+      parseCommentarySettings(
+        JSON.stringify({ textEnabled: false, voiceEnabled: false, volume: 2 }),
+      ),
     ).toEqual({ textEnabled: false, voiceEnabled: false, volume: 1 });
     expect(parseCommentarySettings(JSON.stringify({ volume: -0.5 }))).toEqual({
       ...DEFAULT_COMMENTARY_SETTINGS,
@@ -514,8 +519,8 @@ describe('createCommentaryAudioPlayer', () => {
     expect(created[0]!.obj.src).toBe('/audio/commentary/vi/kickoff_01.mp3');
     expect(created[0]!.obj.played).toBe(1);
 
-    // interrupt = true -> dừng câu cũ, phát câu mới.
-    player.play('goal_01', { interrupt: true });
+    // Câu sau luôn phát được, kể cả khi câu trước đã đọc xong (từng bị im từ câu thứ hai).
+    player.play('goal_01');
     expect(created[0]!.obj.paused).toBe(1);
     expect(created[1]!.obj.played).toBe(1);
 

@@ -30,7 +30,8 @@ export interface AudioHostLike {
 
 export interface CommentaryAudioPlayer {
   setSettings(settings: CommentarySettings, locale: Locale): void;
-  play(lineId: string, opts?: { interrupt?: boolean }): void;
+  /** Phát ngay, dừng câu đang đọc dở (`CommentarySelector` đã quyết định câu nào được chen). */
+  play(lineId: string): void;
   stop(): void;
   dispose(): void;
 }
@@ -43,9 +44,7 @@ export interface CommentaryAudioDeps {
 
 const UNLOCK_EVENTS = ['pointerdown', 'keydown', 'touchstart'] as const;
 
-export function createCommentaryAudioPlayer(
-  deps: CommentaryAudioDeps = {},
-): CommentaryAudioPlayer {
+export function createCommentaryAudioPlayer(deps: CommentaryAudioDeps = {}): CommentaryAudioPlayer {
   const createAudio =
     deps.createAudio ??
     ((src: string): AudioElementLike => {
@@ -132,15 +131,10 @@ export function createCommentaryAudioPlayer(
     }
   }
 
-  function play(lineId: string, opts?: { interrupt?: boolean }): void {
+  function play(lineId: string): void {
     if (disposed || locale !== 'vi' || !settings.voiceEnabled || settings.volume <= 0) return;
     if (!unlocked) return;
-    if (current && currentId !== lineId) {
-      if (opts?.interrupt === false) return;
-      stop();
-    } else if (current && currentId === lineId) {
-      stop();
-    }
+    stop();
 
     const audio = getOrCreate(lineId);
     if (!audio) return;
