@@ -359,6 +359,8 @@ export class PvpHub {
         return holder?.sess.setInput(holder.side, msg.c);
       case 'sub':
         return holder?.sess.requestSub(holder.side, msg.out, msg.bench);
+      case 'unsub':
+        return holder?.sess.cancelSub(holder.side);
       case 'rejoin':
         return this.rejoin(conn, msg.pvpId);
       case 'leave':

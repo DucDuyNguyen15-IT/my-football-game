@@ -131,11 +131,17 @@
 }
 
 /* Panel thay người PvP (không tạm dừng trận) */
-.pvp-sub-drawer {
+.pvp-sub-drawer.pause__panel {
   pointer-events: auto;
   width: min(720px, calc(100vw - 32px));
-  max-height: calc(100vh - 100px);
+  max-height: calc(100vh - 120px);
   overflow-y: auto;
+  /* Sơ đồ cao: nằm trên gợi ý phím và bảng cầu thủ ở đáy. */
+  position: relative;
+  z-index: 3;
+}
+.pvp-sub-drawer .sublineup .sq__pitch-wrap {
+  height: clamp(440px, calc(100vh - 420px), 540px);
 }
 .pvp-sub-drawer__head {
   display: flex;

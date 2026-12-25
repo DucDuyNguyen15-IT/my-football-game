@@ -147,6 +147,36 @@
   filter: drop-shadow(0 0 0 2px #ff6b6b) drop-shadow(0 4px 12px rgb(181 31 31 / 0.5));
 }
 
+/* Kính lúp bên phải thẻ đang bấm (F9) */
+.sq-slot {
+  position: relative;
+}
+.sq-slot__zoom {
+  position: absolute;
+  left: calc(50% + var(--card-w-sm) / 2 - 10px);
+  top: 36px;
+  z-index: 3;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  border: 2px solid var(--r-gold-hi);
+  background: var(--c-surface-1);
+  color: var(--c-text);
+  box-shadow: var(--shadow-2);
+  cursor: pointer;
+}
+.sq-slot__zoom:focus-visible {
+  outline: 2px solid var(--c-focus);
+  outline-offset: 2px;
+}
+.sq-detail {
+  max-height: calc(100vh - 48px);
+  overflow-y: auto;
+}
+
 .slot__empty {
   width: var(--card-w-sm);
   aspect-ratio: 5 / 7;
@@ -258,9 +288,7 @@
 }
 .sq__pool.is-over {
   border-color: var(--c-accent);
-  background:
-    linear-gradient(180deg, var(--c-accent-soft), transparent),
-    var(--c-surface-1);
+  background: linear-gradient(180deg, var(--c-accent-soft), transparent), var(--c-surface-1);
 }
 .sq__pool .chips {
   display: flex;

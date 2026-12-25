@@ -35,6 +35,7 @@ import {
 } from '../play/matchShared';
 import { TeamSide } from '../play/PreMatch';
 import { HalfTimeScreen, KeyHints, ShootoutHint, SubstitutionPanel } from '../play/screens';
+import type { PendingSubOrder } from '../play/SubstitutionPanel';
 import type { NetMatch, PvpClientStatus } from './useNetMatch';
 import '../play/play.css';
 import '../play/prematch.css';
@@ -93,7 +94,9 @@ export function PvpMatchPage({
   const [confirmLeave, setConfirmLeave] = useState(false);
   const [subOpen, setSubOpen] = useState(false);
   const [subs, setSubs] = useState<SubOptions>({ onPitch: [], bench: [] });
-  const [pendingSub, setPendingSub] = useState<{ atLeft: number; rejectedAt: number } | null>(null);
+  const [pendingSub, setPendingSub] = useState<
+    (PendingSubOrder & { atLeft: number; rejectedAt: number }) | null
+  >(null);
   const [dismissedRejectAt, setDismissedRejectAt] = useState(0);
   const [countdownLeftSec, setCountdownLeftSec] = useState<number | null>(null);
   const [nowMs, setNowMs] = useState(() => performance.now());
@@ -381,7 +384,13 @@ export function PvpMatchPage({
                     allowed: subAllowed,
                     penaltyPending: hud.foulRestart?.type === 'penalty',
                     left: hud.subsLeft,
+                    formation: setup[side].formation,
                     options: subs,
+                    pending: isPendingSub ? pendingSub : null,
+                    onCancel: () => {
+                      net.send({ t: 'unsub' });
+                      setPendingSub(null);
+                    },
                     onSubstitute: (outId: string, benchSlot: SquadSlot) => {
                       if (
                         benchSlot !== 'B1' &&
@@ -394,7 +403,12 @@ export function PvpMatchPage({
                       }
                       const bench: BenchSlot = benchSlot;
                       net.send({ t: 'sub', out: outId, bench });
-                      setPendingSub({ atLeft: hud.subsLeft, rejectedAt: subRejectedSeq });
+                      setPendingSub({
+                        outId,
+                        benchSlot,
+                        atLeft: hud.subsLeft,
+                        rejectedAt: subRejectedSeq,
+                      });
                       setDismissedRejectAt(subRejectedSeq);
                     },
                   }}

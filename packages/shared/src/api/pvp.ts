@@ -97,6 +97,7 @@ export const PvpClientMessage = z.discriminatedUnion('t', [
     .strict(),
   z.object({ t: z.literal('rejoin'), pvpId: z.number().int().positive() }).strict(),
   bare('catchup_done'),
+  bare('unsub'),
   bare('leave'),
 ]);
 export type PvpClientMessage = z.infer<typeof PvpClientMessage>;

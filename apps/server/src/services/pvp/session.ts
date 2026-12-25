@@ -274,6 +274,11 @@ export class PvpSession implements Tickable {
     this.pendingSubs[side] = { out, bench };
   }
 
+  /** Hủy lệnh thay người đang chờ của chính đội đó (đã áp rồi thì không còn gì để hủy). */
+  cancelSub(side: TeamSide): void {
+    delete this.pendingSubs[side];
+  }
+
   onTick(nowMs: number): void {
     if (this.phase === 'lobby') {
       if (nowMs - this.matchedAt >= READY_TIMEOUT_MS) void this.finish('void_not_ready');

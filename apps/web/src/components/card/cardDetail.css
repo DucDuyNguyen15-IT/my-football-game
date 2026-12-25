@@ -1,0 +1,66 @@
+/* Chi tiết thẻ (CardDetail): Kho thẻ + kính lúp màn Đội hình. */
+/* Nút đóng chồng lên góc phải hàng đầu, không chiếm một hàng trống riêng */
+.coll__close {
+  position: relative;
+  z-index: 1;
+  margin-bottom: calc(-44px - var(--sp-4));
+  justify-self: end;
+  min-width: 44px;
+  min-height: 44px;
+}
+.coll__who {
+  --card-w-lg: 156px;
+  display: flex;
+  align-items: center;
+  gap: var(--sp-4);
+}
+.coll__who-info {
+  min-width: 0;
+  flex: 1;
+  display: grid;
+  gap: 4px;
+}
+.coll__name {
+  margin: 0;
+  word-break: break-word;
+}
+.coll__nick {
+  font-size: var(--fs-sm);
+}
+.coll__badges {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-top: 4px;
+}
+.coll__badges .tag {
+  white-space: nowrap;
+}
+
+/* Bảng chỉ số chi tiết */
+.coll__stats td {
+  padding: 6px 6px;
+}
+.coll__stat-bar {
+  width: 90px;
+}
+.coll__stat-n {
+  width: 34px;
+  font-size: var(--fs-md);
+  color: var(--c-text);
+}
+
+.coll__level {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+}
+.coll__level .bar {
+  flex: 1;
+  height: 8px;
+}
+.coll__level-n {
+  font-size: var(--fs-lg);
+  color: var(--c-accent);
+}
