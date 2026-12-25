@@ -269,6 +269,17 @@ export interface MatchStats {
   prevTouch: { playerId: string; team: TeamSide; tick: number } | null;
 }
 
+/** Cú đẩy/kéo bóng đổi hướng (F4, `rules/possession.ts`). */
+export interface DribbleTouch {
+  playerId: string;
+  startTick: number;
+  kind: 'push' | 'pull';
+  /** Vị trí bóng so với người lúc chạm. */
+  from: Vec2;
+  /** Hướng mới. */
+  dir: Vec2;
+}
+
 /** Toàn bộ trạng thái trận — object thường, serialize được bằng JSON. */
 export interface MatchState {
   /** Tổng số tick đã chạy. */
@@ -370,6 +381,8 @@ export interface MatchState {
   shootout: Shootout | null;
   /** Cầu thủ đang dẫn bóng (bóng dính chân), null khi bóng tự do. */
   ballOwnerId: string | null;
+  /** Cú đẩy/kéo bóng đang diễn ra của người dẫn; null khi bóng dính chân bình thường. */
+  dribbleTouch: DribbleTouch | null;
   /** Tick `ballOwnerId` đổi lần cuối (AI dùng để biết đã giữ bóng bao lâu). */
   ownerSinceTick: number;
   /** Người vừa chuyền/sút/mất bóng không được chạm lại bóng trước tick `untilTick`. */

@@ -396,6 +396,12 @@ export function receivePose(z: number): ReceivePose {
     : { upLeg: [-0.7, 0.7, 0.4], leg: -0.4, footZ: 0.55, spine: 0.14 };
 }
 
+/** Đẩy bóng bằng má trong / kéo bóng về bằng gầm giày khi đổi hướng (cùng trục với `receivePose`). */
+export const TOUCH_POSE: Record<'push' | 'pull', ReceivePose> = {
+  push: { upLeg: [-0.55, 0.45, 0.25], leg: -0.15, footZ: 0.5, spine: 0.1 },
+  pull: { upLeg: [-0.75, 0, 0], leg: -0.25, footZ: 0, spine: -0.1 },
+};
+
 const AXIS_X = new THREE.Vector3(1, 0, 0);
 const AXIS_Y = new THREE.Vector3(0, 1, 0);
 const AXIS_Z = new THREE.Vector3(0, 0, 1);
@@ -426,7 +432,7 @@ export class ModelActor {
     leg?: THREE.Object3D;
     foot?: THREE.Object3D;
   }[];
-  private receiving: { foot: 'left' | 'right'; z: number; t: number } | null = null;
+  private receiving: { foot: 'left' | 'right'; pose: ReceivePose; t: number } | null = null;
   private readonly hands: readonly [THREE.Object3D, THREE.Object3D] | null;
   /** Đếm số lần phát clip một lần: chọn bản thay thế và độ dao động tốc độ (tất định theo người). */
   private variant: number;
@@ -642,7 +648,12 @@ export class ModelActor {
       if (!this.oneShot) this.play(clip, 1);
       return;
     }
-    this.receiving = { foot, z, t: 0 };
+    this.receiving = { foot, pose: receivePose(z), t: 0 };
+  }
+
+  /** Cú đẩy / kéo bóng đổi hướng (`MatchState.dribbleTouch`). */
+  touch(kind: 'push' | 'pull', foot: 'left' | 'right'): void {
+    this.receiving = { foot, pose: TOUCH_POSE[kind], t: 0 };
   }
 
   /** Mỗi khung hình: xoay người, chọn clip lặp theo vận tốc, chạy mixer. `dt` = 0 khi tạm dừng. */
@@ -762,7 +773,7 @@ export class ModelActor {
       return;
     }
     const a = receiveAmp(r.t);
-    const pose = receivePose(r.z);
+    const { pose } = r;
     const s = r.foot === 'left' ? 1 : -1;
     const b = this.legs[r.foot === 'left' ? 0 : 1]!;
     addRot(b.upLeg, AXIS_X, pose.upLeg[0] * a);

@@ -106,6 +106,9 @@ import {
   chooseSwitchTarget,
   CONTROL_HEIGHT,
   DRIBBLE_OFFSET,
+  isPullBack,
+  startTouch,
+  touchBall,
   dribbleBall,
   findCapturer,
   losesBallOnTurn,
@@ -443,6 +446,7 @@ export function createMatch(setup: MatchSetup): MatchState {
     shootout: null,
     ballOwnerId: null,
     ownerSinceTick: 0,
+    dribbleTouch: null,
     kickLock: null,
     shotChargeTicks: { home: 0, away: 0 },
     passCharge: { home: null, away: null },
@@ -1542,6 +1546,10 @@ function stepPlay(
   let slidingId: string | null = null;
   let { windup, passReceiver, backPass } = state;
   const humanTeams = state.humans;
+  // F4: cú đẩy/kéo bóng chỉ là chỗ bóng nằm giữa hai tick. Mọi xử lý trong tick (tắc, xoạc, chuyền,
+  // sút, AI) tính với bóng sát chân nên không mất bóng nhiều hơn; bước 4 đặt lại bóng theo cú chạm.
+  const touching = state.dribbleTouch ? byId(state.dribbleTouch.playerId) : undefined;
+  if (touching && touching.id === ballOwnerId) ball = dribbleBall(touching);
 
   // 0. Thủ môn lấy đà xong: bóng rời tay/chân (đội người chơi: đổi sang người nhận, người đó chạy đón).
   if (windup && ballOwnerId !== windup.playerId) windup = null;
@@ -1693,8 +1701,13 @@ function stepPlay(
         // W: thả bóng xuống chân. backPass = đội mình → thủ môn không cầm tay lại tới khi người khác chạm.
         backPass = me.team;
         shotChargeTicks = 0;
-      } else if (!keeperHolds && losesBallOnTurn(me, input.move)) {
-        // Thủ môn ôm bóng bằng tay thì xoay gắt cũng không tuột.
+      } else if (
+        !keeperHolds &&
+        losesBallOnTurn(me, input.move) &&
+        (input.sprint || !isPullBack(me.vel, input.move))
+      ) {
+        // Thủ môn ôm bóng bằng tay thì xoay gắt cũng không tuột. Bấm ngược khi không nước rút là
+        // kéo bóng về (F4, bước 4), không tuột.
         // Bóng tuột chân, giữ vận tốc đang chạy.
         ballOwnerId = null;
         kickLock = lock(me.id);
@@ -2100,6 +2113,7 @@ function stepPlay(
   const attackingPlusX: TeamSide = attackSign('home', state.half) === 1 ? 'home' : 'away';
   const owner = ballOwnerId === null ? undefined : players.find((p) => p.id === ballOwnerId);
   let event: BallEvent | null;
+  let dribbleTouch: MatchState['dribbleTouch'] = null;
   if (owner) {
     let dribbled = dribbleBall(owner);
     const age = firstTouch ? tick - firstTouch.startTick : RECEIVE_TICKS;
@@ -2114,6 +2128,21 @@ function stepPlay(
       };
     } else {
       firstTouch = null;
+      // Đẩy / kéo bóng khi đổi hướng (F4): chỉ khi đã giữ bóng từ tick trước.
+      if (state.ballOwnerId === owner.id && !isKeeperHandling(owner, state.half, backPass)) {
+        const move =
+          owner.id === human[owner.team]
+            ? inputs[owner.team].move
+            : owner.id === carrierMove?.id
+              ? carrierMove.move
+              : ZERO;
+        const prev = state.dribbleTouch?.playerId === owner.id ? state.dribbleTouch : null;
+        dribbleTouch = startTouch(byId(owner.id)!, move, state.ball, prev, tick);
+        const touched = dribbleTouch && touchBall(owner, dribbleTouch, tick);
+        // Cú chạm đưa bóng ra ngoài vạch thì thôi, giữ bóng sát chân như cũ.
+        if (touched && !exitEvent(ball, touched, attackingPlusX)) dribbled = touched;
+        else dribbleTouch = null;
+      }
     }
     event = exitEvent(ball, dribbled, attackingPlusX);
     ball = dribbled;
@@ -2131,6 +2160,7 @@ function stepPlay(
     ball,
     players,
     ballOwnerId,
+    dribbleTouch,
     kickLock,
     shotChargeTicks,
     passCharge,

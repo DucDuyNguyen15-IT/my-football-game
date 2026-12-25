@@ -405,6 +405,20 @@ Ghi chú các cơ chế gameplay vừa sửa theo `note.txt` (đợt 06/12/2026,
 - Đổi tên slot trong Blender phải sửa `SLOT_REGION` (pipeline báo lỗi slot lạ). Thêm xương mới không có trong Y Bot → pipeline báo lỗi.
 - Chưa làm: `faceWidth` / `jawRatio` (scale xương đầu), shape key `build_heavy`, normal map; số áo sau lưng cần soát trên áo mới.
 
+### 25. Rê bóng có động tác đẩy / kéo bóng (F4)
+
+**Hành vi:** người dẫn (người chơi lẫn AI) đang chạy ≥ 1,5 m/s mà bấm hướng lệch hơn 60° so với mặt thì đẩy bóng sang hướng mới: bóng rời chân 0,3 s (xa nhất thêm ~0,45 m) rồi người đuổi theo. Bấm ngược hẳn (≥ ~154°) thì kéo bóng qua dưới thân về sau rồi xoay người. Trong nhịp đó bóng **vẫn của người dẫn** (không xét bắt bóng / bật thân, F5). Cú chạm **chỉ đổi chỗ bóng nằm giữa hai tick**: đầu mỗi tick bóng được tính lại là sát chân, nên tắc, xoạc, chuyền, sút và AI xử y như không có cú chạm (bóng chuyền/sút đi từ chân, có thể thấy bóng giật về chân một khung). Lý do: cho đối thủ tắc theo bóng đang đẩy thì số lần mất bóng tăng ~20%. Người chưa xoay xong thì bóng chờ ở hướng mới tới 1 s rồi trôi về trước mặt. Cú chạm làm bóng ra ngoài vạch thì bỏ, bóng dính chân như cũ. Thủ môn ôm bóng và lúc đang đỡ bóng (`firstTouch`) không chạm.
+
+**Đổi luật cũ:** người chơi bấm ngược khi **không** nước rút thì không còn tuột bóng (`losesBallOnTurn` bị bỏ qua, thành cú kéo). Đang giữ nước rút, hoặc xoay gắt chưa tới mức ngược hẳn, vẫn tuột theo Rê bóng như trước.
+
+**Code:** `rules/possession.ts` (`startTouch`, `touchBall`, `isPullBack`), `match.ts` (điều kiện tuột ở bước 2; bước 4 đặt bóng), `types.ts` (`DribbleTouch`, `MatchState.dribbleTouch`); web: `render/animation.ts` (sự kiện `dribble_touch`), `three/playerModel.ts` (`TOUCH_POSE`, tư thế cộng lên dáng chạy; cầu thủ khối chỉ thấy bóng chạy).
+
+**Hằng số chỉnh (`rules/possession.ts`):** `TOUCH_TICKS` 18, `TOUCH_HOLD_TICKS` 60, `TOUCH_BLEND_TICKS` 12, `TOUCH_MIN_SPEED` 1,5, `TOUCH_TURN_COS` 0,5, `PULL_BACK_COS` −0,9, `PUSH_GAP` 0,45.
+
+**Test bảo vệ:** `match.dribble.test.ts`, `match.test.ts` (nước rút + bấm ngược = mất bóng), `rules/possession.test.ts`.
+
+**Dễ vỡ / lưu ý:** đừng bỏ dòng đặt bóng sát chân đầu `stepPlay` — bỏ thì đối thủ tắc theo bóng đang đẩy và người dẫn mất bóng nhiều hơn (đo lại bằng `pnpm balance`). Đổi hằng số ở trên đổi golden hash. Ngoài `stepPlay`, `state.ball` của người dẫn không chắc bằng người + `facing` × `DRIBBLE_OFFSET`.
+
 ## Việc còn bỏ ngỏ
 
 - Tạt của AI mới một kiểu (bổng vào người thoáng nhất trong vòng cấm), chưa phân cột gần/xa hay tạt sệt.
