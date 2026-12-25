@@ -4,6 +4,12 @@ Mỗi giai đoạn xong ghi 3–5 dòng: đã làm gì, quyết định nào đ�
 
 ---
 
+## Playtest 10/12 + tính năng xem trận (2026-12-25), chờ người dùng xem
+- Gộp F4, F6, F8–F10, F12–F18 của `docs/specs/playtest-1012/spec.md`: rê bóng đẩy/kéo, đánh đầu khi hợp lý, model cầu thủ mới, kính lúp ở Đội hình, thay người theo sơ đồ, bản đồ nhiệt, AI tạt 3 kiểu, bình luận viên chữ + giọng đọc (Piper, CC BY 4.0), highlight + 3 góc máy, 5 kiểu ăn mừng, tốc độ trận 0,75–1,5×.
+- Tốc độ trận chốt ở server lúc bắt đầu (`matches.speed_pct`, migration 0009), mốc thời gian tối thiểu chia theo tốc độ này; PvP luôn 1×.
+- Golden hash đổi có chủ đích (F4 + F6). Cân bằng 100 trận: thắng Dễ 94%, thắng Khó 8% (trước 88% / 14%), vẫn trong mục tiêu.
+- Lúc ghép tìm ra: dựng số áo của model mới treo trang ~2 s khi vào trận, làm mất đếm ngược PvP (đã sửa còn ~0,16 s).
+
 ## Sửa gameplay theo góp ý playtest (2026-12-06)
 - Sửa theo `note.txt` của người dùng, 21 commit từ `5f45bb8`: ép thẻ không tốn xu; banner "HẾT HIỆP 1" to và dòng nhắc dưới màn hình; thay người chờ bóng chết; cầu thủ và thủ môn máy quay mặt về hướng đá; giao bóng kẹp phần sân nhà.
 - Tình huống cố định: luật chạm bóng hai lần, hàng rào đá phạt, ném biên (xoay tại chỗ, thanh lực, lấy đà), sút xoáy nhắm đích, đánh đầu bằng D có thanh lực, nhận bóng mượt, camera phạt đền. Thủ môn ôm bóng kẹp vòng cấm, W thả bóng. AI đồng đội xâm nhập vòng cấm ở cánh.

@@ -415,6 +415,7 @@ Mỗi lượt cầm bóng có một roll tất định (hash của `ownerSinceTi
 - Râu bám trên `jawline()` (`build_hair.py`, đo trên lưới): hạ mép dưới xuống là râu tràn xuống cổ; decimate râu lưới chia 2 lần thì râu quai nón thủng.
 - Clip hiện không có track `scale`; clip mới có track scale ở xương đầu sẽ ghi đè bề ngang mặt.
 - Chưa làm: normal map (cố ý không làm).
+- **Dễ vỡ, hiệu năng:** `backPlateGeometry` phải tính đỉnh theo xương một lần rồi bắn tia vào lưới tĩnh. Bắn thẳng vào `SkinnedMesh` thì treo trang ~0,7 s mỗi dáng người lúc vào trận, làm mất đếm ngược PvP (bắt được bằng `e2e/pvp.spec.ts` US1).
 
 ### 30. Ăn mừng bàn thắng theo thẻ (F17)
 
@@ -429,6 +430,7 @@ Mỗi lượt cầm bóng có một roll tất định (hash của `ownerSinceTi
 **Test bảo vệ:** `animation.test.ts`, `playerModel.test.ts`, `replay.test.ts` (nhóm F17).
 
 **Dễ vỡ / lưu ý:** thêm hoặc bớt kiểu trong `CELEBRATE_CLIPS` làm nhiều thẻ đổi kiểu. `REPLAY_START_TICKS` phải nhỏ hơn `GOAL_PAUSE_TICKS`. Không đụng sim. Thiếu file clip thì bỏ kiểu đó, không lỗi.
+- **Máy quay:** lúc ăn mừng lia vào người ghi bàn (`celebrationCamera`, `celebrantId` trong `MatchRenderer`), dùng chung `setPieceW`/`setPieceCam` với góc sau lưng người đá. Khung giữ lúc khép stinger lấy từ `view`, không phải `cam`, nếu không hình nhảy về góc rộng. Test: `camera.test.ts`.
 
 ### 25. Rê bóng có động tác đẩy / kéo bóng (F4)
 

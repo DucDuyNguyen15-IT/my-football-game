@@ -3,7 +3,8 @@
 Game bóng đá chơi trên trình duyệt: điều khiển trận đấu + sưu tầm/mở thẻ cầu thủ (gacha) + xây đội hình.
 
 ## Trạng thái hiện tại
-- **Vừa xong (06/12/2026): sửa gameplay theo `note.txt` + playtest (17 cơ chế, gồm clip Mixamo đi/chạy/đỡ bóng), đã gộp main; sổ tay `docs/GAMEPLAY-NOTES.md`.**
+- **Vừa xong (25/12/2026): playtest 10/12 + bình luận viên, highlight, ăn mừng, tốc độ trận (F4–F18), đã gộp main, CHỜ NGƯỜI DÙNG XEM từng mục trong `docs/specs/playtest-1012/spec.md`.**
+- **Trước đó (06/12/2026): sửa gameplay theo `note.txt` + playtest (17 cơ chế, gồm clip Mixamo đi/chạy/đỡ bóng), đã gộp main; sổ tay `docs/GAMEPLAY-NOTES.md`.**
 - **Trước đó (24/11/2026): PvP đá trực tiếp đã gộp main (47ab50d)** (`docs/specs/pvp-realtime/`); còn T045 (chạy toàn bộ quickstart + đo SC-001/002) và T046 (playtest ≥ 3 người).
 - **Đang làm: review C (rà lại toàn đồ án sau ~60 commit mới), xem `.claude/collab/plan-review-C.md`**; Phần B đã xong. GĐ8 xong (2026-11-14), giao diện v3 xong.
 - **Việc tiếp theo:** GĐ9: 9.1 Docker xong, pháp lý + xoá tài khoản xong, README có bản đầu. Còn 9.2 deploy (chờ người dùng chọn VPS/domain) và Sonnet review chéo các commit Opus 16/11. Việc còn tồn: `docs/QA-REPORT.md` §6
