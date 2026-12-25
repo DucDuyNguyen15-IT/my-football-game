@@ -23,7 +23,7 @@ Trước khi deploy: mọi mục ở đây phải "Xong" hoặc người dùng g
 | F9 | Kính lúp xem chi tiết thẻ ở màn Đội hình | Code xong, chờ người dùng xem | `squadMagnifier.test.tsx`, `e2e/squad.spec.ts` | |
 | F10 | Test render còn thiếu (bảng THAY NGƯỜI, trang Lịch sử trận) | Chưa làm | | |
 | F11 | Demo đợt 10 agent cho người dùng duyệt | Chưa làm | | |
-| F12 | Màn thay người trong trận hiện cả đội hình như màn Xếp đội hình | Chưa làm | | |
+| F12 | Màn thay người trong trận hiện cả đội hình như màn Xếp đội hình | Code xong, chờ người dùng xem | `subLineup.test.tsx`, `session.test.ts` (unsub), `e2e/squad.spec.ts` | |
 
 ---
 

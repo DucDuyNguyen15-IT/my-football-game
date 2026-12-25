@@ -47,12 +47,14 @@ Ghi chú các cơ chế gameplay vừa sửa theo `note.txt` (đợt 06/12/2026,
 
 **Hành vi:** bấm thay người khi đang đá thì lệnh được xếp chờ. Thay thật khi bóng chết. Khi đó hiện bảng THAY NGƯỜI khoảng 4 giây. Nút thay người vẫn bật, dòng gợi ý "Sẽ thay khi bóng ra ngoài cuộc". Không thay trong phạt đền, luân lưu hoặc sau hết trận.
 
-**Code:** `packages/sim/src/rules/substitution.ts` (`canSubstituteNow`), `apps/web/src/game/render/pendingSub.ts` (`queueSub`, `flushPendingSub`), `apps/web/src/features/play/MatchHud.tsx` (`SubBoard`), `apps/web/src/features/play/matchShared.ts` (`SUB_BOARD_MS`).
+**Màn thay người (spec playtest-1012 F12):** sơ đồ đội hình trên sân + hàng dự bị (dùng chung `LineupPitch` / `SlotCell` với màn Đội hình). Chọn dự bị rồi bấm người trên sân, hoặc kéo thả dự bị vào ô. Người vào nhận đúng ô của người ra (luật sim). Lệnh chờ hiện ngay ở ô người ra ("Sẽ thay khi bóng chết") kèm nút Hủy. Trận máy hủy ở client (`cancel_sub`); PvP gửi `{t:'unsub'}`, server bỏ lệnh chờ của chính đội đó. Server không báo lại trạng thái lệnh chờ: tải lại trang giữa trận thì sơ đồ không còn hiện lệnh cũ (server vẫn giữ và thực hiện).
+
+**Code:** `packages/sim/src/rules/substitution.ts` (`canSubstituteNow`), `apps/web/src/game/render/pendingSub.ts` (`queueSub`, `flushPendingSub`), `apps/web/src/features/play/SubstitutionPanel.tsx` (màn thay người), `apps/web/src/features/squad/Lineup.tsx`, `apps/server/src/services/pvp/session.ts` (`requestSub`, `cancelSub`), `apps/web/src/features/play/MatchHud.tsx` (`SubBoard`), `apps/web/src/features/play/matchShared.ts` (`SUB_BOARD_MS`).
 
 **Hằng số chỉnh:**
 - `SUB_BOARD_MS` = 4000: thời gian bảng THAY NGƯỜI hiện.
 
-**Test bảo vệ:** `apps/web/src/game/render/pendingSub.test.ts`, `apps/web/src/features/play/MatchHud.test.tsx`.
+**Test bảo vệ:** `apps/web/src/game/render/pendingSub.test.ts`, `apps/web/src/features/play/MatchHud.test.tsx`, `apps/web/src/features/play/subLineup.test.tsx`, `apps/server/src/services/pvp/session.test.ts` (`unsub`), `e2e/squad.spec.ts`.
 
 **Dễ vỡ / lưu ý:**
 - Luật "chỉ thay khi bóng chết" nằm ở sim (`canSubstituteNow`), không ở UI. Đừng chỉ sửa UI.

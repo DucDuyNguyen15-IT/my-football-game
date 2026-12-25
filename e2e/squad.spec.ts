@@ -51,3 +51,38 @@ test('kính lúp: hiện khi bấm cầu thủ, mở chi tiết bằng bàn phí
   // Ô vẫn đang chọn → đổi chỗ như cũ.
   await expect(starter).toHaveAttribute('aria-pressed', 'true');
 });
+
+test('thay người trên sơ đồ: chọn dự bị → bấm người trên sân, hủy, rồi kéo thả', async ({
+  page,
+}) => {
+  await register(page);
+  await page.evaluate(() => window.localStorage.setItem('pitch.tutorialSeen', '1'));
+  await page.goto('/play?difficulty=easy&half=600');
+  await page.getByRole('button', { name: 'Tiếp tục' }).click();
+  await page.getByRole('button', { name: 'Vào trận' }).click();
+  const pause = page.getByRole('button', { name: 'Esc · Tạm dừng' });
+  await expect(pause).toBeVisible({ timeout: 60_000 });
+  // Phát bóng cho bóng sống rồi mới tạm dừng → lệnh nằm chờ.
+  await page.keyboard.press('s', { delay: 80 });
+  await page.waitForTimeout(1500);
+  await page.keyboard.press('Escape');
+  await page.getByRole('button', { name: /^Thay người/ }).click();
+  const pitch = page.getByRole('region', { name: 'Sơ đồ đội hình trên sân' });
+  const bench = page.getByRole('button', { name: /^Dự bị: .*, (DF|Hậu vệ)/ }).first();
+  const target = pitch.getByRole('button', { name: /^Trên sân ô P/ }).first();
+  const badge = pitch.getByText('Sẽ thay khi bóng chết');
+
+  await bench.press('Enter');
+  await target.press('Enter');
+  await expect(badge).toBeVisible();
+  await pitch.getByRole('button', { name: /^Hủy lệnh/ }).click();
+  await expect(badge).toHaveCount(0);
+
+  const from = (await bench.boundingBox())!;
+  const to = (await target.boundingBox())!;
+  await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(to.x + to.width / 2, to.y + to.height / 2, { steps: 12 });
+  await page.mouse.up();
+  await expect(badge).toBeVisible();
+});

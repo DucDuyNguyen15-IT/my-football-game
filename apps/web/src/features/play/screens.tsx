@@ -2,14 +2,12 @@
  * Các màn của luồng trận (docs/design/screens/match*.html, pause.html, result*.html): HUD phụ (gợi ý
  * phím, nghỉ giữa hiệp), menu tạm dừng, kết quả.
  */
-import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Link } from 'react-router';
 import { HALF_TIME_MAX_TICKS, TICK_RATE, type TeamSide } from '@pitch/sim';
-import type { Difficulty, MissionProgress, Position, SquadSlot } from '@pitch/shared';
+import type { Difficulty, MissionProgress } from '@pitch/shared';
 import type { GraphicsSettings } from '../../game/bridge';
-import { Avatar } from '../../components/card/Avatar';
 import { playerNumber } from '../../game/render/view';
-import { positionName } from '../../components/card/rarity';
 import { formatNumber, type TranslationKey } from '../../i18n/i18n';
 import { useI18n } from '../../i18n/I18nContext';
 import { DailyMissionsPanel } from '../missions/DailyMissionsPanel';
@@ -20,18 +18,15 @@ import {
   toggleGraphics,
 } from '../../game/render/quality';
 import {
-  canSwap,
   cardLabel,
   matchOutcome,
   shootoutOutcome,
   shootoutScore,
-  staminaLevel,
   teamLabel,
   type HudGoal,
   type HudSnapshot,
-  type SubCardMeta,
-  type SubOptions,
 } from './hud';
+import { SubstitutionPanel, type PauseSubs } from './SubstitutionPanel';
 
 type KeySpec = { raw: string } | { k: TranslationKey };
 type ControlRow = readonly [KeySpec, TranslationKey, TranslationKey | null];
@@ -165,8 +160,7 @@ export function HalfTimeScreen({
   prompt?: ReactNode;
 }) {
   const { t } = useI18n();
-  const nameOf = (id: string | null) =>
-    id ? (playerNames?.[id] ?? `#${playerNumber(id)}`) : '?';
+  const nameOf = (id: string | null) => (id ? (playerNames?.[id] ?? `#${playerNumber(id)}`) : '?');
   const label = (team: TeamSide) =>
     names?.[team] ?? t(team === 'home' ? 'hud.homeUpper' : 'hud.awayUpper');
   const goalText = (g: HudGoal) =>
@@ -184,7 +178,11 @@ export function HalfTimeScreen({
           aria-label={t('result.scoreAria', { home: hud.score.home, away: hud.score.away })}
         >
           {(['home', 'away'] as const).map((team) => (
-            <span key={team} className={`halftime__team halftime__team--${team}`} aria-hidden="true">
+            <span
+              key={team}
+              className={`halftime__team halftime__team--${team}`}
+              aria-hidden="true"
+            >
               <span className="display">{label(team)}</span>
               <span className={`halftime__bar result__sw--${team}`} />
             </span>
@@ -238,157 +236,7 @@ export function HalfTimeScreen({
   );
 }
 
-export interface PauseSubs {
-  /** Được chọn thay người (không luân lưu/chờ phạt đền/hết trận); bóng sống thì lệnh xếp chờ bóng chết. */
-  allowed: boolean;
-  /** Bóng đang chết: lệnh có hiệu lực ngay. */
-  deadBall?: boolean;
-  /** Đã có lệnh xếp chờ. */
-  queued?: boolean;
-  /** Đang chờ phạt đền / luân lưu: bóng chết nhưng vẫn không được thay. */
-  penaltyPending?: boolean;
-  left: number;
-  options: SubOptions;
-  onSubstitute: (outId: string, benchSlot: SquadSlot) => void;
-}
-
-const staminaTone = (v: number) => (v < 30 ? ' is-critical' : v < 50 ? ' is-low' : '');
-
-type SubOptionRow = SubCardMeta & {
-  number: number;
-  position: Position;
-  stamina: number;
-};
-
-/** Một dòng chọn cầu thủ (trên sân hoặc dự bị) kèm miniface, tên, OVR và thanh thể lực. */
-function SubPlayerOption({
-  name,
-  checked,
-  onChange,
-  player,
-}: {
-  name: 'sub-out' | 'sub-in';
-  checked: boolean;
-  onChange: () => void;
-  player: SubOptionRow;
-}) {
-  const { locale, t } = useI18n();
-  const level = staminaLevel(player.stamina);
-  const posName = positionName(player.position, locale);
-  const fullName = player.name ?? posName;
-  const displayName = player.shortName ?? fullName;
-  return (
-    <label className="subs__item">
-      <input type="radio" name={name} className="sr-only" checked={checked} onChange={onChange} />
-      <span
-        className={`subs__face${player.rarity ? ` r-${player.rarity}` : ''}`}
-        aria-hidden="true"
-      >
-        {player.avatarSeed ? (
-          <Avatar seed={player.avatarSeed} />
-        ) : (
-          <span className="display num subs__face-num">{player.number}</span>
-        )}
-      </span>
-      <span className="subs__info">
-        <span className="subs__top">
-          <span className="display num subs__num">#{player.number}</span>
-          <abbr className={`pos pos--${player.position}`} title={posName}>
-            {player.position}
-          </abbr>
-          <span className="subs__name" title={fullName}>
-            {displayName}
-          </span>
-          {player.ovr !== undefined && (
-            <span className="subs__ovr" title={`OVR ${player.ovr}`}>
-              <span className="subs__ovr-k">OVR</span>
-              <b className="display num">{player.ovr}</b>
-            </span>
-          )}
-        </span>
-        <span className="subs__stamina-row">
-          <span
-            className={`bar subs__bar hud-stamina hud-stamina--${level}`}
-            role="meter"
-            aria-label={t('hud.stamina')}
-            aria-valuemin={0}
-            aria-valuemax={100}
-            aria-valuenow={player.stamina}
-          >
-            <span className="bar__fill" style={{ '--v': `${player.stamina}%` } as CSSProperties} />
-          </span>
-          <span className={`num subs__stamina${staminaTone(player.stamina)}`}>
-            {player.stamina}%
-          </span>
-        </span>
-      </span>
-    </label>
-  );
-}
-
-/** Chọn người ra (trên sân) và người vào (dự bị) rồi xác nhận. */
-export function SubstitutionPanel({ subs }: { subs: PauseSubs }) {
-  const { t } = useI18n();
-  const [outId, setOutId] = useState<string | null>(null);
-  const [inSlot, setInSlot] = useState<SquadSlot | null>(null);
-  const out = subs.options.onPitch.find((p) => p.id === outId);
-  const incoming = subs.options.bench.find((b) => b.slot === inSlot);
-  const mismatch =
-    out !== undefined && incoming !== undefined && !canSwap(out.position, incoming.position);
-  const valid = out !== undefined && incoming !== undefined && !mismatch && subs.left > 0;
-  return (
-    <>
-      <h3 className="panel__title" id="pause-panel-title">
-        {t('subs.title')} <span className="meta">{t('subs.leftTag', { left: subs.left })}</span>
-      </h3>
-      <div className="subs">
-        <fieldset className="subs__col">
-          <legend className="label">{t('subs.outLegend')}</legend>
-          {subs.options.onPitch.map((p) => (
-            <SubPlayerOption
-              key={p.id}
-              name="sub-out"
-              checked={outId === p.id}
-              onChange={() => setOutId(p.id)}
-              player={p}
-            />
-          ))}
-        </fieldset>
-        <fieldset className="subs__col">
-          <legend className="label">{t('subs.inLegend')}</legend>
-          {subs.options.bench.length === 0 && <p className="muted">{t('subs.emptyBench')}</p>}
-          {subs.options.bench.map((b) => (
-            <SubPlayerOption
-              key={b.slot}
-              name="sub-in"
-              checked={inSlot === b.slot}
-              onChange={() => setInSlot(b.slot)}
-              player={{ ...b, stamina: b.stamina ?? 100 }}
-            />
-          ))}
-        </fieldset>
-      </div>
-      {mismatch && (
-        <p className="subs__warn" role="alert">
-          {t('subs.gkMismatch')}
-        </p>
-      )}
-      <button
-        type="button"
-        className="btn btn--primary pause__confirm"
-        disabled={!valid}
-        onClick={() => {
-          if (!out || !incoming) return;
-          subs.onSubstitute(out.id, incoming.slot);
-          setOutId(null);
-          setInSlot(null);
-        }}
-      >
-        {t('subs.title')}
-      </button>
-    </>
-  );
-}
+export { SubstitutionPanel, type PauseSubs };
 
 const PRESET_KEY = { low: 'gfx.preset.low', high: 'gfx.preset.high' } as const;
 
