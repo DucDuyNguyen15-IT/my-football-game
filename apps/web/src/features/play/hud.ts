@@ -70,6 +70,8 @@ export interface HudSnapshot {
   shotsOnTarget: Score;
   /** Kiểm soát bóng (%), tổng 100; 50–50 khi chưa ai giữ bóng. */
   possession: Score;
+  /** Lưới bản đồ nhiệt (chỉ giữ tham chiếu, không so trong `sameHud`). */
+  heat?: MatchState['stats']['heat'];
   /** Bàn thắng theo thứ tự thời gian (người ghi, kiến tạo, phút). */
   goals: HudGoal[];
   /** Đá phạt / phạt đền đang chờ thực hiện (sau phạm lỗi), null nếu không có. */
@@ -187,6 +189,7 @@ export function toHudSnapshot(
     shots: state.shots,
     shotsOnTarget: state.stats.shotsOnTarget,
     possession: possessionPercent(state.stats.possessionTicks),
+    heat: state.stats.heat,
     goals: state.stats.goals.map((g) => ({
       team: g.team,
       clock: formatClock({ ...g, addedMinutes: null }),

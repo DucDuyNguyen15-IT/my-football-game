@@ -12,6 +12,7 @@ import { playerNumber } from '../../game/render/view';
 import { positionName } from '../../components/card/rarity';
 import { formatNumber, type TranslationKey } from '../../i18n/i18n';
 import { useI18n } from '../../i18n/I18nContext';
+import { HeatMap } from './HeatMap';
 import { DailyMissionsPanel } from '../missions/DailyMissionsPanel';
 import {
   GRAPHICS_TOGGLES,
@@ -928,6 +929,7 @@ export function ResultScreen({
             away={count('away', 'red')}
           />
         </section>
+        <HeatMap heat={hud.heat} side="home" />
         {hud.goals.length > 0 && (
           <p className="muted result__bookings">
             {t('result.goalsPrefix')} {goalLine('home') || '—'} — {goalLine('away') || '—'}

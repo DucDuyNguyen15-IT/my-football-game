@@ -24,6 +24,7 @@ Trước khi deploy: mọi mục ở đây phải "Xong" hoặc người dùng g
 | F10 | Test render còn thiếu (bảng THAY NGƯỜI, trang Lịch sử trận) | Chưa làm | | |
 | F11 | Demo đợt 10 agent cho người dùng duyệt | Chưa làm | | |
 | F12 | Màn thay người trong trận hiện cả đội hình như màn Xếp đội hình | Chưa làm | | |
+| F13 | Bản đồ nhiệt sau trận | Code xong, chờ người dùng xem (GAMEPLAY-NOTES mục 19) | `heatmap.test.ts`, `HeatMap.test.tsx` | |
 
 ---
 
@@ -132,6 +133,19 @@ Trước khi deploy: mọi mục ở đây phải "Xong" hoặc người dùng g
 3. Lệnh đang chờ hiện ngay trên sơ đồ (người vào ở vị trí người ra, ghi "Sẽ thay khi bóng chết"); hủy được trước khi thực hiện.
 4. Giữ luật cũ: thay khi bóng chết, giới hạn số lần thay, không thay trong phạt đền / luân lưu / sau hết trận; PvP cũng đúng. Bảng THAY NGƯỜI 4 s vẫn hiện.
 5. Có test render / tương tác; cập nhật GAMEPLAY-NOTES mục 3.
+
+## F13. Bản đồ nhiệt sau trận
+
+**Hiện tại:** màn kết quả chỉ có số liệu dạng số (cú sút, trúng đích, kiểm soát bóng, thẻ); không biết cầu thủ đã hoạt động ở đâu trên sân.
+
+**Mong muốn:** màn kết quả (trận máy và PvP) có bản đồ nhiệt vị trí cầu thủ, xem được đội mình và đối phương.
+
+**TCCN:**
+1. Số liệu gom theo tick khi `phase === 'play'` vào lưới ô thô cỡ cố định; nằm ngoài `stateHash`, không đổi hành vi sim, golden hash giữ nguyên. PvP vào lại giữa trận vẫn đủ số liệu. Không gửi lên server.
+2. Đội mình luôn tấn công lên trên (đã tính đổi sân hiệp 2), đối phương tấn công xuống.
+3. Mặc định thu gọn, màn kết quả không tràn thêm ở 1366×768.
+4. Không chỉ dựa vào màu: chú giải, tỉ lệ theo ba phần sân bằng chữ, mô tả cho trình đọc màn hình; i18n vi + en.
+5. Có test gom ô, chỉ khi đang đá, lật hướng, hiển thị có / không có dữ liệu.
 
 ## F0. Rà lại các vòng sửa cũ (làm đầu tiên)
 

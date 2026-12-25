@@ -33,6 +33,7 @@ import {
   useLeaveGuard,
   useMatchHud,
 } from '../play/matchShared';
+import { HeatMap } from '../play/HeatMap';
 import { TeamSide } from '../play/PreMatch';
 import { HalfTimeScreen, KeyHints, ShootoutHint, SubstitutionPanel } from '../play/screens';
 import type { NetMatch, PvpClientStatus } from './useNetMatch';
@@ -210,6 +211,7 @@ export function PvpMatchPage({
             {ended.reason !== 'full_time' && (
               <p className="muted">{t(`pvp.reason.${ended.reason}`)}</p>
             )}
+            <HeatMap heat={net.state()?.stats.heat} side={side} />
           </div>
 
           <div className="result__side">

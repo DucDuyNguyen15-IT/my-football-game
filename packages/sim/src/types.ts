@@ -267,6 +267,8 @@ export interface MatchStats {
   /** Người chạm bóng cuối / người chạm trước đó cùng đội (cho kiến tạo); xoá sau mỗi bàn. */
   lastTouch: { playerId: string; team: TeamSide; tick: number } | null;
   prevTouch: { playerId: string; team: TeamSide; tick: number } | null;
+  /** Lưới bản đồ nhiệt vị trí (`HEAT_COLS × HEAT_ROWS`), mỗi đội tấn công về col lớn. */
+  heat: Record<TeamSide, number[]>;
 }
 
 /** Toàn bộ trạng thái trận — object thường, serialize được bằng JSON. */

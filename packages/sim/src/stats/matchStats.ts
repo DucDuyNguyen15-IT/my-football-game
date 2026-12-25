@@ -1,4 +1,4 @@
-import { GOAL_HEIGHT, GOAL_WIDTH, HALF_LENGTH } from '../pitch';
+import { GOAL_HEIGHT, GOAL_WIDTH, HALF_LENGTH, HALF_WIDTH } from '../pitch';
 import { GRAVITY } from '../physics/ball';
 import { attackSign } from '../actions/shoot';
 import { matchClock } from '../rules/clock';
@@ -10,6 +10,33 @@ import type { MatchState, MatchStats, TeamSide } from '../types';
  * Suy ra từ thay đổi giữa hai state liên tiếp nên không đổi hành vi sim.
  */
 
+/** Lưới bản đồ nhiệt: `HEAT_COLS` ô dọc sân × `HEAT_ROWS` ô ngang, ô (col, row) ở `col * HEAT_ROWS + row`. */
+export const HEAT_COLS = 12;
+export const HEAT_ROWS = 8;
+/** Lấy mẫu 4 lần/giây: đủ cho bản đồ nhiệt mà không phải copy lưới mỗi tick. */
+export const HEAT_SAMPLE_TICKS = TICK_RATE / 4;
+
+const emptyHeat = () => new Array<number>(HEAT_COLS * HEAT_ROWS).fill(0);
+const heatCell = (v: number, half: number, n: number) =>
+  Math.min(n - 1, Math.max(0, Math.floor(((v + half) / (2 * half)) * n)));
+
+/**
+ * Cộng vị trí cầu thủ (trừ thủ môn) vào lưới của đội họ. Toạ độ xoay theo chiều tấn công nên
+ * đội nào cũng tấn công về +x (col lớn) ở cả hai hiệp.
+ */
+function sampleHeat(state: MatchState, prev: MatchStats['heat']): MatchStats['heat'] {
+  const heat = { home: [...prev.home], away: [...prev.away] };
+  for (const p of state.players) {
+    if (p.position === 'GK') continue;
+    const sign = attackSign(p.team, state.half);
+    const i =
+      heatCell(sign * p.pos.x, HALF_LENGTH, HEAT_COLS) * HEAT_ROWS +
+      heatCell(sign * p.pos.y, HALF_WIDTH, HEAT_ROWS);
+    heat[p.team][i]! += 1;
+  }
+  return heat;
+}
+
 /** Đường chuyền cuối cùng chỉ tính kiến tạo nếu cách bàn thắng không quá chừng này tick. */
 export const ASSIST_MAX_TICKS = 10 * TICK_RATE;
 
@@ -19,6 +46,7 @@ export const createMatchStats = (): MatchStats => ({
   goals: [],
   lastTouch: null,
   prevTouch: null,
+  heat: { home: emptyHeat(), away: emptyHeat() },
 });
 
 /**
@@ -88,5 +116,11 @@ export function trackStats(prev: MatchState, next: MatchState): MatchStats {
     lastTouch = null;
     prevTouch = null;
   }
-  return { possessionTicks, shotsOnTarget, goals, lastTouch, prevTouch };
+  const sampled =
+    next.phase === 'play' &&
+    !next.deadPause &&
+    !next.shootout &&
+    next.tick % HEAT_SAMPLE_TICKS === 0;
+  const heat = sampled ? sampleHeat(next, prev.stats.heat) : prev.stats.heat;
+  return { possessionTicks, shotsOnTarget, goals, lastTouch, prevTouch, heat };
 }
