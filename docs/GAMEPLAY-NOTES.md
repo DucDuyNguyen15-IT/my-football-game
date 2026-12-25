@@ -438,7 +438,7 @@ Mỗi lượt cầm bóng có một roll tất định (hash của `ownerSinceTi
 
 **Đổi luật cũ:** người chơi bấm ngược khi **không** nước rút thì không còn tuột bóng (`losesBallOnTurn` bị bỏ qua, thành cú kéo). Đang giữ nước rút, hoặc xoay gắt chưa tới mức ngược hẳn, vẫn tuột theo Rê bóng như trước.
 
-**Code:** `rules/possession.ts` (`startTouch`, `touchBall`, `isPullBack`), `match.ts` (điều kiện tuột ở bước 2; bước 4 đặt bóng), `types.ts` (`DribbleTouch`, `MatchState.dribbleTouch`); web: `render/animation.ts` (sự kiện `dribble_touch`), `three/playerModel.ts` (`TOUCH_POSE`, tư thế cộng lên dáng chạy; cầu thủ khối chỉ thấy bóng chạy).
+**Code:** `rules/possession.ts` (`startTouch`, `touchBall`, `isPullBack`), `match.ts` (điều kiện tuột ở bước 2; bước 4 đặt bóng), `types.ts` (`DribbleTouch`, `MatchState.dribbleTouch`); web: chỗ vẽ bóng nay theo mục 31 (sự kiện `dribble_touch` và `TOUCH_POSE` đã bỏ); cầu thủ khối vẫn vẽ bóng theo sim.
 
 **Hằng số chỉnh (`rules/possession.ts`):** `TOUCH_TICKS` 18, `TOUCH_HOLD_TICKS` 60, `TOUCH_BLEND_TICKS` 12, `TOUCH_MIN_SPEED` 1,5, `TOUCH_TURN_COS` 0,5, `PULL_BACK_COS` −0,9, `PUSH_GAP` 0,45.
 
@@ -493,6 +493,19 @@ Mỗi lượt cầm bóng có một roll tất định (hash của `ownerSinceTi
 **Test bảo vệ:** `apps/server/src/routes/matches.speed.test.ts` (tốc độ lạ 400, CHECK DB, 1,5× đúng hạn được thưởng, 1× chạy nhanh 422, giả mạo `speed: 1.5` lúc nộp vẫn 422, 0,75× nộp ở 360 s vẫn 422), `apps/web/src/game/render/matchLoop.test.ts`, `apps/web/src/features/play/MatchSpeedUi.test.tsx`.
 
 **Dễ vỡ / lưu ý:** không bao giờ thêm trường tốc độ vào `SubmitMatchResultRequest` hay cho đổi tốc độ giữa trận — nếu không sẽ mở lỗ nộp nhanh hơn tốc độ thật. Đổi `MATCH_SPEEDS` phải sửa đồng thời `MatchSpeed` (shared), `pctToSpeed` (server) và CHECK `matches_speed_pct_valid` (migration mới).
+
+### 31. Bóng đang dẫn vẽ theo nhịp chân (F19)
+
+**Hành vi:** chỉ ở render, sim không đổi (luật, tắc, chuyền vẫn tính bóng sát chân). Khi có người dẫn trong bóng sống, bóng được vẽ thành các nhịp: chạm đúng lúc bàn chân của clip đi/chạy vung tới trước, lăn ra xa rồi người đuổi kịp ở lần chạm sau. Chạy càng nhanh bóng lăn càng xa; nước rút thì chỉ chạm một chân. Đổi hướng: bóng đi trước sang hướng bấm, thân xoay theo. Bấm ngược: bóng ở trước chân lúc hãm, thân bắt đầu quay mới kéo qua. Bóng gần chân người khác thì bị đẩy lệch vòng qua, **không đổi chủ** (giữ nguyên tắc F5). Vừa chuyền / sút / mất bóng thì trượt về đường bóng của sim trong `BALL_BLEND_SEC`.
+Clip quay người và clip đỡ bóng nhả ngay khi người đã chạy nhanh hơn `WALK_MAX_SPEED` (trước đây chân đứng mà người vẫn trôi ~0,6 s).
+
+**Code:** `apps/web/src/game/render/dribble.ts` (`CarriedBall`, `legPush`), `three/playerModel.ts` (`strideContacts` đo lúc và chỗ chân chạm từ chính clip, `nextContact`, `shouldEnd`), `three/MatchRenderer.ts` (`carryBall`).
+
+**Hằng số chỉnh:** `GAP_PER_SPEED` 0,045 và `MAX_GAP` 0,4 (bóng lăn xa), `ONE_FOOT_SPEED` 6,8, `MIN_TOUCH_SEC` 0,22 / `MAX_TOUCH_SEC` 0,45, `FOLLOW_RATE` 12, `LEG_CLEARANCE` 0,36, `TOE_TO_BALL` 0,16.
+
+**Test bảo vệ:** `render/dribble.test.ts`.
+
+**Dễ vỡ / lưu ý:** thay clip đi/chạy thì nhịp tự đo lại, nhưng clip phải có xương `mixamorig*ToeBase` và người hướng +Z. Bóng vẽ lệch bóng sim tới ~0,4 m: đừng dùng vị trí mesh bóng để tính luật.
 
 ## Việc còn bỏ ngỏ
 

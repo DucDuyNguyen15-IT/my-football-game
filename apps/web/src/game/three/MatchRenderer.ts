@@ -16,6 +16,7 @@ import {
 } from '@pitch/sim';
 import { eventPairs } from '../../features/pvp/netCore';
 import type { NetMatch } from '../../features/pvp/useNetMatch';
+import { CarriedBall, keepInPitch, legPush, type CarryInput, type Vec } from '../render/dribble';
 import { motionEnabled, MotionRecorder, type MotionFrame } from '../render/motionLog';
 import type { GraphicsSettings, MatchBridge } from '../bridge';
 import {
@@ -134,6 +135,8 @@ const CHARGE_COLORS = {
 const DEBUG_REFRESH_MS = 250;
 /** Bóng trượt giữa tay và vị trí sim trong chừng này giây (lúc bắt / ném), không nhảy cóc. */
 const BALL_BLEND_SEC = 0.12;
+/** Tốc độ (1/s) bóng đang dẫn bị đẩy lệch khỏi chân người khác. */
+const LEG_PUSH_RATE = 60;
 /** Bóng vừa có người khống chế mà cách chỗ vẽ quá mức này (m) là đặt lại bóng: nhảy luôn, không trượt. */
 const BALL_CAPTURE_BLEND_MAX = 3;
 /** Thời gian lướt giữa góc truyền hình và góc sau lưng người đá. */
@@ -209,6 +212,8 @@ export class MatchRenderer {
   /** Vị trí bóng khung hình trước, để xoay bóng theo quãng đường lăn. */
   private readonly ballLast = new THREE.Vector3();
   private readonly ballMoved = new THREE.Vector3();
+  /** Vận tốc bóng đang vẽ (m/s, mặt sân). */
+  private readonly ballVel = new THREE.Vector3();
   private readonly ballAxis = new THREE.Vector3();
   /** Bảng tạm dùng lại mỗi khung trong `draw` (tránh cấp phát). */
   private readonly prevById = new Map<string, PlayerState>();
@@ -233,6 +238,9 @@ export class MatchRenderer {
   private ballBlend = 0;
   private readonly ballBlendFrom = new THREE.Vector3();
   private readonly ballTarget = new THREE.Vector3();
+  /** Bóng đang dẫn (F19): nhịp chạm theo chân, và độ lệch vì chạm chân người khác. */
+  private carried: { id: string; ball: CarriedBall } | null = null;
+  private carryPush: Vec = { x: 0, y: 0 };
 
   private held: KeyState = { ...NO_KEYS };
   /** Nút hành động nhả lúc tạm dừng/mất focus khi đang nạp lực: vẫn coi là giữ tới khi bấm lại. */
@@ -584,8 +592,7 @@ export class MatchRenderer {
     else if (e.clip === 'celebrate') {
       m?.celebrate();
       this.celebrantId = e.playerId;
-    } else if (e.clip === 'dribble_touch') m?.touch(e.kind, e.foot);
-    else m?.trigger(e.clip);
+    } else m?.trigger(e.clip);
   }
 
   private triggerTransition(spec: TransitionSpec): void {
@@ -1386,13 +1393,22 @@ export class MatchRenderer {
     if (!inHands) this.ballTarget.set(ground.x, BALL_DRAW_RADIUS + z, ground.y);
     // Sim đặt bóng thẳng vào chân người vừa khống chế (cách tới ~1 m, rơi từ trên cao xuống): trượt
     // vào thay vì giật trong một tick (C5 G2). Nhảy xa (đặt lại bóng sau màn che) thì không trượt.
+    const wasCarried = this.carried !== null;
+    if (inHands || !this.carryBall(curr, animDt)) this.carried = null;
     const owner = curr.ballOwnerId;
     const captured =
+      !this.carried &&
       owner !== this.ballOwner &&
       owner !== null &&
       this.ball.position.distanceTo(this.ballTarget) < BALL_CAPTURE_BLEND_MAX;
     this.ballOwner = owner;
-    if (inHands !== this.ballInHands || captured) {
+    // Vừa chuyền/sút/bị lấy bóng: bóng đang vẽ theo nhịp chân, trượt về đường bóng của sim.
+    const released =
+      wasCarried &&
+      !this.carried &&
+      this.ball.position.distanceTo(this.ballTarget) < BALL_CAPTURE_BLEND_MAX;
+    if (this.carried) this.ballBlend = 0;
+    if (inHands !== this.ballInHands || captured || released) {
       this.ballInHands = inHands;
       this.ballBlendFrom.copy(this.ball.position);
       this.ballBlend = BALL_BLEND_SEC;
@@ -1410,6 +1426,7 @@ export class MatchRenderer {
       const axis = this.ballAxis.set(moved.z, 0, -moved.x).normalize();
       this.ball.rotateOnWorldAxis(axis, dist / BALL_DRAW_RADIUS);
     }
+    if (dt > 0 && dist < 2) this.ballVel.copy(moved).divideScalar(dt);
     this.ballLast.copy(this.ball.position);
     const drawnZ = Math.max(0, this.ball.position.y - BALL_DRAW_RADIUS);
     this.ballShadow.position.set(this.ball.position.x, 0.015, this.ball.position.z);
@@ -1509,6 +1526,49 @@ export class MatchRenderer {
     const h = this.parent.clientHeight;
     const size = Math.max(COUNTDOWN_MIN_PX, Math.abs(ringEdge.x - ringPos.x) * w);
     this.countdown.show(ring, ((ringPos.x + 1) / 2) * w, ((1 - ringPos.y) / 2) * h, size);
+  }
+
+  /**
+   * Bóng của người đang dẫn: đặt `ballTarget` theo nhịp chân của model. False nếu không phải lúc dẫn
+   * bóng (bóng chết, không ai giữ, cầu thủ khối) — khi đó vẽ theo sim.
+   */
+  private carryBall(curr: MatchState, dt: number): boolean {
+    const id = curr.ballOwnerId;
+    const model = id === null ? undefined : this.models.get(id);
+    const p = curr.players.find((q) => q.id === id);
+    if (id === null || !model || !p || curr.phase !== 'play' || curr.deadPause) return false;
+    const h = model.root.rotation.y;
+    const at = this.actors.get(id)!.position;
+    const input: CarryInput = {
+      heading: { x: Math.sin(h), y: Math.cos(h) },
+      speed: Math.hypot(p.vel.x, p.vel.y),
+      push: curr.dribbleTouch,
+      contact: (minSec, foot) => model.nextContact(minSec, foot),
+    };
+    if (this.carried?.id !== id) {
+      const b = this.ball.position;
+      const near = b.distanceTo(this.ballTarget) < BALL_CAPTURE_BLEND_MAX;
+      const from = near ? b : this.ballTarget;
+      const v = this.ballVel;
+      const rel = { x: from.x - at.x, y: from.z - at.z };
+      const vel = near ? { x: v.x - p.vel.x, y: v.z - p.vel.y } : { x: 0, y: 0 };
+      this.carried = { id, ball: new CarriedBall(rel, vel, input) };
+      this.carryPush = { x: 0, y: 0 };
+    }
+    const rel = this.carried.ball.step(dt, input);
+    const ball = { x: at.x + rel.x, y: at.z + rel.y };
+    const others = [...this.actors].filter(([k]) => k !== id).map(([, a]) => a.position);
+    const push = legPush(
+      ball,
+      others.map((o) => ({ x: o.x, y: o.z })),
+    );
+    // Đẩy lệch dần trong vài khung để bóng trượt quanh chân, không giật.
+    const f = 1 - Math.exp(-LEG_PUSH_RATE * dt);
+    this.carryPush.x += (push.x - this.carryPush.x) * f;
+    this.carryPush.y += (push.y - this.carryPush.y) * f;
+    const g = keepInPitch({ x: ball.x + this.carryPush.x, y: ball.y + this.carryPush.y });
+    this.ballTarget.set(g.x, this.ballTarget.y, g.y);
+    return true;
   }
 
   /** Điểm bóng trong tay người cầm: theo xương tay của model, cầu thủ khối thì trước ngực/trên đầu. */

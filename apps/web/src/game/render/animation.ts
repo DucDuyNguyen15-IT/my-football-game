@@ -365,15 +365,7 @@ interface CelebrateEvent {
   clip: 'celebrate';
 }
 
-/** Đẩy / kéo bóng khi đổi hướng (`MatchState.dribbleTouch`): tư thế chân cộng lên clip chạy. */
-export interface TouchEvent {
-  playerId: string;
-  clip: 'dribble_touch';
-  kind: 'push' | 'pull';
-  foot: KickFoot;
-}
-
-export type AnimEvent = ClipEvent | ReceiveEvent | CelebrateEvent | TouchEvent;
+export type AnimEvent = ClipEvent | ReceiveEvent | CelebrateEvent;
 
 /** Clip chạm bóng của người vừa rời bóng (`kicker`), theo loại tình huống và chân đá (như sim chọn). */
 function kickClip(prev: MatchState, curr: MatchState, kicker: string): ClipName {
@@ -419,13 +411,6 @@ export function animationEvents(prev: MatchState, curr: MatchState): AnimEvent[]
   const ft = curr.firstTouch;
   if (ft && ft.startTick !== prev.firstTouch?.startTick && curr.ballOwnerId === ft.playerId) {
     events.push({ playerId: ft.playerId, clip: 'first_touch', foot: ft.foot, z: ft.height });
-  }
-
-  const dt = curr.dribbleTouch;
-  if (dt && dt.startTick !== prev.dribbleTouch?.startTick) {
-    const p = prev.players.find((x) => x.id === dt.playerId);
-    const foot = p ? kickFoot(p, prev.ball.pos, dt.dir) : 'right';
-    events.push({ playerId: dt.playerId, clip: 'dribble_touch', kind: dt.kind, foot });
   }
 
   // Thủ môn bắt đầu lấy đà ném / phát bóng (sim nhả bóng sau KEEPER_WINDUP_TICKS).

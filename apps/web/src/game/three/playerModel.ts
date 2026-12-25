@@ -18,11 +18,13 @@ import {
   turnClipFor,
   withFoot,
   TURN_MIN,
+  WALK_MAX_SPEED,
   type ClipName,
   type ClipSpeeds,
   type HeldBall,
   type FootedClip,
 } from '../render/animation';
+import type { Foot, FootContact } from '../render/dribble';
 import { KIT_REGION_BOUNDS, REGION, kitColors } from '../render/kit';
 import { COLORS } from '../render/colors';
 import { playerNumber } from '../render/view';
@@ -258,6 +260,8 @@ const TURN_CLIPS = new Set<ClipName>([
   'run_turn_180',
 ]);
 const TURN_RATE_CLIP = 7;
+/** Thân còn lệch ít hơn chừng này (rad) là quay xong. */
+const TURN_DONE = 0.6;
 /** Clip bước (đi / jog / chạy) phải phát ít nhất chừng này (s) mới đổi sang clip bước khác. */
 const STRIDE_DWELL_SEC = 0.5;
 /** Sau mỗi clip quay nghỉ chừng này (s) mới được quay tiếp. */
@@ -462,12 +466,6 @@ export function receivePose(z: number): ReceivePose {
     : { upLeg: [-0.7, 0.7, 0.4], leg: -0.4, footZ: 0.55, spine: 0.14 };
 }
 
-/** Đẩy bóng bằng má trong / kéo bóng về bằng gầm giày khi đổi hướng (cùng trục với `receivePose`). */
-export const TOUCH_POSE: Record<'push' | 'pull', ReceivePose> = {
-  push: { upLeg: [-0.55, 0.45, 0.25], leg: -0.15, footZ: 0.5, spine: 0.1 },
-  pull: { upLeg: [-0.75, 0, 0], leg: -0.25, footZ: 0, spine: -0.1 },
-};
-
 const AXIS_X = new THREE.Vector3(1, 0, 0);
 const AXIS_Y = new THREE.Vector3(0, 1, 0);
 const AXIS_Z = new THREE.Vector3(0, 0, 1);
@@ -475,6 +473,55 @@ const tmpQ = new THREE.Quaternion();
 /** Cộng xoay quanh trục của khung cha (cùng không gian với `rotation.x +=` đã đo). */
 function addRot(o: THREE.Object3D | undefined, axis: THREE.Vector3, angle: number): void {
   if (o && angle !== 0) o.quaternion.premultiply(tmpQ.setFromAxisAngle(axis, angle));
+}
+
+/** Mu bàn chân (khớp ngón) tới tâm bóng lúc chạm (m). */
+const TOE_TO_BALL = 0.16;
+const CONTACT_SAMPLES = 40;
+type ClipContact = Omit<FootContact, 'sec'> & { time: number };
+const contactCache = new WeakMap<PlayerModel, Map<string, ClipContact[]>>();
+
+/**
+ * Lúc và chỗ mỗi bàn chân chạm bóng trong từng clip bước: chân vươn xa nhất về trước mà vẫn sát cỏ.
+ * Đo một lần mỗi model trên một bản sao đứng ở gốc toạ độ.
+ */
+export function strideContacts(model: PlayerModel): Map<string, ClipContact[]> {
+  const cached = contactCache.get(model);
+  if (cached) return cached;
+  const out = new Map<string, ClipContact[]>();
+  contactCache.set(model, out);
+  const root = cloneSkinned(model.scene);
+  const toes = (['left', 'right'] as const).map(
+    (foot) =>
+      [
+        foot,
+        root.getObjectByName(`mixamorig${foot === 'left' ? 'Left' : 'Right'}ToeBase`),
+      ] as const,
+  );
+  const mixer = new THREE.AnimationMixer(root);
+  const v = new THREE.Vector3();
+  for (const name of STRIDE) {
+    const clip = model.clips.get(name);
+    if (!clip) continue;
+    const action = mixer.clipAction(clip).play();
+    const best = new Map<Foot, ClipContact & { score: number }>();
+    for (let i = 0; i < CONTACT_SAMPLES; i++) {
+      const time = (i / CONTACT_SAMPLES) * clip.duration;
+      mixer.setTime(time);
+      root.updateMatrixWorld(true);
+      for (const [foot, toe] of toes) {
+        if (!toe) continue;
+        toe.getWorldPosition(v);
+        const score = v.z - v.y;
+        if (score <= (best.get(foot)?.score ?? -Infinity)) continue;
+        best.set(foot, { foot, time, ahead: v.z + TOE_TO_BALL, side: v.x, score });
+      }
+    }
+    action.stop();
+    if (best.size) out.set(name, [...best.values()]);
+  }
+  mixer.uncacheRoot(root);
+  return out;
 }
 
 export class ModelActor {
@@ -736,9 +783,21 @@ export class ModelActor {
     this.receiving = { foot, pose: receivePose(z), t: 0 };
   }
 
-  /** Cú đẩy / kéo bóng đổi hướng (`MatchState.dribbleTouch`). */
-  touch(kind: 'push' | 'pull', foot: 'left' | 'right'): void {
-    this.receiving = { foot, pose: TOUCH_POSE[kind], t: 0 };
+  /** Lần chân vung tới trước kế tiếp của clip đi/chạy đang phát (nhịp dẫn bóng, `render/dribble.ts`). */
+  nextContact(minSec: number, foot: Foot | null): FootContact | null {
+    const action = this.loop;
+    if (!action || this.oneShot) return null;
+    const contacts = strideContacts(this.model).get(action.getClip().name);
+    if (!contacts) return null;
+    const period = action.getClip().duration / action.timeScale;
+    let best: FootContact | null = null;
+    for (const c of contacts) {
+      if (foot && c.foot !== foot) continue;
+      let sec = (c.time - action.time) / action.timeScale;
+      while (sec < minSec) sec += period;
+      if (!best || sec < best.sec) best = { foot: c.foot, sec, ahead: c.ahead, side: c.side };
+    }
+    return best;
   }
 
   /** Mỗi khung hình: xoay người, chọn clip lặp theo vận tốc, chạy mixer. `dt` = 0 khi tạm dừng. */
@@ -763,7 +822,7 @@ export class ModelActor {
       !!this.upperCatch &&
       state.windup?.playerId !== p.id &&
       (!this.oneShot || this.oneShot.hold === true);
-    if (this.oneShot && this.shouldEnd(this.oneShot, p, state, throwing || keeping)) {
+    if (this.oneShot && this.shouldEnd(this.oneShot, p, state, throwing || keeping, turn)) {
       this.oneShot.action.fadeOut(FADE_SEC);
       this.oneShot = null;
     }
@@ -875,17 +934,24 @@ export class ModelActor {
     p: PlayerState,
     state: MatchState,
     throwing: boolean,
+    turn: number,
   ): boolean {
     if (shot.hold) return !throwing;
     // Ăn mừng chỉ trong quãng dừng sau bàn thắng: xếp giao bóng hoặc tua lại pha bóng thì nhả.
     if (shot.clip.startsWith('celebrate') && !state.deadPause) return true;
+    const speed = Math.hypot(p.vel.x, p.vel.y);
+    // Clip quay / đỡ bóng là động tác gần như đứng: người đã chạy lại thì nhả ngay về clip chạy, không
+    // thì chân đứng mà người vẫn trôi (F19).
+    if (TURN_CLIPS.has(shot.clip) && speed > WALK_MAX_SPEED && Math.abs(turn) < TURN_DONE)
+      return true;
+    if (RECEIVE_CLIPS.has(baseClip(shot.clip)) && speed > WALK_MAX_SPEED) return true;
     const stop = ONE_SHOT[baseClip(shot.clip)]?.stop;
     if (stop !== undefined && shot.action.time >= stop) return true;
     return (
       GROUNDED.has(baseClip(shot.clip)) &&
       state.phase === 'play' &&
       state.tackleRecovery[p.id] === undefined &&
-      Math.hypot(p.vel.x, p.vel.y) > MOVING_SPEED
+      speed > MOVING_SPEED
     );
   }
 }

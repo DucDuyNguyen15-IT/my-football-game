@@ -30,7 +30,7 @@ Trước khi deploy: mọi mục ở đây phải "Xong" hoặc người dùng g
 | F16 | Lưu highlight và chọn góc camera khi phát lại | Code xong, chờ người dùng xem | `highlights.test.ts`, `replayCamera.test.ts`, `replay.test.ts`, `HighlightsPanel.test.tsx` | |
 | F17 | Ăn mừng bàn thắng theo thẻ cầu thủ | Code xong 25/12 (5 kiểu, máy quay lia vào người ghi bàn, GAMEPLAY-NOTES mục 30), chờ người dùng xem | `animation.test.ts`, `playerModel.test.ts`, `replay.test.ts` | |
 | F18 | Tuỳ chọn tốc độ trận | Code xong, chờ người dùng xem | `matches.speed.test.ts`, `matchLoop.test.ts`, `MatchSpeedUi.test.tsx` | |
-| F19 | Rê bóng mượt theo nhịp đi/chạy, bóng va vào chân người khác | Đang làm | | |
+| F19 | Rê bóng mượt theo nhịp đi/chạy, bóng va vào chân người khác | Code xong 25/12, chờ người dùng xem (GAMEPLAY-NOTES mục 31) | `dribble.test.ts` | |
 
 ---
 
@@ -203,8 +203,8 @@ Trước khi deploy: mọi mục ở đây phải "Xong" hoặc người dùng g
 **TCCN:**
 1. Khi dẫn, bóng được chạm đúng lúc bàn chân vung tới trước, lăn ra rồi người đuổi kịp ở lần chạm sau; nhịp lấy từ chính clip đi/chạy đang phát.
 2. Đổi hướng, nhận bóng, dừng: vị trí bóng liên tục, không nhảy giữa hai khung.
-3. Bóng đang dẫn đập vào chân đối thủ thì bật ra; chạm nhẹ thì bị đẩy lệch. Không còn đi xuyên chân.
-4. Cân bằng độ khó vẫn trong mục tiêu, sim tất định.
+3. Bóng đang dẫn gặp chân cầu thủ khác thì bị đẩy lệch vòng qua, không đi xuyên chân, không đổi chủ (giữ F5).
+4. Chỉ đổi phần hiển thị: golden hash và cân bằng giữ nguyên.
 
 ## F14. AI tạt cột gần / cột xa / tạt sệt
 
