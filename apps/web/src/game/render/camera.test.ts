@@ -4,6 +4,7 @@ import type { Restart } from '@pitch/sim';
 import {
   CAMERA_X_LIMIT,
   blendCamera,
+  celebrationCamera,
   followCamera,
   initialCamera,
   penaltyBlockers,
@@ -157,5 +158,21 @@ describe('phạt đền', () => {
       { id: 'far', pos: { x: 30, y: -15 }, position: 'DF' as const },
     ];
     expect([...penaltyBlockers(cam, players, 'taker')]).toEqual(['block']);
+  });
+});
+
+describe('celebrationCamera (F17)', () => {
+  it('đứng trước mặt, phía khán đài người xem; sát biên thì đổi phía; luôn trong sân', () => {
+    const mid = { x: 10, y: 0 };
+    expect(celebrationCamera(mid, { x: 1, y: 0 }, 1).pos.z).toBeGreaterThan(0);
+    expect(celebrationCamera(mid, { x: 1, y: 0 }, -1).pos.z).toBeLessThan(0);
+    expect(celebrationCamera(mid, { x: 1, y: 0 }, 1).pos.x).toBeGreaterThan(mid.x);
+    for (const side of [1, -1] as const)
+      for (const y of [-HALF_WIDTH, -10, 0, 10, HALF_WIDTH])
+        for (const x of [-HALF_LENGTH, 0, HALF_LENGTH]) {
+          const { pos } = celebrationCamera({ x, y }, { x: Math.sign(x), y: 0 }, side);
+          expect(Math.abs(pos.x)).toBeLessThan(HALF_LENGTH);
+          expect(Math.abs(pos.z)).toBeLessThanOrEqual(HALF_WIDTH);
+        }
   });
 });

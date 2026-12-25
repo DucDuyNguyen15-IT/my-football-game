@@ -4,7 +4,7 @@
  * phía người xem). Camera đứng trên khán đài phía +z nhìn chéo xuống, nên mũi tên lên/xuống vẫn là
  * sim −y/+y như bản 2D.
  */
-import { HALF_LENGTH, PENALTY_SPOT_DIST, restartAim, restartFacing } from '@pitch/sim';
+import { HALF_LENGTH, HALF_WIDTH, PENALTY_SPOT_DIST, restartAim, restartFacing } from '@pitch/sim';
 import type { MatchState, PlayerState, RestartType, TeamSide, Vec2 } from '@pitch/sim';
 
 export interface Vec3 {
@@ -85,6 +85,27 @@ export function setPieceAim(
     return { spot: r.spot, aim: restartFacing(r, state.half), type: r.type };
   if (r.team !== team || state.autopilot || !SET_PIECE_TYPES.has(r.type)) return null;
   return { spot: r.spot, aim: restartAim(r, state.half), type: r.type };
+}
+
+/** Góc ăn mừng (F17): trước mặt chếch về phía khán đài máy quay, ngang ngực (m). */
+const CELEBRATE_AHEAD = 3.5;
+const CELEBRATE_SIDE = 6;
+const CELEBRATE_HEIGHT = 2;
+
+/**
+ * Góc cận người ghi bàn lúc ăn mừng. `side` = phía khán đài của người xem (+1 đội nhà, −1 khách); sát
+ * biên phía đó thì quay từ phía đối diện. Máy luôn đứng trong sân để không chui vào lưới / biển quảng cáo.
+ */
+export function celebrationCamera(p: Vec2, facing: Vec2, side: 1 | -1): CameraState {
+  const s = side * p.y > HALF_WIDTH - CELEBRATE_SIDE ? -side : side;
+  return {
+    pos: {
+      x: clamp(p.x + facing.x * CELEBRATE_AHEAD, 1 - HALF_LENGTH, HALF_LENGTH - 1),
+      y: CELEBRATE_HEIGHT,
+      z: p.y + s * CELEBRATE_SIDE,
+    },
+    look: { x: p.x, y: 1.1, z: p.y },
+  };
 }
 
 /** Phạt đền kiểu truyền hình: lùi sau người sút, cao, lệch một bên để thân người sút không che thủ môn. */

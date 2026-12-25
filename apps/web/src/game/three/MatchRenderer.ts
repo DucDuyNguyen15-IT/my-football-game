@@ -33,6 +33,7 @@ import {
 import {
   blendCamera,
   flipCamera,
+  celebrationCamera,
   followCamera,
   initialCamera,
   setPieceAim,
@@ -184,6 +185,10 @@ export class MatchRenderer {
   /** Trọng số góc sau lưng tình huống cố định (0 = truyền hình) và góc máy đó (giữ lại khi lướt ra). */
   private setPieceW = 0;
   private setPieceCam: CameraState = initialCamera();
+  /** Người đang ăn mừng: máy quay lia vào tới hết quãng dừng. */
+  private celebrantId: string | null = null;
+  /** Góc máy vừa vẽ (giữ nguyên khung lúc khép stinger khi đang quay cận người ăn mừng). */
+  private view: CameraState = initialCamera();
 
   private readonly renderer: THREE.WebGLRenderer;
   private readonly scene = new THREE.Scene();
@@ -578,8 +583,10 @@ export class MatchRenderer {
   private playAnim(e: AnimEvent): void {
     const m = this.models.get(e.playerId);
     if (e.clip === 'first_touch') m?.receive(e.foot, e.z);
-    else if (e.clip === 'celebrate') m?.celebrate();
-    else if (e.clip === 'dribble_touch') m?.touch(e.kind, e.foot);
+    else if (e.clip === 'celebrate') {
+      m?.celebrate();
+      this.celebrantId = e.playerId;
+    } else if (e.clip === 'dribble_touch') m?.touch(e.kind, e.foot);
     else m?.trigger(e.clip);
   }
 
@@ -618,7 +625,7 @@ export class MatchRenderer {
       this.hideFoulCall();
     }
     const holdState = hold?.state ?? this.frozen?.state ?? this.prev;
-    const holdCam = this.frozen?.cam ?? this.cam;
+    const holdCam = this.frozen?.cam ?? (this.celebrantId ? this.view : this.cam);
     this.transition.play(spec, {
       onCovered: () => {
         this.frozen = null;
@@ -1063,7 +1070,7 @@ export class MatchRenderer {
 
     this.pendingReplay = prepared;
     const holdState = this.prev;
-    const holdCam = this.cam;
+    const holdCam = this.celebrantId ? this.view : this.cam;
     this.transition.play(buildTransitionSpec('replay_in', { team: this.goalScoredTeam }), {
       onCovered: () => {
         this.frozen = null;
@@ -1184,6 +1191,8 @@ export class MatchRenderer {
     this.prev = this.curr;
     this.accumulator = 0;
     this.cam = followCamera(this.cam, this.curr.ball.pos, 100);
+    this.celebrantId = null;
+    this.setPieceW = 0;
     this.showReplayLabel(false);
   }
 
@@ -1415,16 +1424,24 @@ export class MatchRenderer {
     if (dt > 0 && !cameraOverride) this.cam = followCamera(this.cam, ground, dt);
     // Góc sau lưng người đá: lướt vào/ra trong SET_PIECE_BLEND_SEC; `this.cam` vẫn bám bóng để quay về mượt.
     const setPiece = cameraOverride ? null : setPieceAim(curr, this.side);
+    const flip = this.side === 'away' ? -1 : 1;
+    // Ăn mừng dùng chung cơ chế lướt góc với tình huống cố định (hai việc không trùng lúc).
+    if (!curr.deadPause && !cameraOverride) this.celebrantId = null;
+    const star =
+      !cameraOverride && this.celebrantId
+        ? curr.players.find((p) => p.id === this.celebrantId)
+        : undefined;
     this.setPieceW = Math.min(
       1,
-      Math.max(0, this.setPieceW + (setPiece ? dt : -dt) / SET_PIECE_BLEND_SEC),
+      Math.max(0, this.setPieceW + (setPiece || star ? dt : -dt) / SET_PIECE_BLEND_SEC),
     );
     if (setPiece) this.setPieceCam = setPieceCamera(setPiece.spot, setPiece.aim, setPiece.type);
-    const flip = this.side === 'away' ? -1 : 1;
+    else if (star) this.setPieceCam = celebrationCamera(star.pos, star.facing, flip);
     const match = flip < 0 ? flipCamera(this.cam) : this.cam;
     const view =
       cameraOverride ??
       (this.setPieceW > 0 ? blendCamera(match, this.setPieceCam, this.setPieceW) : match);
+    this.view = view;
     const { pos, look } = view;
     const dolly = cameraOverride ? { y: 0, z: 0 } : this.transition.currentDollyOffset();
     this.nets.update(animDt);
