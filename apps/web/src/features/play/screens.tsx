@@ -48,6 +48,9 @@ const CONTROLS_ADVANCED: readonly ControlRow[] = [
   [{ k: 'ctrl.keeperKey' }, 'ctrl.keeperDesc', null],
   [{ k: 'ctrl.aerialKey' }, 'ctrl.aerialDesc', null],
   [{ k: 'ctrl.throwKey' }, 'ctrl.throwDesc', null],
+  [{ raw: 'Shift' }, 'ctrl.stepover', null],
+  [{ k: 'ctrl.hookKey' }, 'ctrl.hook', null],
+  [{ k: 'ctrl.rouletteKey' }, 'ctrl.roulette', null],
   [{ k: 'ctrl.aimKey' }, 'ctrl.aimDesc', null],
   [{ raw: 'Esc' }, 'ctrl.pause', 'ctrl.pause'],
 ];

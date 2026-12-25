@@ -1,6 +1,6 @@
 # Thư viện động tác trận đấu (bpy.data.actions, 30 FPS), chạy trong Blender có armature cầu thủ:
 #   exec(compile(open(r'...\build_match_actions.py', encoding='utf8').read(), 'build_match_actions', 'exec'))
-# Xong nhóm 1 (di chuyển, 01-08), nhóm 2 (rê bóng, 09-17). Mọi chuyển động tự dựng, không có dữ liệu Mixamo.
+# Nhóm 1 (di chuyển, 01-08), nhóm 2 (rê bóng, 09-17); nhóm 3-7 ở `build_match_actions_3_7.py` dùng chung phần CORE. Mọi chuyển động tự dựng, không có dữ liệu Mixamo.
 # Toạ độ trong bảng: (trái, trước, lên) của cầu thủ, mét; góc: độ; mặt nhân vật nhìn -Y.
 # Clip chạy tại chỗ: bàn chân trụ lùi đều đúng tốc độ `speed` (ghi vào action["speed"]), không trượt.
 import bpy, math
@@ -80,12 +80,67 @@ def ankle_from_ball(side, ball, pitch, yaw=0):
 # hip: dịch hông; hipr/spine/headr: (cúi, nghiêng trái, xoay trái), spine là tổng cả cột sống, headr so với ngực.
 # la/ra: (đưa tay ra trước, dang ngang, gập khuỷu, gập cổ tay); lk/rk: cổ chân; lp/rp: gót nhấc; lt/rt: ngón gập lên so với bàn; ly/ry: mũi chân xoay trái.
 STAND = dict(hip=(0, 0, 0), hipr=(0, 0, 0), spine=(0, 0, 0), headr=(0, 0, 0), la=(0, 12, 25, 0), ra=(0, 12, 25, 0),
-             lk=(.11, 0, .105), rk=(-.11, 0, .105), lp=0, rp=0, lt=0, rt=0, ly=0, ry=0)
+             lk=(.11, 0, .105), rk=(-.11, 0, .105), lp=0, rp=0, lt=0, rt=0, ly=0, ry=0,
+             # Nhóm 3-7. tw: xoay quanh trục dọc thân (lăn người). lf/rf: chân tự do trong khung hông (trọng số,
+             # đùi ra trước, dang, gập gối, duỗi mũi chân, xoay ngoài). lg/rg: tay ôm bóng ở `gp` (khung ngực, gốc là cổ).
+             # lw/rw: cổ tay chống đất (trọng số, trái, trước, lên). hold: hai tay ôm cổ chân phải. lie: ép thân sát cỏ.
+             tw=0, lf=(0, 0, 5, 5, 0, 0), rf=(0, 0, 5, 5, 0, 0), lg=0, rg=0, gp=(0, .35, 0),
+             lw=(0, 0, 0, 0), rw=(0, 0, 0, 0), hold=0, lie=0)
 def pose(base=STAND, **kw): return {**base, **kw}
+
+def joints(D, off):
+    """Vị trí mọi khớp theo góc xoay thế giới `D`."""
+    P = {}
+    for c in ORDER:
+        a = PARENT[c]; P[c] = head(c) + off if a is None else P[a] + D.get(a, D['Hips']) @ (head(c) - head(a))
+    return P
+
+def leg_free(pel, S, sg, v):
+    _, flex, abd, knee, point, out = v; b = math.radians(abd)
+    d = lambda a: pel @ B((sg * math.sin(b), math.sin(math.radians(a)) * math.cos(b), -math.cos(math.radians(a)) * math.cos(b)))
+    thigh = d(flex); ax = pel @ B((1, 0, 0)); ax = (ax - thigh * ax.dot(thigh)).normalized()    # bản lề gối vuông góc với đùi
+    shin = Quaternion(ax, math.radians(knee)) @ thigh; tw = Quaternion(thigh, -sg * math.radians(out))
+    U = tw @ aim(pel, S + 'UpLeg', S + 'Leg', thigh); L = aim(U, S + 'Leg', S + 'Foot', tw @ shin); F = L @ rot(point)
+    return U, L, F, F
+
+def arm_reach(D, P, S, wrist, hand, palm, pole, w):
+    """Tay với tới `wrist`, bàn tay chỉ hướng `hand`, lòng tay nhìn `palm`; trộn trọng số `w`."""
+    s = P[S + 'Arm']; v = wrist - s; L1 = (head(S + 'ForeArm') - head(S + 'Arm')).length; L2 = (head(S + 'Hand') - head(S + 'ForeArm')).length
+    dist = min(v.length, (L1 + L2) * .995); v.normalize(); pole = (pole - v * pole.dot(v)).normalized()
+    c = max(-1, min(1, (L1**2 + dist**2 - L2**2) / (2 * L1 * dist))); elbow = s + v * L1 * c + pole * L1 * math.sqrt(1 - c * c)
+    A = aim(D.get(S + 'Shoulder', D['Hips']), S + 'Arm', S + 'ForeArm', (elbow - s).normalized())
+    F = aim(A, S + 'ForeArm', S + 'Hand', (s + v * dist - elbow).normalized())
+    H = (F @ (head(S + 'Hand') - head(S + 'ForeArm'))).normalized().rotation_difference(hand) @ F
+    n = H @ Vector((0, 0, -1)); n = (n - hand * n.dot(hand)).normalized(); m = (palm - hand * palm.dot(hand)).normalized()
+    mid = math.radians(-100 if S == 'Left' else 100)                      # tay lật ngửa tới ~250°, không lật ngược qua phía kia
+    a = mid + (math.atan2(hand.dot(n.cross(m)), n.dot(m)) - mid + math.pi) % math.tau - math.pi; a *= w; H = Quaternion(hand, a) @ H
+    F = Quaternion((s + v * dist - elbow).normalized(), a * .5) @ F         # cẳng tay chia nửa góc vặn
+    for c, q in (('Arm', A), ('ForeArm', F), ('Hand', H)): D[S + c] = D[S + c].slerp(q, w)
+
+def held(k, D, P):
+    """Tâm bóng đang ôm trong tay."""
+    c = next(c for c in ('Spine2', 'Spine1', 'Spine') if c in D)
+    return P['Neck'] + D[c] @ B(k['gp'])
+
+def reach_arms(k, D, off):
+    P = joints(D, off); q = D[next(c for c in ('Spine2', 'Spine1', 'Spine') if c in D)]; both = min(1, k['lg'], k['rg'])
+    for S, sg, g, sup in (('Left', 1, 'lg', 'lw'), ('Right', -1, 'rg', 'rw')):
+        if k[g] > .01:
+            c = held(k, D, P); n = q @ B((sg * .82, -.55, -.1)).normalized().lerp(B((0, -.75, -.65)).normalized(), 1 - both).normalized()
+            palm = c + n * (BALL_R + .025); h = palm - P[S + 'Arm']; h = (h - n * h.dot(n)).normalized()
+            arm_reach(D, P, S, palm - h * .09, h, -n, q @ B((sg, 0, -.7)), min(1, k[g]))
+        if k[sup][0] > .01:
+            w = B(k[sup][1:]); h = w - P[S + 'Arm']; h.z = 0; h = (h.normalized() + D['Hips'] @ B((0, 0, .3))); h.z = 0
+            arm_reach(D, P, S, w, h.normalized(), Vector((0, 0, -1)), q @ B((sg, -.6, .2)), min(1, k[sup][0]))
+        if k['hold'] > .01:
+            a, b = P['RightLeg'], P['RightFoot']; t = b.lerp(a, .06 if sg > 0 else .30); ax = (a - b).normalized()
+            n = (P[S + 'Arm'] - t); n = (n - ax * n.dot(ax)).normalized(); side = ax.cross(n) * (1 if ax.cross(n).dot(q @ B((sg, 0, 0))) > 0 else -1)
+            n = (n + side).normalized(); h = ((t - P[S + 'Arm']).normalized() - side * .3).normalized(); h = (h - n * h.dot(n)).normalized()
+            arm_reach(D, P, S, t + n * .07 - h * .08, h, -n, q @ B((sg, 0, -.7)), min(1, k['hold']))
 
 def solve(k):
     """Tư thế → ({xương: xoay thế giới so với tư thế nghỉ}, dịch hông, độ hụt chân với không tới (m))."""
-    D = {'Hips': rot(*k['hipr'])}
+    D = {'Hips': rot(*k['hipr']) @ rot(0, 0, k['tw'])}
     spines = [c for c in ('Spine', 'Spine1', 'Spine2') if c in MAP]
     q = D['Hips']; step = rot(*(x / len(spines) for x in k['spine']))
     for c in spines: q = q @ step; D[c] = q
@@ -105,7 +160,8 @@ def solve(k):
     for S, a, p, t, y, sg in (('Left', 'lk', 'lp', 'lt', 'ly', 1), ('Right', 'rk', 'rp', 'rt', 'ry', -1)):
         h = head('Hips') + off + pel @ (head(S + 'UpLeg') - head('Hips'))
         L1 = (head(S + 'Leg') - head(S + 'UpLeg')).length; L2 = (head(S + 'Foot') - head(S + 'Leg')).length
-        v = B(k[a]) - h; dist = min(v.length, (L1 + L2) * .998); miss = max(miss, v.length - dist); v.normalize()
+        free = k['lf' if S == 'Left' else 'rf']
+        v = B(k[a]) - h; dist = min(v.length, (L1 + L2) * .998); miss = max(miss, (v.length - dist) * (free[0] < .01)); v.normalize()
         yaw = rot(0, 0, (k['hipr'][2] + k[y]) / 2)      # gối nhìn giữa hướng hông và mũi chân
         pole = yaw @ B((.10 * sg, 1, .15)); pole = (pole - v * pole.dot(v)).normalized()
         c = max(-1, min(1, (L1**2 + dist**2 - L2**2) / (2 * L1 * dist)))
@@ -113,6 +169,9 @@ def solve(k):
         D[S + 'UpLeg'] = aim(yaw.slerp(pel, .5), S + 'UpLeg', S + 'Leg', (knee - h).normalized())
         D[S + 'Leg'] = aim(D[S + 'UpLeg'], S + 'Leg', S + 'Foot', (h + v * dist - knee).normalized())
         D[S + 'Foot'] = rot(k[p], 0, k[y]); D[S + 'ToeBase'] = rot(k[p] - k[t], 0, k[y])
+        if free[0] > .01:
+            for c, q in zip(('UpLeg', 'Leg', 'Foot', 'ToeBase'), leg_free(pel, S, sg, free)): D[S + c] = D[S + c].slerp(q, min(1, free[0]))
+    if max(k['lg'], k['rg'], k['lw'][0], k['rw'][0], k['hold']) > .01: reach_arms(k, D, off)
     return D, off, miss
 
 # ============ CORE: ghi keyframe ============
@@ -133,7 +192,7 @@ def set_rotation(pb, q, frame, prev):
         prev[pb.name] = e; pb.rotation_euler = e; path = 'rotation_euler'
     pb.keyframe_insert(path, frame=frame, group=pb.name)
 
-def bake(name, n, pose_at, loop, body_step=2, speed=0, linear=()):
+def bake(name, n, pose_at, loop, body_step=2, speed=0, linear=(), fist=None):
     """`pose_at(f)` cho f = 0..n → action `name`, khung 1..n+1 (loop: khung n+1 trùng khung 1).
     Hông + chân ghi mọi khung (IK), thân trên mỗi `body_step` khung. `linear`: khung chân trụ miết đất đều."""
     if old := bpy.data.actions.get(name): bpy.data.actions.remove(old)
@@ -156,7 +215,9 @@ def bake(name, n, pose_at, loop, body_step=2, speed=0, linear=()):
     for f in FINGERS:
         pb = rig.pose.bones[f]; r = (R0 @ pb.bone.matrix_local.to_quaternion()).normalized()
         sg = 1 if (MW @ pb.bone.head_local).x > 0 else -1
-        set_rotation(pb, r.inverted() @ Quaternion((0, sg, 0), math.radians(28)) @ r, 1, prev)
+        curl = lambda a: r.inverted() @ Quaternion((0, sg, 0), math.radians(a)) @ r
+        for t, a in ((1, 40), (fist[0] + 1, 40), (fist[0] + 5, 78), (fist[1] - 3, 78), (fist[1] + 1, 40)) if fist else ((1, 40),):
+            set_rotation(pb, curl(a), t, prev)
     for fc in fcurves(act):
         for kp in fc.keyframe_points:
             kp.interpolation = 'BEZIER'; kp.handle_left_type = kp.handle_right_type = 'AUTO_CLAMPED'
@@ -199,7 +260,7 @@ def key_ball(name, n, ball_at, loop=False, speed=0):
     act = ad.action = bpy.data.actions.new(name); act.use_fake_user = True
     P = [B(ball_at(f % n if loop else f)) for f in range(n + 1)]; step = Vector((0, -speed / FPS, 0))
     turn, k = Quaternion(), 1
-    if loop:                                                             # làm tròn số vòng lăn để nối khít
+    if loop and speed:                                                   # làm tròn số vòng lăn để nối khít
         a = speed / FPS * n / BALL_R; k = max(1, round(a / math.tau)) * math.tau / a
     for f, p in enumerate(P):
         if f:
@@ -334,15 +395,17 @@ def mirror(keys):
     flip = lambda v: (v[0], -v[1], -v[2])
     side = lambda v: (-v[0], v[1], v[2])
     return [(f, dict(hip=side(p['hip']), hipr=flip(p['hipr']), spine=flip(p['spine']), headr=flip(p['headr']), la=p['ra'], ra=p['la'],
-                     lk=side(p['rk']), rk=side(p['lk']), lp=p['rp'], rp=p['lp'], lt=p['rt'], rt=p['lt'], ly=-p['ry'], ry=-p['ly'])) for f, p in keys]
+                     lk=side(p['rk']), rk=side(p['lk']), lp=p['rp'], rp=p['lp'], lt=p['rt'], rt=p['lt'], ly=-p['ry'], ry=-p['ly'],
+                     tw=-p['tw'], lf=p['rf'], rf=p['lf'], lg=p['rg'], rg=p['lg'], gp=side(p['gp']), lie=p['lie'], hold=p['hold'],
+                     lw=(p['rw'][0], *side(p['rw'][1:])), rw=(p['lw'][0], *side(p['lw'][1:])))) for f, p in keys]
 
 def pivot():
     """Phanh gấp rồi quay trái 180°: chân phải cắm phía trước, trụ xoay tại chỗ, đạp ngược lại."""
     return footwork([
-        (0, pose(hip=(0, 0, -.05), hipr=(8, 0, 8), spine=(10, 0, -14), headr=(-12, 0, 5), la=(28, 12, 90, 0), ra=(-40, 12, 80, 0),
-                 **fl(.08, -.30, 40, 0), **fr(-.09, .44, -5, 0, .20))),
+        (0, pose(hip=(0, -.36, -.05), hipr=(8, 0, 8), spine=(10, 0, -14), headr=(-12, 0, 5), la=(28, 12, 90, 0), ra=(-40, 12, 80, 0),
+                 **fl(.08, -.66, 40, 0), **fr(-.09, .08, -5, 0, .20))),
         (4, pose(hip=(0, -.08, -.09), hipr=(-6, 0, 0), spine=(-4, 0, 0), headr=(4, 0, 0), la=(30, 45, 55, 0), ra=(10, 50, 50, 0),
-                 **fl(.12, -.05, 20, 0, .08), **fr(-.13, .46, -18, 10))),
+                 **fl(.12, -.30, 40, 0, .10), **fr(-.13, .46, -18, 10))),
         (7, pose(hip=(0, .06, -.18), hipr=(-4, 3, 15), spine=(4, 0, 6), headr=(0, 0, 14), la=(18, 62, 45, 0), ra=(24, 60, 45, 0),
                  **fl(.20, .02, 5, 20), **fr(-.13, .46, 0, 35))),
         (11, pose(hip=(-.01, .12, -.18), hipr=(6, 8, 65), spine=(10, 0, 22), headr=(-6, 0, 28), la=(-20, 66, 50, 0), ra=(48, 50, 55, 0),
@@ -357,7 +420,7 @@ def pivot():
                   **fl(-.10, -.34, 14, 180), **fr(.08, -.40, 35, 180, .27))),
         (27, pose(hip=(0, -.57, -.07), hipr=(14, 0, 172), spine=(15, 0, 16), headr=(-20, 0, -8), la=(38, 12, 95, 0), ra=(-44, 12, 85, 0),
                   **fl(-.10, -.34, 42, 180), **fr(.08, -1.02, 5, 180, .25))),
-    ], ends=0)
+    ])
 
 LOCOMOTION = {
     '02_Walk_Tactical': (36, WALK), '03_Jog_Positioning': (24, JOG), '04_Sprint_FullSpeed': (16, SPRINT),
@@ -381,7 +444,7 @@ def chest(k):
     """Tâm bóng khi tựa trước ngực."""
     D, off, _ = solve(k); p = head('Hips') + off; chain = [c for c in ('Hips', 'Spine', 'Spine1', 'Spine2') if c in MAP]
     for a, b in zip(chain, chain[1:]): p = p + D[a] @ (head(b) - head(a))
-    p = p + D[chain[-1]] @ B((0, .13 + BALL_R, .10))
+    p = p + D[chain[-1]] @ B((0, .175 + BALL_R, .03))
     return Vector((p.x, -p.y, p.z))
 
 def ball_track(at, keys):
@@ -404,10 +467,10 @@ def ball_track(at, keys):
         return p
     return ball
 
-def dribble(at, n, touches, out, side=.03):
+def dribble(at, n, touches, out, side=.07):
     """Bóng trong clip lặp: mỗi lần chạm [(khung, chân)] đẩy bóng vọt lên trước `out` m rồi người đuổi kịp."""
     def spot(f, S):
-        j, _ = toe_joint(at(f), S); return Vector((side if S == 'Left' else -side, j.y + BALL_R + .085, BALL_R))
+        j, _ = toe_joint(at(f), S); return Vector((side if S == 'Left' else -side, j.y + BALL_R + .026, BALL_R))
     def ball(f):
         past = [(f - t) % n for t, _ in touches]; i = past.index(min(past)); (f0, S0), (f1, S1) = touches[i], touches[(i + 1) % len(touches)]
         t = past[i] / ((f1 - f0) % n or n); a, b = spot(f0, S0), spot(f1, S1)
@@ -471,7 +534,7 @@ def cut(side):
 
 HOOK = [
     (0, RUN),
-    (4, pose(hip=(.01, .40, -.08), hipr=(2, 2, -12), spine=(6, 0, 14), headr=(20, 0, 0), la=(40, 50, 40, 0), ra=(-40, 36, 45, 0),
+    (4, pose(hip=(.01, .40, -.08), hipr=(2, 2, -12), spine=(6, 0, 14), headr=(20, 0, 0), la=(40, 50, 40, 0), ra=(-22, 36, 45, 0),
              **fl(.17, .64, -8, 5), **fr(-.13, -.02, 68, 0, .28))),
     (7, pose(hip=(.02, .54, -.12), hipr=(4, 0, 0), spine=(10, -2, 4), headr=(20, 0, 0), la=(20, 58, 40, 0), ra=(-20, 50, 45, 0),
              **fl(.17, .64, 0, 5), **fr(-.07, .56, 34, 12, .07))),
@@ -492,7 +555,7 @@ def outside_hook():
 
 CRUYFF = [
     (0, RUN),
-    (4, pose(hip=(.02, .34, -.08), hipr=(0, 2, -14), spine=(4, 0, 16), headr=(20, 0, 0), la=(46, 50, 35, 0), ra=(-44, 36, 40, 0),
+    (4, pose(hip=(.02, .34, -.08), hipr=(0, 2, -14), spine=(4, 0, 16), headr=(20, 0, 0), la=(46, 50, 35, 0), ra=(-24, 36, 40, 0),
              **fl(.235, .60, -6, 5), **fr(-.13, -.06, 70, 0, .30))),
     (8, pose(hip=(.04, .52, -.11), hipr=(4, 2, 6), spine=(10, 0, -2), headr=(22, 0, 0), la=(10, 60, 40, 0), ra=(4, 50, 45, 0),
              **fl(.235, .60, 0, 10), **fr(-.21, .80, 24, 25, .19))),
@@ -555,6 +618,8 @@ ROULETTE = [
                 **fl(.18, .40, 24, 105), **fr(.09, .72, 6, 115, .20))),
     (12, pose(hip=(.04, .60, -.13), hipr=(8, 0, 146), spine=(12, 0, 16), headr=(12, 0, 20), la=(-20, 58, 50, 0), ra=(20, 60, 50, 0),
               **fl(.18, .40, 34, 130), **fr(.18, .86, 4, 160))),
+    (13.5, pose(hip=(.03, .67, -.13), hipr=(8, -2, 180), spine=(12, 0, 16), headr=(13, 0, 21), la=(-5, 58, 50, 0), ra=(3, 61, 50, 0),
+                **fl(0, .42, 20, 168, SOLE + .06), **fr(.18, .86, 8, 188))),
     (15, pose(hip=(.02, .74, -.13), hipr=(8, -4, 214), spine=(12, 0, 16), headr=(14, 0, 22), la=(10, 58, 50, 0), ra=(-14, 62, 50, 0),
               **fl(-.22, .56, 4, 205, SOLE), **fr(.18, .86, 12, 215))),
     (19, pose(hip=(-.02, .92, -.12), hipr=(8, -4, 288), spine=(12, 0, 14), headr=(12, 0, 16), la=(16, 50, 55, 0), ra=(-22, 54, 55, 0),
@@ -573,7 +638,7 @@ def roulette():
     return trick(33, ROULETTE, [(0, (-.05, .64, BALL_R)), (6, a), (9, a), (15, b), (19, b), (33, (0, 3.0, BALL_R))],
                  {('Right', f) for f in range(6, 10)} | {('Left', f) for f in range(15, 20)})
 
-FT = ('Right', (0, .05), .155)                                            # bóng nằm trên mu bàn chân
+FT = ('Right', (0, .10), .15)                                             # bóng nằm trên mu bàn chân
 CHEST_DROP = [
     (0, pose(hip=(0, .02, -.04), hipr=(4, 0, 0), spine=(4, 0, 0), headr=(-30, 0, 0), la=(6, 20, 35, 0), ra=(6, 20, 35, 0),
              **fl(.15, .14, 2, 8), **fr(-.15, .10, 2, -8))),
@@ -592,14 +657,14 @@ CHEST_DROP = [
     (22, pose(hip=(.05, -.03, -.10), hipr=(4, 3, -2), spine=(8, 0, 2), headr=(26, 0, 0), la=(16, 50, 50, 0), ra=(4, 50, 50, 0),
               **fl(.15, .14, 0, 8), **fr(-.18, -.18, 28, -18))),
     (25, pose(hip=(.10, .04, -.08), hipr=(4, 5, 2), spine=(14, -2, 0), headr=(24, 0, 0), la=(10, 48, 48, 0), ra=(-8, 46, 48, 0),
-              **fl(.15, .14, 0, 8), **fr(-.07, .28, 10, -6, .24))),
+              **fl(.15, .14, 0, 8), **fr(-.10, .50, 0, -6, .07))),
     (28, pose(hip=(.08, .06, -.09), hipr=(6, 3, 2), spine=(14, 0, 0), headr=(24, 0, 0), la=(6, 38, 46, 0), ra=(0, 38, 46, 0),
-              **fl(.15, .14, 2, 8), **fr(-.08, .30, 6, -6, .07))),
+              **fl(.15, .14, 2, 8), **fr(-.10, .50, 2, -6, .03))),
     (31, pose(hip=(.03, .12, -.08), hipr=(8, 0, 2), spine=(12, 0, -2), headr=(20, 0, 0), la=(6, 28, 48, 0), ra=(4, 28, 48, 0),
               **fl(.15, .14, 8, 8), **fr(-.10, .24, 2, -6))),
 ]
 def chest_drop():
-    return trick(31, CHEST_DROP, [(0, (0, 4.6, 2.2)), (16, 'chest'), (19, 'chest'), (26, FT), (28, FT), (31, (-.08, .52, BALL_R))], {('Right', 26), ('Right', 28)})
+    return trick(31, CHEST_DROP, [(0, (0, 4.6, 2.2)), (16, 'chest'), (19, 'chest'), (26, FT), (28, FT), (31, (-.08, .72, BALL_R))], {('Right', 26), ('Right', 28)})
 
 DRIBBLING = {
     '09_Dribble_Slow_CloseControl': slow_dribble, '10_Dribble_Fast_SpeedKnock': speed_knock,
@@ -641,7 +706,7 @@ def verify(act, contacts=None, speed=0, direction=(0, 1)):
     assert slide < .006 and low > -.012, act.name
 
 LEG_R = {'UpLeg': .07, 'Leg': .05, 'Foot': .045}                          # bán kính đùi, ống chân, bàn chân (m)
-def verify_legs(act):
+def verify_legs(act, cross_max=.05):
     """Hai chân không xuyên nhau (hở > 1 cm giữa đùi dưới / ống / bàn chân) và không bắt chéo chữ X (< 5 cm theo hướng hông)."""
     sc = bpy.context.scene; rig.animation_data.action = act; low, cross = (9, 0), (-9, 0)
     at = lambda c, end='head': rig.matrix_world @ getattr(rig.pose.bones[MAP[c]], end)
@@ -658,8 +723,8 @@ def verify_legs(act):
                 if m == n == 'UpLeg': continue
                 g = min(min(near(a.lerp(b, i / 8), c, d), near(c.lerp(d, i / 8), a, b)) for i in range(9)) - LEG_R[m] - LEG_R[n]
                 low = min(low, (g, f))
-    print(f"  hai chân hở ít nhất {low[0]*100:.1f} cm (khung {low[1]}){'' if low[0] > .01 and cross[0] < .05 else '   <-- LỒNG CHÂN'}; bắt chéo nhiều nhất {max(0, cross[0])*100:.0f} cm (khung {cross[1]})")
-    return low[0] > .01 and cross[0] < .05
+    print(f"  hai chân hở ít nhất {low[0]*100:.1f} cm (khung {low[1]}){'' if low[0] > .01 and cross[0] < cross_max else '   <-- LỒNG CHÂN'}; bắt chéo nhiều nhất {max(0, cross[0])*100:.0f} cm (khung {cross[1]})")
+    return low[0] > .01 and cross[0] < cross_max
 
 def verify_ball(act, ball_act, touch):
     """Khoảng cách tâm bóng tới trục bàn chân: khung chạm phải sát da giày, khung khác không được xuyên."""

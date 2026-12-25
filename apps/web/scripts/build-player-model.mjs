@@ -33,6 +33,8 @@ const OUT = join(root, 'apps', 'web', 'public', 'models', 'player.glb');
 /** Lưới cầu thủ dựng bằng Blender (F8, `assets-src/player-mesh/build_*.py`); thiếu thì dùng lưới Y Bot. */
 const MESH_SRC = join(root, 'assets-src', 'player-mesh', 'player-mesh.glb');
 const CELEBRATIONS = join(root, 'assets-src', 'player-mesh', 'celebrations.json');
+/** Động tác tự dựng 09–41 (`export_match_actions.py`). */
+const MATCH_ACTIONS = join(root, 'assets-src', 'player-mesh', 'match-actions.json');
 /**
  * Slot vật liệu trong Blender → số vùng tô màu (`REGION` ở `src/game/render/kit.ts`; 6 = mắt, màu cố
  * định ở `playerModel.ts`). Ghi vào thuộc tính `aRegion` (= vùng + 1; 0 = không có, web đoán theo độ
@@ -115,6 +117,25 @@ const FOOTED = {
   knee_trap: 'left',
   knee_trap_alt: 'right',
 };
+/** Clip Blender (chân phải) cần thêm bản lật gương `_l`; khớp `FOOTED_CLIPS` ở web. */
+const BLENDER_FOOTED = new Set([
+  'cut',
+  'cruyff',
+  'skill_stepover',
+  'skill_hook',
+  'skill_roulette',
+  'chest',
+  'pass_short',
+  'pass_long',
+  'cross',
+  'backheel',
+  'shot_power',
+  'shot_finesse',
+  'volley',
+  'bicycle',
+  'poke',
+  'tackle_slide',
+]);
 
 /**
  * Clip lật gương từ clip khác (không có bản đối xứng trong gói). Clip quay chỉ tải một bên
@@ -398,6 +419,8 @@ async function useBlenderMesh(character) {
 const clips = [];
 /** Tốc độ bước của clip di chuyển, ghi vào `extras` của GLB (web đọc ở `playerModel.ts`). */
 const clipSpeeds = {};
+/** Động tác có xoay người và bóng đi theo clip: đường xoay + đường bóng (cũng nằm trong `extras`). */
+const tricks = {};
 function addClip(name, path) {
   const clip = loadFbx(path).animations[0];
   clip.name = name;
@@ -467,15 +490,15 @@ character.traverse(
 );
 
 /**
- * Clip ăn mừng dựng trong Blender (F17, `build_celebrations.py`): file ghi góc xoay **thế giới** của
+ * Clip dựng trong Blender (ăn mừng F17, động tác trận đấu F20/F21): file ghi góc xoay **thế giới** của
  * từng xương so với tư thế nghỉ → đổi sang góc cục bộ của khung xương FBX (đang ở tư thế nghỉ).
  */
-function addCelebrations(path) {
+function addBlenderClips(path) {
   character.updateMatrixWorld(true);
   const world = (o) => o.getWorldQuaternion(new THREE.Quaternion());
   const delta = new THREE.Quaternion();
   const local = new THREE.Quaternion();
-  for (const [name, { fps, frames, hips, bones, curl }] of Object.entries(
+  for (const [name, { fps, frames, hips, bones, curl, speed, yaw, ball, angle }] of Object.entries(
     JSON.parse(readFileSync(path, 'utf8')),
   )) {
     const times = Array.from({ length: frames }, (_, i) => i / fps);
@@ -493,7 +516,7 @@ function addCelebrations(path) {
       }
       return new THREE.QuaternionKeyframeTrack(`${node.name}.quaternion`, times, v);
     });
-    for (const f of fingers) {
+    for (const f of curl ? fingers : []) {
       const c = curl[f.name.includes('Left') ? 'Left' : 'Right'];
       const v = times.flatMap((_, i) =>
         fingerCurl(f, c[i * 2 + Number(f.name.includes('Index'))]).toArray(),
@@ -503,11 +526,21 @@ function addCelebrations(path) {
     const root = character.getObjectByName('mixamorigHips');
     const pos = hips.map((m, i) => root.position.getComponent(i % 3) + m * 100);
     tracks.push(new THREE.VectorKeyframeTrack(`${root.name}.position`, times, pos));
-    clips.push(new THREE.AnimationClip(name, times.at(-1), tracks));
+    const clip = new THREE.AnimationClip(name, times.at(-1), tracks);
+    clips.push(clip);
+    if (speed) clipSpeeds[name] = speed;
+    // Có xoay người: web tự xoay model theo `yaw` và đặt bóng theo `ball`.
+    if (yaw) tricks[name] = { fps, angle, yaw, ball };
+    if (name.endsWith('_left') || name.endsWith('_right')) {
+      const other = name.endsWith('_left') ? 'right' : 'left';
+      clips.push(mirrorClip(clip, name.replace(/(left|right)$/, other)));
+    } else if (BLENDER_FOOTED.has(name)) clips.push(mirrorClip(clip, `${name}_l`));
   }
 }
-if (existsSync(CELEBRATIONS)) addCelebrations(CELEBRATIONS);
-else console.warn(`Không có ${CELEBRATIONS}: bỏ các dáng ăn mừng dựng bằng Blender.`);
+for (const path of [CELEBRATIONS, MATCH_ACTIONS]) {
+  if (existsSync(path)) addBlenderClips(path);
+  else console.warn(`Không có ${path}: bỏ các động tác dựng bằng Blender trong đó.`);
+}
 
 if (existsSync(MESH_SRC)) await useBlenderMesh(character);
 else console.warn(`Không có ${MESH_SRC}: dùng lưới Y Bot.`);
@@ -520,7 +553,7 @@ fingers.forEach((f, i) => f.quaternion.copy(relaxed[i]));
 // Mixamo dùng cm; bọc ngoài một nhóm thu nhỏ 0,01 để model cao ~1,8 m.
 const scene = new THREE.Group();
 scene.name = 'Player';
-scene.userData = { clipSpeeds };
+scene.userData = { clipSpeeds, tricks };
 character.scale.setScalar(0.01);
 scene.add(character);
 scene.updateMatrixWorld(true);

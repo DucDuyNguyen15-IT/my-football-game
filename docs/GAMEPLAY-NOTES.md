@@ -509,16 +509,36 @@ Clip quay người và clip đỡ bóng nhả ngay khi người đã chạy nhan
 
 ### 32. Động tác kỹ thuật bằng Shift, theo sao kỹ thuật (F21)
 
-**Hành vi:** đang dẫn bóng trong bóng sống, bấm Shift (`adjust`): không bấm hướng / hướng tới = đảo chân (2★), sang bên = gảy má ngoài (3★), ngược lại = roulette (4★). Thiếu sao thì không có gì xảy ra. Nửa đầu động tác chạy chậm lại theo hướng cũ, tới `cutAt` thì bẻ sang hướng ra và bứt tốc. Trong khoảng `safe`, cú tắc đứng hụt, trừ khi người tắc đứng ngay trên hướng ra (~37°) hoặc động tác bị hỏng. Hỏng thì bóng văng về hướng ra thành bóng tự do. Dư sao: ngắn hơn 8% mỗi sao và ít hỏng hơn; Rê bóng cao cũng bớt hỏng. Xong phải chờ 1,5 s; 0,4 s đầu bẻ hướng không tuột bóng.
+**Hành vi:** đang dẫn bóng trong bóng sống, bấm Shift (`adjust`): không bấm hướng / hướng tới = đảo chân (2★), sang bên = gảy má ngoài (3★), ngược lại = roulette (4★). Thiếu sao thì động tác không chạy, bóng vẫn ở chân, trên đầu cầu thủ hiện "Cần x★" ~1,2 s. Nửa đầu động tác chạy chậm lại theo hướng cũ, tới `cutAt` thì bẻ sang hướng ra và bứt tốc. Trong khoảng `safe`, cú tắc đứng hụt, trừ khi người tắc đứng ngay trên hướng ra (~37°) hoặc động tác bị hỏng. Hỏng thì bóng văng về hướng ra thành bóng tự do. Dư sao: ngắn hơn 8% mỗi sao và ít hỏng hơn; Rê bóng cao cũng bớt hỏng. Xong phải chờ 1,5 s; 0,4 s đầu bẻ hướng không tuột bóng.
 Máy làm khi có đối thủ chặn trước mặt 1,2–2,6 m, xác suất theo sao, roll cố định theo lượt cầm bóng.
 
 **Code:** `packages/sim/src/actions/skill.ts`, `match.ts` (`trySkill`, `failing`, `turnSafe`, bước 2c tắc đứng), `types.ts` (`SkillMove`, `MatchState.skill`, `skillCooldown`).
 
-**Hằng số chỉnh:** bảng `SKILLS`, `SKILL_FASTER_PER_STAR` 0,08, `SKILL_FAIL_BASE` 0,22 (−0,08 mỗi sao dư, −0,004 mỗi điểm Rê trên 70, kẹp 0,02–0,4), `SKILL_COOLDOWN_TICKS` 90, `SKILL_GRACE_TICKS` 24, `AI_SKILL_RANGE`, `AI_SKILL_RATE_PER_STAR` 0,12.
+**Hằng số chỉnh:** bảng `SKILLS`, `SKILL_FASTER_PER_STAR` 0,08, `SKILL_FAIL_BASE` 0,22 (−0,08 mỗi sao dư, −0,004 mỗi điểm Rê trên 70, kẹp 0,02–0,4), `SKILL_COOLDOWN_TICKS` 90, `SKILL_GRACE_TICKS` 24, `SETUP_PACE` 0,5 (hạ từ 0,75 để chân trụ của clip bớt trượt), `AI_SKILL_RANGE`, `AI_SKILL_RATE_PER_STAR` 0,12.
 
 **Test bảo vệ:** `match.skill.test.ts`; cân bằng: `ai/balance.test.ts`.
 
 **Dễ vỡ / lưu ý:** cầu thủ không có `skillMoves` là 1★ nên không tiêu rng: golden hash và replay cũ giữ nguyên. Bóng chết xoá `skill` và `skillCooldown`. Shift lúc bóng chết vẫn là dời điểm chạm bóng.
+
+### 33. Động tác dựng bằng Blender trong trận (F20, F21)
+
+**Hành vi:** chỉ là phần hình, luật không đổi. Clip chọn theo điều sim đã làm:
+
+- Dẫn bóng: đi chậm dùng `dribble_slow`, chạy từ 4 m/s dùng `dribble_fast`, ở giữa vẫn là clip chạy nhẹ.
+- Đẩy bóng đổi hướng ≥ ~60° → `cut`; kéo bóng quay lại → `cruyff` nếu người dẫn đủ 3★, thiếu thì như cũ; bấm Shift → `skill_*`, kéo giãn vừa khít số tick của sim; bóng tới ngang ngực → `chest`.
+- Sút: bóng cao > 0,45 m → `volley`; xoáy ngang → `shot_finesse`; > 23 m/s → `shot_power`; còn lại clip cũ. Chuyền: bóng bổng → `pass_long`, đang chạy nhanh → `cross`; ngược hướng mặt → `backheel`. Đánh đầu < 1,25 m → `header_dive`, > 1,7 m → `header_jump`. Móc bóng → `bicycle`. Tắc đứng → `poke`.
+- Đứng yên: bị áp sát sau lưng → `shield`; đứng gần người có bóng của đối phương → `jockey`; thủ môn có bóng trong 28 m → `gk_set`.
+- Xoạc, ngã, đổ người, bắt bóng, ném bóng: luân phiên clip cũ và clip mới (`ALTERNATES`).
+
+Trong động tác có xoay người, model tự xoay theo đường `yaw` của clip (co theo góc sim cần) và bóng vẽ theo đường `ball` của clip; mất bóng giữa chừng thì bỏ động tác và vấp một nhịp.
+
+**Code:** `render/animation.ts` (`kickClip`, `headerClip`, `locomotionFor`), `three/playerModel.ts` (`updateTrick`, `trickBall`, `idleClipFor`, `ONE_SHOT`), `three/MatchRenderer.ts` (`carryBall`), `three/skillHint.ts`; dựng clip: `assets-src/player-mesh/build_match_actions.py`, `build_match_actions_3_7.py`, xuất bằng `export_match_actions.py` ra `match-actions.json` (không commit) rồi `pnpm assets`.
+
+**Hằng số chỉnh:** `start`/`speed` trong `ONE_SHOT` (lúc chân chạm bóng trong clip phải khớp tick bóng rời chân), `CUT_START`, `CRUYFF_START`, `TRICK_BLEND_SEC`.
+
+**Test bảo vệ:** `animation.test.ts` ("cú sút / chuyền chọn động tác…"), `playerModel.test.ts` ("động tác kỹ thuật (F21)"), `view.test.ts` (`missingSkillStars`).
+
+**Dễ vỡ / lưu ý:** sửa số khung trong Blender thì phải sửa `start` ở `ONE_SHOT`. Không nối 01–08 (đi/chạy đang dùng clip người dùng đã duyệt) và 22 (ném biên: tư thế giơ bóng canh theo clip cũ).
 
 ## Việc còn bỏ ngỏ
 

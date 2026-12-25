@@ -96,6 +96,71 @@ describe('ModelActor — ăn mừng (F17)', () => {
   });
 });
 
+describe('ModelActor — động tác kỹ thuật (F21)', () => {
+  const match = createMatch({
+    home: starterLikeTeam,
+    away: cpuEasyTeam,
+    difficulty: 'easy',
+    seed: 1,
+  });
+  const base = match.players[2]!;
+  const p = { ...base, vel: { x: 0, y: 4 }, facing: { x: 0, y: 1 }, skillMoves: 5 };
+  const model = fakeModel();
+  // Clip 1 s, xoay đều 90° sang trái, bóng luôn 0,5 m trước hướng vào.
+  const track = {
+    fps: 2,
+    angle: 90,
+    yaw: [0, 45, 90],
+    ball: [0, 0.5, 0.11, 0, 0.5, 0.11, 0, 0.5, 0.11],
+  };
+  const names = ['skill_hook', 'skill_hook_l', 'trip'];
+  const clips = new Map(model.clips);
+  for (const n of names)
+    clips.set(n, new THREE.AnimationClip(n, 1, model.clips.get('jog')!.tracks));
+  const withTricks = { ...model, clips, tricks: { skill_hook: track } };
+  const skill = {
+    playerId: p.id,
+    kind: 'hook' as const,
+    startTick: 100,
+    ticks: 30,
+    from: { x: 0, y: 1 },
+    dir: { x: 1, y: 0 },
+    fail: false,
+  };
+  const doing: MatchState = { ...match, phase: 'play', ballOwnerId: p.id, tick: 100, skill };
+  const start = () => {
+    const actor = new ModelActor(withTricks, p, new ModelMaterials());
+    actor.root.rotation.y = 0;
+    actor.update(1 / 60, p, doing, 0);
+    return actor;
+  };
+
+  it('xoay người theo clip, khớp số tick của sim, xong thì về hướng ra và trả bóng', () => {
+    const actor = start();
+    expect(actor.trickBall()).not.toBeNull();
+    for (let i = 0; i < 15; i++) actor.update(1 / 60, p, doing, Math.PI / 2);
+    expect(actor.root.rotation.y).toBeGreaterThan(Math.PI / 5);
+    expect(actor.root.rotation.y).toBeLessThan((Math.PI * 3) / 10);
+    for (let i = 0; i < 25; i++) actor.update(1 / 60, p, doing, Math.PI / 2);
+    expect(actor.trickBall()).toBeNull();
+    expect(actor.root.rotation.y).toBeCloseTo(Math.PI / 2, 1);
+  });
+
+  it('mất bóng giữa chừng thì bỏ động tác, vấp một nhịp', () => {
+    const actor = start();
+    for (let i = 0; i < 10; i++) actor.update(1 / 60, p, doing, 0);
+    actor.update(1 / 60, p, { ...doing, ballOwnerId: null, skill: null }, 0);
+    expect(actor.trickBall()).toBeNull();
+    expect(actor.clipName).toBe('stumble');
+  });
+
+  it('model cũ không có đường xoay thì giữ clip chạy', () => {
+    const actor = new ModelActor(model, p, new ModelMaterials());
+    actor.update(1 / 60, p, doing, 0);
+    expect(actor.trickBall()).toBeNull();
+  });
+});
+
 describe('ModelActor — bóng trong tay', () => {
   /** Model có xương hông + hai tay; clip `throw_in` dài 2 s, hông đi từ 0 lên 2 (hông = giây). */
   function handsModel(handGap: number): PlayerModel {

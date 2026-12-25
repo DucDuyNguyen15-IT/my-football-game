@@ -261,20 +261,45 @@ describe('animationEvents', () => {
     expect(animationEvents(prev, curr)).toEqual([{ playerId: GK, clip: 'gk_kick_l' }]);
   });
 
-  it('chạm bóng bổng: sim đánh dấu móc bóng → scissor, đánh đầu → header', () => {
+  it('chạm bóng bổng: sim đánh dấu móc bóng → bicycle, đánh đầu → header theo độ cao', () => {
     const prev = { ...base(), ballOwnerId: null, ball: { ...base().ball, z: 1.4 } };
     const touch = (t: 'scissor' | 'header') =>
       kicked(prev, {
         lastShot: { team: 'home', tick: prev.tick + 1 },
         kickLock: { playerId: ME, untilTick: prev.tick + 13, touch: t },
       });
-    expect(animationEvents(prev, touch('scissor'))[0]?.clip).toMatch(/^scissor/);
+    expect(animationEvents(prev, touch('scissor'))[0]?.clip).toMatch(/^bicycle/);
     expect(animationEvents(prev, touch('header'))[0]?.clip).toBe('header');
+    const at = (z: number) => ({ ...prev, ball: { ...prev.ball, z } });
+    expect(animationEvents(at(1.1), touch('header'))[0]?.clip).toBe('header_dive');
+    expect(animationEvents(at(2), touch('header'))[0]?.clip).toBe('header_jump');
   });
 
   it('bóng cao ngang đầu lúc chạm → header', () => {
     const prev = { ...owning(base()), ball: { ...base().ball, z: 1.5 } };
     expect(animationEvents(prev, kicked(prev))[0]?.clip).toBe('header');
+  });
+
+  it('cú sút / chuyền chọn động tác theo bóng rời chân', () => {
+    const prev = owning(base());
+    const ball = (over: object) => ({ ...prev.ball, z: 0, vz: 0, vel: v(10, 0), ...over });
+    const clip = (over: object, shot = false, from = prev) =>
+      animationEvents(
+        from,
+        kicked(from, {
+          ball: ball(over),
+          ...(shot ? { lastShot: { team: 'home' as const, tick: prev.tick + 1 } } : {}),
+        }),
+      )[0]?.clip;
+    expect(clip({ vel: v(26, 0) }, true)).toMatch(/^shot_power/);
+    expect(clip({ vel: v(18, 0) }, true)).toMatch(/^shot(_l)?$/);
+    expect(clip({ vel: v(18, 0), spin: { side: 0.6, top: 0 } }, true)).toMatch(/^shot_finesse/);
+    const high = { ...prev, ball: { ...prev.ball, z: 0.8 } };
+    expect(clip({ vel: v(20, 0) }, true, high)).toMatch(/^volley/);
+    expect(clip({ vz: 6 })).toMatch(/^pass_long/);
+    const { facing } = prev.players.find((p) => p.id === ME)!;
+    expect(clip({ vel: v(-facing.x * 8, -facing.y * 8) })).toMatch(/^backheel/);
+    expect(clip({ vel: v(facing.x * 8, facing.y * 8) })).toMatch(/^pass(_l)?$/);
   });
 
   it('thực hiện ném biên / phạt đền dùng động tác riêng', () => {
@@ -408,7 +433,7 @@ describe('animationEvents', () => {
     const events = animationEvents(prev, started);
     expect(events).toHaveLength(1);
     expect(events[0]!.playerId).toBe(ME);
-    expect(['pass', 'pass_l']).toContain(events[0]!.clip);
+    expect(['poke', 'poke_l']).toContain(events[0]!.clip);
     // Các tick sau (vẫn đang ra chân) không phát lại.
     expect(animationEvents(started, { ...started, tick: started.tick + 1 })).toEqual([]);
   });

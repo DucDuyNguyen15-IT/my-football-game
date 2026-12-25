@@ -24,6 +24,7 @@ import {
   countdownArcStep,
   countdownRing,
   lerpPos,
+  missingSkillStars,
   penaltyRing,
   penaltyRingColor,
   setPieceContact,
@@ -69,11 +70,15 @@ describe('chargeMeter', () => {
   });
 
   it('giữ D: thanh sút đầy dần tới MAX_CHARGE_TICKS', () => {
-    expect(chargeMeter({ ...none, shotChargeTicks: { home: MAX_CHARGE_TICKS / 2, away: 0 } })).toEqual({
+    expect(
+      chargeMeter({ ...none, shotChargeTicks: { home: MAX_CHARGE_TICKS / 2, away: 0 } }),
+    ).toEqual({
       kind: 'shot',
       fill: 0.5,
     });
-    expect(chargeMeter({ ...none, shotChargeTicks: { home: MAX_CHARGE_TICKS * 2, away: 0 } })?.fill).toBe(1);
+    expect(
+      chargeMeter({ ...none, shotChargeTicks: { home: MAX_CHARGE_TICKS * 2, away: 0 } })?.fill,
+    ).toBe(1);
   });
 
   it('giữ S/A: thanh chuyền theo số tick đã giữ', () => {
@@ -83,7 +88,10 @@ describe('chargeMeter', () => {
       dir: { x: 1, y: 0 },
       through: false,
     };
-    expect(chargeMeter({ ...none, passCharge: { home: passCharge, away: null } })).toEqual({ kind: 'lob', fill: 0.25 });
+    expect(chargeMeter({ ...none, passCharge: { home: passCharge, away: null } })).toEqual({
+      kind: 'lob',
+      fill: 0.25,
+    });
   });
 
   it('giữ W / Q+W: thanh chọc khe (màu riêng), cùng nhịp đầy như chuyền', () => {
@@ -93,7 +101,10 @@ describe('chargeMeter', () => {
       dir: { x: 1, y: 0 },
       through: true,
     };
-    expect(chargeMeter({ ...none, passCharge: { home: passCharge, away: null } })).toEqual({ kind: 'through', fill: 0.5 });
+    expect(chargeMeter({ ...none, passCharge: { home: passCharge, away: null } })).toEqual({
+      kind: 'through',
+      fill: 0.5,
+    });
   });
 });
 
@@ -160,7 +171,10 @@ describe('countdownRing', () => {
   });
 
   it('hết hạn (thủ môn đang lấy đà phát bóng hộ): 0 giây, cả vòng đen', () => {
-    const ring = countdownRing({ actionDeadline: { home: keeper, away: null }, tick: keeper.deadlineTick + 20 })!;
+    const ring = countdownRing({
+      actionDeadline: { home: keeper, away: null },
+      tick: keeper.deadlineTick + 20,
+    })!;
     expect(ring).toMatchObject({ seconds: 0, elapsed: 1 });
     expect(countdownArcStep(ring.elapsed)).toBe(COUNTDOWN_ARC_STEPS);
   });
@@ -224,6 +238,35 @@ describe('điểm chạm tình huống cố định', () => {
     expect(setPieceContact({ restart: restart('free_kick', 'away'), autopilot: false })).toBeNull();
     expect(setPieceContact({ restart: restart('free_kick', 'home'), autopilot: true })).toBeNull();
     expect(setPieceContact({ restart: null, autopilot: false })).toBeNull();
+  });
+});
+
+describe('missingSkillStars', () => {
+  it('báo số sao thiếu khi đang dẫn bóng bấm Shift; đủ sao hoặc không giữ bóng thì null', () => {
+    const s = createMatch({
+      home: starterLikeTeam,
+      away: cpuEasyTeam,
+      seed: 1,
+      difficulty: 'easy',
+    });
+    const id = s.controlledId.home!;
+    const state = (skillMoves: number, back: boolean, owner: string | null = id) => {
+      const players = s.players.map((p) => (p.id === id ? { ...p, skillMoves } : p));
+      const f = players.find((p) => p.id === id)!.facing;
+      const input = { ...s.input.home, adjust: true, move: back ? { x: -f.x, y: -f.y } : f };
+      return {
+        ...s,
+        phase: 'play' as const,
+        autopilot: false,
+        players,
+        ballOwnerId: owner,
+        input: { ...s.input, home: input },
+      };
+    };
+    expect(missingSkillStars(state(1, false), 'home')).toBe(2);
+    expect(missingSkillStars(state(3, true), 'home')).toBe(4);
+    expect(missingSkillStars(state(4, true), 'home')).toBeNull();
+    expect(missingSkillStars(state(1, false, null), 'home')).toBeNull();
   });
 });
 

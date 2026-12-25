@@ -7,7 +7,14 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js';
-import type { MatchState, PlayerState, TeamSide } from '@pitch/sim';
+import {
+  CRUYFF_STARS,
+  TICK_RATE,
+  skillStars,
+  type MatchState,
+  type PlayerState,
+  type TeamSide,
+} from '@pitch/sim';
 import { AVATAR_FACE_WIDTHS, avatarBuild, avatarSpec } from '@pitch/shared';
 import {
   baseClip,
@@ -23,12 +30,13 @@ import {
   type ClipSpeeds,
   type HeldBall,
   type FootedClip,
+  type TrickClip,
 } from '../render/animation';
 import type { Foot, FootContact } from '../render/dribble';
 import { KIT_REGION_BOUNDS, REGION, kitColors } from '../render/kit';
 import { COLORS } from '../render/colors';
 import { playerNumber } from '../render/view';
-import { numberTexture } from './actors';
+import { headingFromFacing, numberTexture } from './actors';
 
 export const PLAYER_MODEL_URL = '/models/player.glb';
 
@@ -37,6 +45,8 @@ export interface PlayerModel {
   clips: ReadonlyMap<string, THREE.AnimationClip>;
   /** Tốc độ bước đo lúc `pnpm assets` (extras của node `Player`); file cũ không có thì rỗng. */
   speeds: ClipSpeeds;
+  /** Đường xoay người + bóng của các động tác rê (F21); file cũ không có. */
+  tricks?: Partial<Record<TrickClip, TrickTrack>>;
 }
 
 let cached: Promise<PlayerModel | null> | null = null;
@@ -64,12 +74,15 @@ async function fetchPlayerModel(): Promise<PlayerModel | null> {
   try {
     const gltf = await new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).parseAsync(buf, '');
     let speeds: ClipSpeeds = {};
+    let tricks: PlayerModel['tricks'];
     gltf.scene.traverse((o) => {
-      const s = (o.userData as { clipSpeeds?: ClipSpeeds }).clipSpeeds;
-      if (s) speeds = s;
+      const u = o.userData as { clipSpeeds?: ClipSpeeds; tricks?: PlayerModel['tricks'] };
+      if (u.clipSpeeds) speeds = u.clipSpeeds;
+      if (u.tricks) tricks = u.tricks;
     });
     tagBodyRegions(gltf.scene);
-    return { scene: gltf.scene, clips: new Map(gltf.animations.map((a) => [a.name, a])), speeds };
+    const clips = new Map(gltf.animations.map((a) => [a.name, a]));
+    return { scene: gltf.scene, clips, speeds, tricks };
   } catch {
     return null;
   }
@@ -233,6 +246,31 @@ const ONE_SHOT: Partial<Record<ClipName, OneShot>> = {
   gk_dive_high_right: { start: 0.35, speed: 1.4, fallback: 'gk_dive_right' },
   gk_throw: { start: 0.9, speed: 1.3 },
   gk_kick: { start: 1.47, speed: 1.3 },
+  // Clip Blender: `start` = lúc chạm bóng − ~0,05 s × `speed` (sim cho bóng đi ngay lúc phát clip).
+  pass_short: { start: 0.37, speed: 1.3, fallback: 'pass' },
+  pass_long: { start: 0.5, speed: 1.2, fallback: 'pass' },
+  cross: { start: 0.37, speed: 1.2, fallback: 'pass' },
+  backheel: { start: 0.23, speed: 1.2, fallback: 'pass' },
+  shot_power: { start: 0.47, speed: 1.2, fallback: 'shot' },
+  shot_finesse: { start: 0.44, speed: 1.2, fallback: 'shot' },
+  volley: { start: 0.46, speed: 1.2, fallback: 'shot' },
+  bicycle: { start: 0.69, speed: 1.2, next: 'get_up', fallback: 'scissor' },
+  header_jump: { start: 0.59, speed: 1.2, fallback: 'header' },
+  header_dive: { start: 0.42, speed: 1.2, next: 'get_up', fallback: 'header' },
+  // Sim xử lý cú tắc đứng 0,3 s sau khi ra chân: đúng lúc mũi chân tới bóng (khung 11).
+  poke: { start: 0, speed: 1.1, fallback: 'pass' },
+  tackle_slide: { start: 0.2, speed: 1.3, fallback: 'tackle' },
+  trip_roll: { start: 0.12, speed: 1.2, next: 'get_up', fallback: 'trip' },
+  gk_catch_alt: { start: 0.2, speed: 1.1, fallback: 'gk_catch_high' },
+  gk_dive_alt_left: { start: 0.13, speed: 1.3, fallback: 'gk_dive_left' },
+  gk_dive_alt_right: { start: 0.13, speed: 1.3, fallback: 'gk_dive_right' },
+  gk_dive_high_alt_left: { start: 0.13, speed: 1.3, fallback: 'gk_dive_high_left' },
+  gk_dive_high_alt_right: { start: 0.13, speed: 1.3, fallback: 'gk_dive_high_right' },
+  gk_spread_left: { start: 0.17, speed: 1.3, fallback: 'gk_block_left' },
+  gk_spread_right: { start: 0.17, speed: 1.3, fallback: 'gk_block_right' },
+  gk_claim: { start: 0.4, speed: 1.2, fallback: 'gk_catch_leap' },
+  // Sim nhả bóng sau 0,5 s lấy đà: đúng lúc tay ném tới trước (khung 18).
+  gk_throw_alt: { start: 0.02, speed: 1.1, fallback: 'gk_throw' },
   // Clip quay (hông đã bỏ phần xoay dọc ở `pnpm assets`, web tự xoay người): phát nhanh để không trễ điều khiển.
   walk_turn_left: { start: 0, speed: 1.6 },
   walk_turn_right: { start: 0, speed: 1.6 },
@@ -279,20 +317,39 @@ const RECEIVE_CLIPS = new Set<ClipName>([
 ]);
 const FADE_SEC = 0.15;
 /** Clip có bản thay thế: phát xen kẽ để động tác lặp lại không giống hệt nhau. */
-const ALTERNATES: Partial<Record<ClipName, ClipName>> = {
-  pass: 'pass_alt',
-  pass_l: 'pass_alt_l',
-  header: 'header_alt',
-  gk_block_left: 'gk_block_alt_left',
-  gk_block_right: 'gk_block_alt_right',
+const ALTERNATES: Partial<Record<ClipName, readonly ClipName[]>> = {
+  pass: ['pass_alt', 'pass_short'],
+  pass_l: ['pass_alt_l', 'pass_short_l'],
+  header: ['header_alt'],
+  tackle: ['tackle_slide'],
+  tackle_l: ['tackle_slide_l'],
+  trip: ['trip_roll'],
+  gk_block_left: ['gk_block_alt_left'],
+  gk_block_right: ['gk_block_alt_right'],
+  gk_catch_high: ['gk_catch_alt'],
+  gk_catch_leap: ['gk_claim'],
+  gk_dive_left: ['gk_dive_alt_left'],
+  gk_dive_right: ['gk_dive_alt_right'],
+  gk_dive_high_left: ['gk_dive_high_alt_left'],
+  gk_dive_high_right: ['gk_dive_high_alt_right'],
+  gk_throw: ['gk_throw_alt'],
 };
 /** Tốc độ phát clip một lần dao động ±chừng này (tỉ lệ) giữa các lần. */
 const SPEED_JITTER = 0.08;
 /** Clip nằm sân: sim đã cho chạy lại (hết khoá, bóng sống) mà còn phát thì cắt về chạy. */
-const GROUNDED = new Set<ClipName>(['tackle', 'trip', 'get_up']);
+const GROUNDED = new Set<ClipName>([
+  'tackle',
+  'tackle_slide',
+  'trip',
+  'trip_roll',
+  'get_up',
+  'volley',
+  'bicycle',
+  'header_dive',
+]);
 const MOVING_SPEED = 1;
 /** Clip chạy tiến (cùng kiểu chu kỳ bước): đổi qua lại thì giữ pha. */
-const STRIDE = new Set<ClipName>(['walk', 'jog', 'run', 'run_alt']);
+const STRIDE = new Set<ClipName>(['walk', 'jog', 'run', 'run_alt', 'dribble_slow', 'dribble_fast']);
 /** Khung của clip `throw_in` giữ nguyên lúc chờ ném: hai tay cầm bóng trên đầu. */
 const THROW_IN_HOLD_SEC = 1.2;
 /** Khung cuối của clip `gk_catch`: hai tay khép ôm bóng trước ngực (đo: hai cổ tay cách 0,26 m, cao ~1 m). */
@@ -305,7 +362,62 @@ const PALM_OFFSET = 0.12;
 const TURN_RATE = 12;
 /** Đang chạy: tốc độ phải ở mức đứng liên tục chừng này (s) mới đổi sang idle — quay đầu làm vận tốc qua 0 trong 80–270 ms (C5 G1). */
 const IDLE_ENTER_SEC = 0.3;
-const IDLE_CLIPS = new Set<ClipName | undefined>(['idle', 'gk_idle']);
+const IDLE_CLIPS = new Set<ClipName | undefined>(['idle', 'gk_idle', 'jockey', 'shield', 'gk_set']);
+/** Đứng kèm người có bóng trong tầm này (m) thì hạ thấp trọng tâm; bị áp sát từ sau trong tầm này thì che bóng. */
+const JOCKEY_RANGE = 5;
+const SHIELD_RANGE = 1.8;
+/** Bóng cách thủ môn dưới mức này (m) thì vào tư thế sẵn sàng. */
+const GK_SET_RANGE = 28;
+
+/** Dáng đứng theo tình huống: che bóng, kèm người, thủ môn sẵn sàng; không thì dáng nghỉ thường. */
+export function idleClipFor(p: PlayerState, state: MatchState): ClipName | null {
+  if (state.phase !== 'play' || state.deadPause || p.id === state.ballOwnerId) {
+    if (state.phase !== 'play' || state.deadPause || p.position === 'GK') return null;
+    const pressed = state.players.some((o) => {
+      const d = { x: o.pos.x - p.pos.x, y: o.pos.y - p.pos.y };
+      const near = o.team !== p.team && Math.hypot(d.x, d.y) < SHIELD_RANGE;
+      return near && d.x * p.facing.x + d.y * p.facing.y < 0;
+    });
+    return pressed ? 'shield' : null;
+  }
+  const { ball } = state;
+  const dist = Math.hypot(ball.pos.x - p.pos.x, ball.pos.y - p.pos.y);
+  if (p.position === 'GK') return dist < GK_SET_RANGE ? 'gk_set' : null;
+  const owner = state.players.find((o) => o.id === state.ballOwnerId);
+  return owner && owner.team !== p.team && dist < JOCKEY_RANGE ? 'jockey' : null;
+}
+
+/** Đường xoay người và bóng của một động tác (ghi ở `pnpm assets`). */
+export interface TrickTrack {
+  fps: number;
+  /** Góc đổi hướng của clip (độ, trái dương). */
+  angle: number;
+  /** Góc xoay người từng khung (độ). */
+  yaw: number[];
+  /** Bóng so với người theo hướng lúc vào: (trái, trước, cao tâm bóng) từng khung, mét. */
+  ball: number[];
+}
+interface Trick {
+  clip: ClipName;
+  action: THREE.AnimationAction;
+  track: TrickTrack;
+  /** 1 = làm bên trái như bản gốc, −1 = bản lật gương. */
+  side: 1 | -1;
+  /** Hướng người lúc vào và góc cần đổi (rad). */
+  from: number;
+  turn: number;
+}
+const CUT_START = 0.1;
+const CUT_SPEED = 1.35;
+const CRUYFF_START = 0.13;
+const CRUYFF_SPEED = 1.2;
+/** Khung bóng chạm ngực trong clip `chest` là 0,53 s. */
+const CHEST_START = 0.48;
+const CHEST_SPEED = 1.35;
+/** Bóng tới cao hơn mức này (m) thì đỡ bằng ngực. */
+const CHEST_MIN_Z = 0.95;
+/** Hướng chạy lệch hướng ra của động tác quá chừng này (rad) thì bỏ động tác. */
+const TRICK_MAX_OFF = 1.1;
 
 /** Số áo cách mặt lưng chừng này (cm) để không chìm vào áo khi lưng gập theo clip. */
 const PLATE_GAP = 1.2;
@@ -545,6 +657,10 @@ export class ModelActor {
     leg?: THREE.Object3D;
     foot?: THREE.Object3D;
   }[];
+  /** Động tác đang làm: xoay người và bóng theo clip (F21). */
+  private trick: Trick | null = null;
+  private lastSkillTick = -1;
+  private lastTouchTick = -1;
   private receiving: { foot: 'left' | 'right'; pose: ReceivePose; t: number } | null = null;
   private readonly hands: readonly [THREE.Object3D, THREE.Object3D] | null;
   /** Đếm số lần phát clip một lần: chọn bản thay thế và độ dao động tốc độ (tất định theo người). */
@@ -682,8 +798,8 @@ export class ModelActor {
   /** Phát clip một lần (chuyền, sút, xoạc…), đè lên clip lặp đang chạy. */
   trigger(wanted: ClipName): void {
     this.variant += 1;
-    const alt = ALTERNATES[wanted];
-    const clip = alt && this.variant % 2 === 1 && this.actions.has(alt) ? alt : wanted;
+    const kinds = [wanted, ...(ALTERNATES[wanted] ?? []).filter((c) => this.actions.has(c))];
+    const clip = kinds[this.variant % kinds.length]!;
     this.play(clip, 1 + SPEED_JITTER * Math.sin(this.variant * 2.4));
   }
 
@@ -711,16 +827,121 @@ export class ModelActor {
       this.oneShot = { clip, action };
       return;
     }
+    this.startOnce(clip, action, cfg.start, cfg.speed);
+  }
+
+  private startOnce(
+    clip: ClipName,
+    action: THREE.AnimationAction,
+    start: number,
+    speed: number,
+  ): void {
     this.oneShot?.action.fadeOut(FADE_SEC);
     action.reset();
     action.setLoop(THREE.LoopOnce, 1);
     action.clampWhenFinished = true;
-    action.timeScale = cfg.speed;
-    action.time = Math.min(cfg.start, action.getClip().duration * 0.9);
+    action.timeScale = speed;
+    action.time = Math.min(start, action.getClip().duration * 0.9);
     action.fadeIn(FADE_SEC).play();
     this.loop?.fadeOut(FADE_SEC);
     this.loop = null;
     this.oneShot = { clip, action };
+  }
+
+  /**
+   * Bắt đầu động tác đổi hướng `turn` rad (trái dương). `speed` null: kéo clip vừa khít `sec` giây. False nếu
+   * model cũ thiếu clip.
+   */
+  private startTrick(
+    name: TrickClip,
+    side: 1 | -1,
+    turn: number,
+    start: number,
+    speed: number,
+  ): boolean {
+    const clip = withFoot(name, side > 0 ? 'right' : 'left');
+    const action = this.actions.get(clip);
+    const track = this.model.tricks?.[name];
+    if (!action || !track) return false;
+    this.startOnce(clip, action, start, speed);
+    this.trick = { clip, action, track, side, from: this.root.rotation.y, turn };
+    return true;
+  }
+
+  /** Vào / bỏ động tác theo sim: Shift (`skill`), cắt bóng và Cruyff (`dribbleTouch`). */
+  private updateTrick(p: PlayerState, state: MatchState, heading: number): void {
+    const owns = state.ballOwnerId === p.id && state.phase === 'play' && !state.deadPause;
+    const t = this.trick;
+    if (t) {
+      const done = this.oneShot?.action !== t.action;
+      const late = t.action.time > t.action.getClip().duration * 0.6;
+      const off = Math.abs(wrapAngle(heading - t.from - t.turn)) > TRICK_MAX_OFF;
+      const tripped = !owns && t.clip.startsWith('skill') && !done && !late;
+      if (done || !owns || (late && off)) {
+        if (!done) {
+          t.action.fadeOut(FADE_SEC);
+          this.oneShot = null;
+        }
+        this.trick = null;
+        // Hỏng giữa chừng: hụt chân một nhịp.
+        if (tripped && state.phase === 'play' && !state.deadPause) this.play('stumble', 1);
+      }
+    }
+    if (!owns) return;
+    const yaw = this.root.rotation.y;
+    const to = (dir: { x: number; y: number }) => wrapAngle(headingFromFacing(dir) - yaw);
+    const skill = state.skill?.playerId === p.id ? state.skill : null;
+    if (skill && skill.startTick !== this.lastSkillTick) {
+      this.lastSkillTick = skill.startTick;
+      const name = `skill_${skill.kind}` as const;
+      const clip = this.actions.get(name);
+      const track = this.model.tricks?.[name];
+      if (!clip || !track) return;
+      let turn = to(skill.dir);
+      const mirrored = skill.kind === 'roulette' ? !!(skill.startTick & 1) : turn * track.angle < 0;
+      const side = mirrored ? -1 : 1;
+      if (skill.kind === 'roulette') turn += side * 2 * Math.PI;
+      this.startTrick(name, side, turn, 0, clip.getClip().duration / (skill.ticks / TICK_RATE));
+      return;
+    }
+    const touch = state.dribbleTouch?.playerId === p.id ? state.dribbleTouch : null;
+    if (skill || !touch || touch.startTick === this.lastTouchTick) return;
+    this.lastTouchTick = touch.startTick;
+    const turn = to(touch.dir);
+    if (Math.abs(turn) < TURN_MIN || this.recentSpeed < TURN_MIN_SPEED) return;
+    const side = turn > 0 ? 1 : -1;
+    if (touch.kind === 'push') this.startTrick('cut', side, turn, CUT_START, CUT_SPEED);
+    else if (skillStars(p) >= CRUYFF_STARS)
+      this.startTrick('cruyff', side, turn, CRUYFF_START, CRUYFF_SPEED);
+  }
+
+  /** Góc xoay thêm của người (rad) ở giây hiện tại của động tác, đã co theo góc cần đổi. */
+  private trickPose(t: Trick): { frame: number; next: number; a: number; yaw: number } {
+    const last = t.track.yaw.length - 1;
+    const f = Math.min(last, t.action.time * t.track.fps);
+    const frame = Math.floor(f);
+    const next = Math.min(last, frame + 1);
+    const a = f - frame;
+    const deg = t.track.yaw[frame]! * (1 - a) + t.track.yaw[next]! * a;
+    return { frame, next, a, yaw: THREE.MathUtils.degToRad(deg) * t.side };
+  }
+
+  /** Bóng của động tác đang làm, so với người (mặt sân x, y của sim; `z` = cao tâm bóng); null nếu không có. */
+  trickBall(): { x: number; y: number; z: number } | null {
+    const t = this.trick;
+    if (!t) return null;
+    const { frame, next, a, yaw } = this.trickPose(t);
+    const at = (k: number) =>
+      t.track.ball[frame * 3 + k]! * (1 - a) + t.track.ball[next * 3 + k]! * a;
+    // Góc cần đổi khác góc của clip: xoay thêm dần theo đúng nhịp xoay người.
+    const h = t.from + (this.root.rotation.y - t.from - yaw);
+    const left = at(0) * t.side;
+    const ahead = at(1);
+    return {
+      x: ahead * Math.sin(h) + left * Math.cos(h),
+      y: ahead * Math.cos(h) - left * Math.sin(h),
+      z: at(2),
+    };
   }
 
   /** Đứng yên ở giây `time` của `clip` (tư thế giữ bóng) tới khi `trigger` chạy tiếp hoặc hết cảnh. */
@@ -771,6 +992,9 @@ export class ModelActor {
 
   /** Bắt đầu động tác đỡ bóng (sự kiện `receive` của sim); `z` = độ cao bóng lúc chạm. */
   receive(foot: 'left' | 'right', z: number): void {
+    if (z > CHEST_MIN_Z && !this.oneShot && this.recentSpeed < RECEIVE_CLIP_MAX_SPEED) {
+      if (this.startTrick('chest', foot === 'right' ? 1 : -1, 0, CHEST_START, CHEST_SPEED)) return;
+    }
     const clip = receiveClipFor(z, foot, this.variant++);
     // Model có clip đỡ bóng: phát clip (không đè clip một lần khác đang chạy); không thì dựng tư thế bằng code.
     // Đang chạy nhanh: clip đỡ bóng là động tác đứng, phát cả clip thì người khựng mà vẫn trôi →
@@ -804,7 +1028,9 @@ export class ModelActor {
   update(dt: number, p: PlayerState, state: MatchState, heading: number): void {
     const turn = wrapAngle(heading - this.root.rotation.y);
     const turning = !!this.oneShot && TURN_CLIPS.has(this.oneShot.clip);
-    this.root.rotation.y += turn * Math.min(1, (turning ? TURN_RATE_CLIP : TURN_RATE) * dt);
+    if (dt > 0) this.updateTrick(p, state, heading);
+    if (!this.trick)
+      this.root.rotation.y += turn * Math.min(1, (turning ? TURN_RATE_CLIP : TURN_RATE) * dt);
     const speed = Math.hypot(p.vel.x, p.vel.y);
     if (speed >= TURN_MIN_SPEED) {
       this.recentSpeed = speed;
@@ -867,7 +1093,10 @@ export class ModelActor {
     if (!this.oneShot || carrying) {
       const table = carrying ? this.lowerActions : this.actions;
       const current = this.loop?.getClip().name as ClipName | undefined;
-      const loco = locomotionFor(p, this.speeds, current);
+      const dribbling = state.ballOwnerId === p.id && state.phase === 'play' && !keeping;
+      const loco = locomotionFor(p, this.speeds, current, dribbling);
+      const stance = !carrying && IDLE_CLIPS.has(loco.clip) ? idleClipFor(p, state) : null;
+      if (stance && this.actions.has(stance)) loco.clip = stance;
       lean = carrying ? 0 : loco.lean;
       const stopping =
         IDLE_CLIPS.has(loco.clip) && current !== undefined && !IDLE_CLIPS.has(current);
@@ -902,6 +1131,14 @@ export class ModelActor {
       }
     }
     this.mixer.update(dt);
+    const t = this.trick;
+    if (t) {
+      const base = THREE.MathUtils.degToRad(t.track.angle) * t.side;
+      const { yaw } = this.trickPose(t);
+      // Phần chênh giữa góc cần đổi và góc của clip rải theo tiến độ xoay.
+      const progress = base === 0 ? t.action.time / t.action.getClip().duration : yaw / base;
+      this.root.rotation.y = t.from + yaw + (t.turn - base) * progress;
+    }
     // Mixer ghi đè xoay xương mỗi khung nên cộng thêm sau đó; +X cục bộ của Spine = cúi về trước.
     if (this.spine && lean > 0) this.spine.rotation.x += lean;
     this.applyReceive(dt);

@@ -23,6 +23,7 @@ export const CELEBRATE_CLIPS = [
   'celebrate_sky',
   'celebrate_bow',
   'celebrate_rally',
+  'celebrate_knees',
 ] as const;
 export type CelebrateClip = (typeof CELEBRATE_CLIPS)[number];
 
@@ -83,8 +84,41 @@ export type ClipName =
   | 'stall_alt'
   | 'knee_trap'
   | 'knee_trap_alt'
+  // Tự dựng bằng Blender (F20, `export_match_actions.py`); model cũ thiếu thì dùng clip `fallback`.
+  | 'dribble_slow'
+  | 'dribble_fast'
+  | TrickClip
+  | 'pass_short'
+  | 'pass_long'
+  | 'cross'
+  | 'backheel'
+  | 'shot_power'
+  | 'shot_finesse'
+  | 'volley'
+  | 'bicycle'
+  | 'header_jump'
+  | 'header_dive'
+  | 'jockey'
+  | 'poke'
+  | 'tackle_slide'
+  | 'shield'
+  | 'gk_set'
+  | 'gk_catch_alt'
+  | 'gk_dive_alt_left'
+  | 'gk_dive_alt_right'
+  | 'gk_dive_high_alt_left'
+  | 'gk_dive_high_alt_right'
+  | 'gk_spread_left'
+  | 'gk_spread_right'
+  | 'gk_claim'
+  | 'gk_throw_alt'
+  | 'trip_roll'
   | CelebrateClip
   | `${FootedClip}_l`;
+
+/** Động tác có đường xoay người và đường bóng riêng (`tricks` trong GLB); `_l` = làm bên kia. */
+export type TrickClip =
+  'cut' | 'cruyff' | 'skill_stepover' | 'skill_hook' | 'skill_roulette' | 'chest';
 
 /**
  * Clip đá bóng có bản chân trái `<tên>_l` (lật gương lúc `pnpm assets`); `<tên>` là chân phải.
@@ -104,6 +138,22 @@ export const FOOTED_CLIPS = [
   'stall_alt',
   'knee_trap',
   'knee_trap_alt',
+  'cut',
+  'cruyff',
+  'skill_stepover',
+  'skill_hook',
+  'skill_roulette',
+  'chest',
+  'pass_short',
+  'pass_long',
+  'cross',
+  'backheel',
+  'shot_power',
+  'shot_finesse',
+  'volley',
+  'bicycle',
+  'poke',
+  'tackle_slide',
 ] as const;
 export type FootedClip = (typeof FOOTED_CLIPS)[number];
 
@@ -129,7 +179,14 @@ const IDLE_EXIT_SPEED = 0.6;
 /** Vùng đệm quanh ranh giới hướng ±0,5 (tới / ngang / lùi) để chạy chéo không lật clip qua lại. */
 const DIR_MARGIN = 0.15;
 /** Clip chạy tiến: mỗi cầu thủ chỉ dùng `run` hoặc `run_alt` (dáng chạy, xem `runStyleFor`). */
-const FORWARD = new Set<ClipName | undefined>(['walk', 'jog', 'run', 'run_alt']);
+const FORWARD = new Set<ClipName | undefined>([
+  'walk',
+  'jog',
+  'run',
+  'run_alt',
+  'dribble_slow',
+  'dribble_fast',
+]);
 const SIDEWAYS = new Set<ClipName | undefined>(['strafe_left', 'strafe_right']);
 const DIAG_FWD = new Set<ClipName | undefined>(['jog_diag_fwd_left', 'jog_diag_fwd_right']);
 const DIAG_BACK = new Set<ClipName | undefined>(['jog_diag_back_left', 'jog_diag_back_right']);
@@ -159,6 +216,20 @@ const MAX_SPRINT_LEAN = 0.3;
 const DIVE_MIN_SPEED = 4;
 /** Bóng cao hơn mức này (m) lúc chạm = đánh đầu. */
 const HEADER_MIN_Z = 1.2;
+/** Chuyền ngược hướng mặt quá ~125° là đánh gót. */
+const BACKHEEL_COS = -0.57;
+/** Đánh đầu bóng thấp hơn mức này (m) thì lao người, cao hơn `JUMP_HEADER_Z` thì bật nhảy. */
+const DIVE_HEADER_Z = 1.25;
+const JUMP_HEADER_Z = 1.7;
+/** Sút một chạm lúc bóng đang ở độ cao này (m) là vô lê. */
+const VOLLEY_MIN_Z = 0.45;
+/** Cú sút mạnh từ mức này (m/s): vung hết chân. */
+const POWER_SHOT_SPEED = 23;
+/** Xoáy ngang từ mức này là cú cứa lòng. */
+const FINESSE_SPIN = 0.35;
+/** Đường chuyền bổng: vận tốc đứng (m/s) lúc rời chân; đang chạy nhanh thì là cú tạt. */
+const LOFTED_VZ = 4;
+const CROSS_RUN_SPEED = 3.5;
 
 export interface Locomotion {
   clip: ClipName;
@@ -226,11 +297,13 @@ export function turnClipFor(
 /**
  * `speeds`: tốc độ bước của clip có trong model; clip `walk`/`run` chỉ dùng khi có mặt ở đây.
  * `current`: clip lặp đang phát, để giữ nguyên trong vùng đệm quanh ngưỡng.
+ * `dribbling`: đang dẫn bóng thì chạy tới bằng clip rê bóng (khi có).
  */
 export function locomotionFor(
   p: PlayerState,
   speeds: ClipSpeeds = {},
   current?: ClipName,
+  dribbling = false,
 ): Locomotion {
   const speed = speedOf(p);
   const idle = current === 'idle' || current === 'gk_idle';
@@ -254,9 +327,13 @@ export function locomotionFor(
   // Thiếu clip chéo thì vùng chéo nhập vào chạy thẳng / lùi (ranh giới ±0,5 như trước).
   const fwdMin = hasDiagFwd ? DIAG_COS : 0.5;
   if (forward >= fwdMin + dirBias(current, FORWARD)) {
-    const walkMax = WALK_MAX_SPEED + (current === 'walk' ? SWITCH_MARGIN : -SWITCH_MARGIN);
-    const isRun = current === 'run' || current === 'run_alt';
+    const walkMax =
+      WALK_MAX_SPEED +
+      (current === 'walk' || current === 'dribble_slow' ? SWITCH_MARGIN : -SWITCH_MARGIN);
+    const isRun = current === 'run' || current === 'run_alt' || current === 'dribble_fast';
     const runMin = RUN_MIN_SPEED + (isRun ? -SWITCH_MARGIN : SWITCH_MARGIN);
+    if (dribbling && speed < walkMax && speeds.dribble_slow) return at('dribble_slow', 0.5, 2);
+    if (dribbling && speed >= runMin && speeds.dribble_fast) return at('dribble_fast', 0.6, 1.5);
     if (speed < walkMax && speeds.walk) return at('walk', 0.5, 2);
     if (speed >= runMin && speeds.run) return at(runClipFor(p.id, speeds), 0.6, 2);
     const lean = MAX_SPRINT_LEAN * clamp((speed - SPRINT_LEAN_MIN_SPEED + 1) / 3, 0, 1);
@@ -333,6 +410,8 @@ const MISS_REACH = 3;
 
 /** Bóng lệch khỏi tâm thủ môn ít hơn chừng này (m, theo phương ngang người) thì đỡ bằng thân. */
 const PARRY_BODY_SIDE = 0.35;
+/** Bóng tới thủ môn trong chừng này tick kể từ lúc sút là cú sút cận thành. */
+const SPREAD_MAX_TICKS = 24;
 
 /** Bóng bị chạm: đổi hướng quá ~25° hoặc mất quá 30% tốc độ. */
 function deflected(a: { x: number; y: number }, b: { x: number; y: number }): boolean {
@@ -376,9 +455,23 @@ function kickClip(prev: MatchState, curr: MatchState, kicker: string): ClipName 
   if (restart === 'penalty') return withFoot('penalty', foot);
   if (restart === 'goal_kick' && p?.position === 'GK') return withFoot('gk_kick', foot);
   if (prev.ball.z > HEADER_MIN_Z) return withFoot('header', foot);
-  if (curr.lastShot?.tick === curr.tick) return withFoot('shot', foot);
+  const { vel, vz, spin } = curr.ball;
+  const ground = Math.hypot(vel.x, vel.y);
+  if (curr.lastShot?.tick === curr.tick) {
+    if (prev.ball.z > VOLLEY_MIN_Z) return withFoot('volley', foot);
+    if (Math.abs(spin?.side ?? 0) > FINESSE_SPIN) return withFoot('shot_finesse', foot);
+    return withFoot(Math.hypot(ground, vz) > POWER_SHOT_SPEED ? 'shot_power' : 'shot', foot);
+  }
+  if (vz > LOFTED_VZ)
+    return withFoot(p && !restart && speedOf(p) > CROSS_RUN_SPEED ? 'cross' : 'pass_long', foot);
+  if (p && ground > 1 && (vel.x * p.facing.x + vel.y * p.facing.y) / ground < BACKHEEL_COS)
+    return withFoot('backheel', foot);
   return withFoot('pass', foot);
 }
+
+/** Đánh đầu theo độ cao bóng: thấp thì lao người, cao thì bật nhảy. */
+const headerClip = (z: number): ClipName =>
+  z < DIVE_HEADER_Z ? 'header_dive' : z > JUMP_HEADER_Z ? 'header_jump' : 'header';
 
 /** Chân thuận (thủ môn phát bóng từ tay); hai chân hoặc không có = chân phải. */
 const preferredFoot = (p: PlayerState | undefined): KickFoot =>
@@ -401,9 +494,9 @@ export function animationEvents(prev: MatchState, curr: MatchState): AnimEvent[]
     } else if (lock.touch === 'scissor') {
       const p = prev.players.find((x) => x.id === kicker);
       const foot = p ? kickFoot(p, prev.ball.pos, curr.ball.vel) : 'right';
-      events.push({ playerId: kicker, clip: withFoot('scissor', foot) });
+      events.push({ playerId: kicker, clip: withFoot('bicycle', foot) });
     } else if (lock.touch === 'header') {
-      events.push({ playerId: kicker, clip: 'header' });
+      events.push({ playerId: kicker, clip: headerClip(prev.ball.z) });
     }
   }
 
@@ -434,13 +527,12 @@ export function animationEvents(prev: MatchState, curr: MatchState): AnimEvent[]
     }
   }
 
-  // Tắc đứng (F1): bắt đầu ra chân thì phát cú đá chân làm động tác ra chân (tái dùng clip chuyền,
-  // chạm ~0,2 s sau khi bắt đầu, khớp pha ra chân 0,3 s của sim); không cần clip riêng.
+  // Tắc đứng (F1): bắt đầu ra chân thì phát cú chọc bóng, mũi chân tới bóng sau ~0,3 s như sim.
   for (const [id, st] of Object.entries(curr.standTackle)) {
     if (prev.standTackle[id]?.startTick === st.startTick) continue;
     const tackler = prev.players.find((p) => p.id === id);
     const foot = tackler ? kickFoot(tackler, prev.ball.pos, st.dir) : 'right';
-    events.push({ playerId: id, clip: withFoot('pass', foot) });
+    events.push({ playerId: id, clip: withFoot('poke', foot) });
   }
 
   // Bị phạm lỗi: đang dẫn bóng thì trận dừng và đội mình được đá phạt / phạt đền. Quãng dừng sau
@@ -508,8 +600,14 @@ export function animationEvents(prev: MatchState, curr: MatchState): AnimEvent[]
     const left = leftOf(parrier.facing);
     const side =
       (curr.ball.pos.x - parrier.pos.x) * left.x + (curr.ball.pos.y - parrier.pos.y) * left.y;
-    const clip =
-      Math.abs(side) < PARRY_BODY_SIDE ? catchClip(prev.ball.z) : sideSave(side > 0, prev.ball.z);
+    const shot = prev.lastShot.tick;
+    // Cú sút sệt từ gần (vừa rời chân): xoạc rộng chân chặn góc.
+    const close = curr.tick - shot < SPREAD_MAX_TICKS && prev.ball.z < LOW_SAVE_Z;
+    const clip = close
+      ? (`gk_spread_${side > 0 ? 'left' : 'right'}` as const)
+      : Math.abs(side) < PARRY_BODY_SIDE
+        ? catchClip(prev.ball.z)
+        : sideSave(side > 0, prev.ball.z);
     events.push({ playerId: parrier.id, clip });
   }
   return events;

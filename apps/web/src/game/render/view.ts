@@ -15,6 +15,9 @@ import {
   penaltyRadius,
   restartContact,
   shotPower,
+  SKILLS,
+  skillKindFor,
+  skillStars,
   TICK_RATE,
 } from '@pitch/sim';
 import type { MatchState, TeamSide, Vec2 } from '@pitch/sim';
@@ -181,6 +184,23 @@ export function penaltyRing(
     radius: penaltyRadius(taker, power),
     color: penaltyRingColor(power),
   };
+}
+
+/** Số sao động tác đang bấm (Shift + hướng) đòi hỏi mà người dẫn bóng của `team` không đủ; đủ / không bấm = null. */
+export function missingSkillStars(
+  state: Pick<
+    MatchState,
+    'phase' | 'autopilot' | 'deadPause' | 'input' | 'players' | 'ballOwnerId' | 'controlledId'
+  >,
+  team: TeamSide,
+): number | null {
+  const id = state.controlledId[team];
+  const input = state.input[team];
+  if (state.phase !== 'play' || state.deadPause || state.autopilot || !input.adjust) return null;
+  const p = state.players.find((q) => q.id === id);
+  if (!p || p.id !== state.ballOwnerId || p.position === 'GK') return null;
+  const { stars } = SKILLS[skillKindFor(p.facing, input.move)];
+  return skillStars(p) < stars ? stars : null;
 }
 
 /** Điểm chạm cách tâm bóng dưới mức này (theo bán kính) vẫn tính là chạm giữa. */

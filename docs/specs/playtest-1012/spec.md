@@ -31,8 +31,8 @@ Trước khi deploy: mọi mục ở đây phải "Xong" hoặc người dùng g
 | F17 | Ăn mừng bàn thắng theo thẻ cầu thủ | Code xong 25/12 (5 kiểu, máy quay lia vào người ghi bàn, GAMEPLAY-NOTES mục 30), chờ người dùng xem | `animation.test.ts`, `playerModel.test.ts`, `replay.test.ts` | |
 | F18 | Tuỳ chọn tốc độ trận | Code xong, chờ người dùng xem | `matches.speed.test.ts`, `matchLoop.test.ts`, `MatchSpeedUi.test.tsx` | |
 | F19 | Rê bóng mượt theo nhịp đi/chạy, bóng va vào chân người khác | Code xong 25/12, chờ người dùng xem (GAMEPLAY-NOTES mục 31) | `dribble.test.ts` | |
-| F20 | Thư viện 41 động tác Blender (7 nhóm) | Nhóm 1 (di chuyển, 01–08) + nhóm 2 (rê bóng, 09–17) dựng xong 25/12, người dùng OK nhóm 2; nhóm 3–7 chờ người dùng gọi; chưa nối vào game | tự kiểm trong `build_match_actions.py` | |
-| F21 | Động tác kỹ thuật (Shift trái) theo sao kỹ thuật | Bước 1–2 (sao kỹ thuật, luật trong sim) code xong 25/12; bước 3–4 đang làm | `card-generator.test.ts`, `FootInfo.test.tsx`, `match.skill.test.ts` | |
+| F20 | Thư viện 41 động tác Blender (7 nhóm) | Đủ 7 nhóm (41 động tác) dựng xong 25/12, hai agent Opus soát từng động tác; 09–21, 23–41 đã nối vào trận, 01–08 và 22 chỉ có trong Blender; chờ người dùng xem | tự kiểm trong `build_match_actions.py`, `build_match_actions_3_7.py`, `animation.test.ts` | |
+| F21 | Động tác kỹ thuật (Shift trái) theo sao kỹ thuật | Code xong cả 4 bước 25/12, chờ người dùng xem | `card-generator.test.ts`, `FootInfo.test.tsx`, `match.skill.test.ts`, `playerModel.test.ts`, `view.test.ts` | |
 | F22 | Hai chân xuyên nhau ở động tác nhóm 2; áo lún vào khe mông | Code xong 25/12, chờ người dùng xem | `verify_legs` trong `build_match_actions.py` | |
 
 ---
@@ -236,7 +236,7 @@ Trước khi deploy: mọi mục ở đây phải "Xong" hoặc người dùng g
 ## F20. Thư viện động tác Blender (người dùng giao 25/12)
 
 - **Hiện tại:** clip đi/chạy trong trận là Mixamo; thiếu lùi, bước ngang, phanh quay 180°, các pha rê/sút/thủ môn riêng.
-- **Mong muốn:** 41 Action 30 FPS tự dựng bằng `bpy`, 7 nhóm, làm từng nhóm rồi dừng chờ người dùng xem.
+- **Mong muốn:** 41 Action 30 FPS tự dựng bằng `bpy`, 7 nhóm, ban đầu làm từng nhóm rồi dừng; 25/12 người dùng bảo làm hết một lượt và nhờ agent Opus soát lại.
 - **Tiêu chí:** loop khít (khung đầu = khung cuối); chân trụ không trượt (< 6 mm/khung ở tốc độ `action["speed"]`); chân không lún đất; bóng sát giày ở khung chạm và không xuyên bàn chân; hông nhún và vai ngược hông; F-curve Bezier AUTO_CLAMPED, fake user.
 - **Cách chạy:** `assets-src/player-mesh/build_match_actions.py` trong Blender có armature cầu thủ; script tự đo và báo lỗi nếu không đạt.
 

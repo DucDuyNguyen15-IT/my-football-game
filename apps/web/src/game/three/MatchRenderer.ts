@@ -49,6 +49,7 @@ import {
   countdownRing,
   lerp,
   lerpPos,
+  missingSkillStars,
   penaltyRing,
   setPieceContact,
   setPieceFoot,
@@ -76,6 +77,7 @@ import { ActorKit, BALL_DRAW_RADIUS, headingFromFacing } from './actors';
 import { ContactWidgetView } from './contactWidget';
 import { CountdownRingView } from './countdown';
 import { PenaltyRingView } from './penaltyRing';
+import { SkillHintView } from './skillHint';
 import { buildGrass, type Grass } from './grass';
 import { buildPitch, NetRig } from './pitch';
 import { loadPlayerModel, ModelActor, ModelMaterials, type PlayerModel } from './playerModel';
@@ -139,6 +141,12 @@ const BALL_BLEND_SEC = 0.12;
 const LEG_PUSH_RATE = 60;
 /** Bóng vừa có người khống chế mà cách chỗ vẽ quá mức này (m) là đặt lại bóng: nhảy luôn, không trượt. */
 const BALL_CAPTURE_BLEND_MAX = 3;
+/** Bóng trượt từ chỗ đang vẽ vào đường bóng của động tác kỹ thuật trong chừng này giây (F21). */
+const TRICK_BLEND_SEC = 0.2;
+/** Bán kính bóng trong clip Blender. */
+const TRICK_BALL_RADIUS = 0.11;
+/** Độ cao (m) của dòng "Cần x★" trên đầu cầu thủ. */
+const HINT_Y = 2.15;
 /** Thời gian lướt giữa góc truyền hình và góc sau lưng người đá. */
 const SET_PIECE_BLEND_SEC = 0.6;
 /** Cầu thủ khối (chưa có model): bóng cầm tay trước người chừng này mét, cao ngang ngực / trên đầu. */
@@ -231,6 +239,7 @@ export class MatchRenderer {
   private readonly ballShadow: THREE.Mesh;
   private readonly marker: THREE.Mesh;
   private readonly penaltyRing: PenaltyRingView;
+  private readonly skillHint: SkillHintView;
   private readonly chargeBar: ReturnType<ActorKit['createChargeBar']>;
   /** Bóng chuyển giữa tay và vị trí sim: trượt từ `ballBlendFrom` trong BALL_BLEND_SEC. */
   private ballInHands = false;
@@ -239,7 +248,10 @@ export class MatchRenderer {
   private readonly ballBlendFrom = new THREE.Vector3();
   private readonly ballTarget = new THREE.Vector3();
   /** Bóng đang dẫn (F19): nhịp chạm theo chân, và độ lệch vì chạm chân người khác. */
-  private carried: { id: string; ball: CarriedBall } | null = null;
+  /** `ball` null: bóng đang theo động tác của clip (F21), xong thì dựng lại. */
+  private carried: { id: string; ball: CarriedBall | null } | null = null;
+  private trickBlend = 0;
+  private shiftHeld = false;
   private carryPush: Vec = { x: 0, y: 0 };
 
   private held: KeyState = { ...NO_KEYS };
@@ -372,6 +384,7 @@ export class MatchRenderer {
       this.contactWidget = new ContactWidgetView(parent);
       this.transition = new MatchStinger(parent, this.renderer);
       this.penaltyRing = new PenaltyRingView(parent);
+      this.skillHint = new SkillHintView(parent);
       this.scene.add(this.ball, this.ballShadow, this.marker, this.chargeBar.group);
 
       this.resizeObserver = new ResizeObserver(() => this.resize());
@@ -566,6 +579,7 @@ export class MatchRenderer {
     this.countdown?.dispose();
     this.contactWidget?.dispose();
     this.penaltyRing?.dispose();
+    this.skillHint?.dispose();
     this.transition?.dispose();
     disposeTree(this.scene);
     this.modelMaterials?.dispose();
@@ -1474,6 +1488,26 @@ export class MatchRenderer {
     this.drawPenaltyRing(
       cameraOverride || this.cutHold || this.frozen ? null : penaltyRing(this.curr, this.side),
     );
+    this.drawSkillHint(cameraOverride !== null && cameraOverride !== undefined);
+  }
+
+  /** Bấm Shift mà thiếu sao: hiện "Cần x★" trên đầu người đang dẫn bóng. */
+  private drawSkillHint(hidden: boolean): void {
+    const { curr, camera, ringPos } = this;
+    const need = missingSkillStars(curr, this.side);
+    if (need !== null && !this.shiftHeld) {
+      this.skillHint.start(need, curr.controlledId[this.side]);
+    }
+    this.shiftHeld = !!curr.input[this.side].adjust;
+    const actor = this.skillHint.playerId ? this.actors.get(this.skillHint.playerId) : undefined;
+    if (!actor || hidden || this.cutHold || curr.phase !== 'play') {
+      this.skillHint.hide();
+      return;
+    }
+    ringPos.set(actor.position.x, HINT_Y, actor.position.z);
+    ringPos.project(camera);
+    const { clientWidth: w, clientHeight: h } = this.parent;
+    this.skillHint.place(((ringPos.x + 1) / 2) * w, ((1 - ringPos.y) / 2) * h);
   }
 
   /** Vòng ngắm phạt đền: chiếu tâm (sim x, y, z cao → Three x, y cao, z) và một điểm mép ra màn hình. */
@@ -1545,8 +1579,23 @@ export class MatchRenderer {
       push: curr.dribbleTouch,
       contact: (minSec, foot) => model.nextContact(minSec, foot),
     };
-    if (this.carried?.id !== id) {
-      const b = this.ball.position;
+    const b = this.ball.position;
+    const trick = model.trickBall();
+    if (trick) {
+      if (this.carried?.id !== id || this.carried.ball) {
+        this.carried = { id, ball: null };
+        this.trickBlend = 1;
+      }
+      // Vào động tác: bóng trượt từ chỗ đang vẽ vào đường bóng của clip.
+      this.trickBlend = Math.max(0, this.trickBlend - dt / TRICK_BLEND_SEC);
+      const y = BALL_DRAW_RADIUS + Math.max(0, trick.z - TRICK_BALL_RADIUS);
+      this.ballTarget.set(at.x + trick.x, y, at.z + trick.y);
+      const g = keepInPitch({ x: this.ballTarget.x, y: this.ballTarget.z });
+      this.ballTarget.set(g.x, y, g.y);
+      this.ballTarget.lerp(b, Math.min(1, this.trickBlend));
+      return true;
+    }
+    if (this.carried?.id !== id || !this.carried.ball) {
       const near = b.distanceTo(this.ballTarget) < BALL_CAPTURE_BLEND_MAX;
       const from = near ? b : this.ballTarget;
       const v = this.ballVel;
@@ -1555,7 +1604,7 @@ export class MatchRenderer {
       this.carried = { id, ball: new CarriedBall(rel, vel, input) };
       this.carryPush = { x: 0, y: 0 };
     }
-    const rel = this.carried.ball.step(dt, input);
+    const rel = this.carried.ball!.step(dt, input);
     const ball = { x: at.x + rel.x, y: at.z + rel.y };
     const others = [...this.actors].filter(([k]) => k !== id).map(([, a]) => a.position);
     const push = legPush(

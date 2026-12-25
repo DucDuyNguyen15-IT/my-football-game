@@ -43,7 +43,7 @@ export const SKILL_GRACE_TICKS = 24;
 /** Đảo chân ra chéo 45° so với hướng chạy. */
 const STEPOVER_COS = Math.SQRT1_2;
 /** Tốc độ (so với chạy thường) trong nửa đầu động tác. */
-const SETUP_PACE = 0.75;
+const SETUP_PACE = 0.5;
 /** Số tick bẻ vận tốc sang hướng ra, và phần tốc độ giữ lại. */
 const CUT_TICKS = 8;
 const CUT_KEEP = 0.9;
