@@ -536,6 +536,7 @@ export class MatchRenderer {
     const m = this.models.get(e.playerId);
     if (e.clip === 'first_touch') m?.receive(e.foot, e.z);
     else if (e.clip === 'celebrate') m?.celebrate();
+    else if (e.clip === 'dribble_touch') m?.touch(e.kind, e.foot);
     else m?.trigger(e.clip);
   }
 
