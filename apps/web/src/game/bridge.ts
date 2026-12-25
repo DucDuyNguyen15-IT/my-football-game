@@ -2,7 +2,8 @@ import type { SquadSlot } from '@pitch/shared';
 import type { InputRecorder, MatchState } from '@pitch/sim';
 
 /** Lệnh React gửi vào trận (renderer áp bằng hàm của sim, kể cả lúc tạm dừng). */
-export type MatchCommand = { type: 'substitute'; outId: string; benchSlot: SquadSlot };
+export type MatchCommand =
+  { type: 'substitute'; outId: string; benchSlot: SquadSlot } | { type: 'cancel_sub' };
 
 /** Kênh renderer ↔ React (HUD): React đọc state để hiển thị, renderer hỏi có đang tạm dừng không. */
 export interface MatchBridge {
@@ -11,8 +12,8 @@ export interface MatchBridge {
   onState(state: MatchState): void;
   /** Lấy (và xoá) các lệnh đang chờ; renderer gọi mỗi khung hình. */
   takeCommands?(): MatchCommand[];
-  /** Renderer báo có/không còn lệnh thay người xếp chờ bóng chết. */
-  onPendingSub?(pending: boolean): void;
+  /** Renderer báo lệnh thay người đang xếp chờ bóng chết (null = không có). */
+  onPendingSub?(pending: { outId: string; benchSlot: SquadSlot } | null): void;
   /** Nơi renderer ghi input theo tick + thay người để nộp kèm kết quả (SEC-07); renderer tự `reset()` lúc dựng. */
   recorder?: InputRecorder;
 }

@@ -55,6 +55,7 @@ import {
   isUnsavedResult,
   type RewardStatus,
 } from './screens';
+import type { PendingSubOrder } from './SubstitutionPanel';
 import '../../styles/tokens.css';
 import './play.css';
 
@@ -345,7 +346,7 @@ function MatchView({ difficulty, match, halfLengthSec, autopilot, onEnd, onQuit 
     later,
     updateHud,
   } = useMatchHud('home');
-  const [subQueued, setSubQueued] = useState(false);
+  const [pendingSub, setPendingSub] = useState<PendingSubOrder | null>(null);
   const penaltyWait = hud?.foulRestart?.type === 'penalty';
   const [hints, setHints] = useState(true);
   const [paused, setPausedState] = useState(false);
@@ -423,7 +424,7 @@ function MatchView({ difficulty, match, halfLengthSec, autopilot, onEnd, onQuit 
       recorder,
       isPaused: () => pausedRef.current,
       takeCommands: () => commands.current.splice(0),
-      onPendingSub: setSubQueued,
+      onPendingSub: setPendingSub,
       onState: (state) => {
         updateHud(state, (snap) => {
           // Vừa thay người trong menu: cập nhật danh sách.
@@ -447,7 +448,7 @@ function MatchView({ difficulty, match, halfLengthSec, autopilot, onEnd, onQuit 
             <Scoreboard hud={hud} />
             <StoppageBoard minutes={hud.stoppage} show={stoppageBoard} />
             <SubBoard info={subBoard} />
-            {subQueued && (
+            {pendingSub && (
               <span className="label hud-sub-pending" role="status">
                 {t('hud.subPending')}
               </span>
@@ -512,12 +513,15 @@ function MatchView({ difficulty, match, halfLengthSec, autopilot, onEnd, onQuit 
             allowed:
               hud !== null && hud.phase !== 'full_time' && hud.shootout === null && !penaltyWait,
             deadBall: hud?.subWindow === 'open',
-            queued: subQueued,
+            queued: pendingSub !== null,
+            pending: pendingSub,
+            formation: match.home.formation,
             penaltyPending: hud !== null && (penaltyWait || hud.shootout !== null),
             left: hud?.subsLeft ?? 0,
             options: subs,
             onSubstitute: (outId, benchSlot) =>
               commands.current.push({ type: 'substitute', outId, benchSlot }),
+            onCancel: () => commands.current.push({ type: 'cancel_sub' }),
           }}
         />
       )}

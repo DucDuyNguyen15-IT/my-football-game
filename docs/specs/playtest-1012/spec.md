@@ -20,11 +20,16 @@ Trước khi deploy: mọi mục ở đây phải "Xong" hoặc người dùng g
 | F6 | Chỉ đánh đầu khi hợp lý | Chưa làm | | |
 | F7 | Hiện chân thuận / chân nghịch trên thẻ | Code xong 10/12 (chi tiết thẻ ở Kho thẻ, `FootInfo`), chờ người dùng xem | `FootInfo.test.tsx` | |
 | F8 | Model cầu thủ mới (Blender) | Code xong trên nhánh `feat/player-model-v2` (10/12): lưới + 8 tóc + 4 râu theo miniface, GAMEPLAY-NOTES mục 24; chờ người dùng xem trong trận. Chưa: mặt rộng/hàm, `build_heavy` | `playerModel.test.ts` | |
-| F9 | Kính lúp xem chi tiết thẻ ở màn Đội hình | Chưa làm | | |
-| F10 | Test render còn thiếu (bảng THAY NGƯỜI, trang Lịch sử trận) | Chưa làm | | |
+| F9 | Kính lúp xem chi tiết thẻ ở màn Đội hình | Code xong, chờ người dùng xem | `squadMagnifier.test.tsx`, `e2e/squad.spec.ts` | |
+| F10 | Test render còn thiếu (bảng THAY NGƯỜI, trang Lịch sử trận) | Code xong | `MatchHud.test.tsx` nhóm "SubBoard", `matchShared.test.ts`, `HistoryPage.test.tsx` | |
 | F11 | Demo đợt 10 agent cho người dùng duyệt | Chưa làm | | |
-| F12 | Màn thay người trong trận hiện cả đội hình như màn Xếp đội hình | Chưa làm | | |
+| F12 | Màn thay người trong trận hiện cả đội hình như màn Xếp đội hình | Code xong, chờ người dùng xem | `subLineup.test.tsx`, `session.test.ts` (unsub), `e2e/squad.spec.ts` | |
 | F13 | Bản đồ nhiệt sau trận | Code xong, chờ người dùng xem (GAMEPLAY-NOTES mục 19) | `heatmap.test.ts`, `HeatMap.test.tsx` | |
+| F14 | AI tạt cột gần / cột xa / tạt sệt | Code xong, chờ người dùng xem | `player.test.ts` (tạt từ cánh) | |
+| F15 | Bình luận viên: chữ + giọng đọc TTS | Chưa làm | | |
+| F16 | Lưu highlight và chọn góc camera khi phát lại | Chưa làm | | |
+| F17 | Ăn mừng bàn thắng theo thẻ cầu thủ | Chưa làm | | |
+| F18 | Tuỳ chọn tốc độ trận | Chưa làm | | |
 
 ---
 
@@ -146,6 +151,59 @@ Trước khi deploy: mọi mục ở đây phải "Xong" hoặc người dùng g
 3. Mặc định thu gọn, màn kết quả không tràn thêm ở 1366×768.
 4. Không chỉ dựa vào màu: chú giải, tỉ lệ theo ba phần sân bằng chữ, mô tả cho trình đọc màn hình; i18n vi + en.
 5. Có test gom ô, chỉ khi đang đá, lật hướng, hiển thị có / không có dữ liệu.
+
+## F15. Bình luận viên: chữ + giọng đọc TTS (người dùng yêu cầu 25/12)
+
+**Hiện tại:** trận không có bình luận, web chưa có âm thanh nào.
+
+**Mong muốn:** dòng bình luận bằng chữ cho các sự kiện chính, kèm giọng đọc tiếng Việt. Giọng tạo sẵn trên máy dev bằng mô hình TTS mã nguồn mở (dự kiến Piper), đóng gói thành file âm thanh; không gọi dịch vụ TTS khi chơi.
+
+**TCCN:**
+1. Có câu cho: giao bóng, bàn thắng, cứu thua, sút hỏng, phạm lỗi, thẻ, phạt đền, thay người, hết hiệp, hết trận. Mỗi loại có nhiều câu, không lặp ngay câu vừa đọc.
+2. Bàn thắng ngắt câu đang đọc; sự kiện nhỏ không chen vào câu quan trọng.
+3. Bật/tắt giọng, âm lượng, bật/tắt chữ, nhớ lựa chọn. Tắt giọng vẫn còn chữ. i18n: chữ vi + en.
+4. Trận máy và PvP đều có; chỉ là render, không đổi sim hay golden hash.
+5. Tải lười, tổng âm thanh ≤ 3 MB. Thiếu file âm thanh thì còn chữ, không lỗi.
+6. Giấy phép của giọng và dữ liệu huấn luyện cho phép dùng trong game công khai, ghi nguồn. Không nhái giọng người thật.
+
+## F16. Lưu highlight và chọn góc camera khi phát lại (người dùng yêu cầu 25/12)
+
+**Hiện tại:** chỉ tự phát lại chậm sau bàn thắng, một góc camera (`render/replay.ts`).
+
+**TCCN:**
+1. Bàn thắng (và cứu thua / cú sút trúng đích đáng xem) được giữ lại; màn kết quả có danh sách highlight để xem lại.
+2. Khi phát lại đổi được góc camera (truyền hình, sau khung thành, theo bóng), dùng được bằng bàn phím.
+3. Bộ nhớ có trần; vào/ra trận nhiều lần không rò. Trận máy và PvP đều có, không đổi sim.
+
+## F17. Ăn mừng bàn thắng theo thẻ cầu thủ (người dùng yêu cầu 25/12)
+
+**Hiện tại:** có quãng dừng 2 s sau bàn thắng nhưng không có động tác. `assets-src/mixamo/` chưa có clip ăn mừng nào.
+
+**TCCN:**
+1. Người ghi bàn ăn mừng, kiểu chọn tất định theo thẻ (cùng thẻ → cùng kiểu), có ít nhất 3 kiểu. Phản lưới thì không ăn mừng.
+2. Có clip Mixamo thì dùng, thiếu thì tư thế dựng bằng code.
+3. Nằm gọn trong quãng dừng hiện có, không làm đổi sim; trận máy và PvP đều có.
+
+## F18. Tuỳ chọn tốc độ trận (người dùng yêu cầu 25/12)
+
+**Hiện tại:** trận luôn chạy 1×. Server từ chối trận có số tick nhiều hơn thời gian thật trôi qua (chống gian lận, `services/matches.ts`), nên chạy nhanh hơn 1× hiện sẽ mất thưởng.
+
+**TCCN:**
+1. Trận máy chọn được 0,75× / 1× / 1,25× / 1,5×, nhớ lựa chọn. PvP luôn 1×.
+2. Server biết tốc độ được phép và kiểm thời gian theo đó; client gửi tốc độ lạ bị từ chối. Không nới chống gian lận cho trận 1×.
+3. Cùng input thì kết quả trận giống nhau ở mọi tốc độ (sim không đổi).
+## F14. AI tạt cột gần / cột xa / tạt sệt
+
+**Hiện tại:** AI tạt từ cánh chỉ có một kiểu: bổng vào đồng đội thoáng nhất trong/sát vòng cấm (GAMEPLAY-NOTES mục 13b).
+
+**Mong muốn:** khi đã quyết định tạt, AI chọn theo vị trí đồng đội và hậu vệ: bổng cột gần, bổng cột xa, hoặc sệt (căng / trả ngược).
+
+**TCCN:**
+1. Tạt sệt chỉ khi đường lăn tới đồng đội không bị chắn và người đó không bị kèm sát; bị chắn thì tạt bổng.
+2. Tạt bổng chọn cột gần hoặc cột xa theo chỗ thoáng hậu vệ; điểm rơi lệch về cột đó.
+3. Qua nhiều trận thấy đủ cả ba kiểu.
+4. `crossRate` giữ nguyên, sút tốt vẫn ưu tiên hơn tạt, roll cố định trong lượt cầm bóng, tất định.
+5. Dùng hành động chuyền sẵn có (`ground` / `lob`); cân bằng độ khó vẫn đạt.
 
 ## F0. Rà lại các vòng sửa cũ (làm đầu tiên)
 

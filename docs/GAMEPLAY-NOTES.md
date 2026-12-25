@@ -47,12 +47,14 @@ Ghi chú các cơ chế gameplay vừa sửa theo `note.txt` (đợt 06/12/2026,
 
 **Hành vi:** bấm thay người khi đang đá thì lệnh được xếp chờ. Thay thật khi bóng chết. Khi đó hiện bảng THAY NGƯỜI khoảng 4 giây. Nút thay người vẫn bật, dòng gợi ý "Sẽ thay khi bóng ra ngoài cuộc". Không thay trong phạt đền, luân lưu hoặc sau hết trận.
 
-**Code:** `packages/sim/src/rules/substitution.ts` (`canSubstituteNow`), `apps/web/src/game/render/pendingSub.ts` (`queueSub`, `flushPendingSub`), `apps/web/src/features/play/MatchHud.tsx` (`SubBoard`), `apps/web/src/features/play/matchShared.ts` (`SUB_BOARD_MS`).
+**Màn thay người (spec playtest-1012 F12):** sơ đồ đội hình trên sân + hàng dự bị (dùng chung `LineupPitch` / `SlotCell` với màn Đội hình). Chọn dự bị rồi bấm người trên sân, hoặc kéo thả dự bị vào ô. Người vào nhận đúng ô của người ra (luật sim). Lệnh chờ hiện ngay ở ô người ra ("Sẽ thay khi bóng chết") kèm nút Hủy. Trận máy hủy ở client (`cancel_sub`); PvP gửi `{t:'unsub'}`, server bỏ lệnh chờ của chính đội đó. Server không báo lại trạng thái lệnh chờ: tải lại trang giữa trận thì sơ đồ không còn hiện lệnh cũ (server vẫn giữ và thực hiện).
+
+**Code:** `packages/sim/src/rules/substitution.ts` (`canSubstituteNow`), `apps/web/src/game/render/pendingSub.ts` (`queueSub`, `flushPendingSub`), `apps/web/src/features/play/SubstitutionPanel.tsx` (màn thay người), `apps/web/src/features/squad/Lineup.tsx`, `apps/server/src/services/pvp/session.ts` (`requestSub`, `cancelSub`), `apps/web/src/features/play/MatchHud.tsx` (`SubBoard`), `apps/web/src/features/play/matchShared.ts` (`SUB_BOARD_MS`).
 
 **Hằng số chỉnh:**
 - `SUB_BOARD_MS` = 4000: thời gian bảng THAY NGƯỜI hiện.
 
-**Test bảo vệ:** `apps/web/src/game/render/pendingSub.test.ts`, `apps/web/src/features/play/MatchHud.test.tsx`.
+**Test bảo vệ:** `apps/web/src/game/render/pendingSub.test.ts`, `apps/web/src/features/play/MatchHud.test.tsx` (nhóm "SubBoard": hiện người vào/ra, tên đội, `info` null thì không vẽ). `apps/web/src/features/play/matchShared.test.ts` (nhóm "useMatchHud: bảng THAY NGƯỜI": ẩn đúng sau `SUB_BOARD_MS`, hẹn giờ cũ không ẩn lượt thay mới). `apps/web/src/features/play/subLineup.test.tsx`, `apps/server/src/services/pvp/session.test.ts` (`unsub`), `e2e/squad.spec.ts`.
 
 **Dễ vỡ / lưu ý:**
 - Luật "chỉ thay khi bóng chết" nằm ở sim (`canSubstituteNow`), không ở UI. Đừng chỉ sửa UI.
@@ -226,15 +228,19 @@ Ghi chú các cơ chế gameplay vừa sửa theo `note.txt` (đợt 06/12/2026,
 
 **Dễ vỡ / lưu ý:** nhánh chỉ bật khi `mode === 'attack'`, không bóng chết và đúng đội giữ bóng. Đổi `WING_BAND` hay `BOX_THIRD` thì đội hình AI đổi toàn bộ, không chỉ tình huống cánh.
 
-### 13b. AI tạt bổng có chủ đích từ cánh
+### 13b. AI tạt có chủ đích từ cánh: cột gần / cột xa / sệt
 
-**Hành vi:** cầu thủ AI cầm bóng ở hành lang cánh, 1/3 cuối, có đồng đội trong/sát vòng cấm (thoáng nhất được chọn) thì tạt bổng tới điểm trước người đó (cộng đà chạy), thay vì rê. Mỗi lượt cầm bóng có một roll tất định (hash của `ownerSinceTick` và chỉ số người cầm, không tiêu rng); tạt khi roll < `crossRate` x (0,5 + passing/200). Roll cố định trong lượt nên người đã xoay mặt (`AI_KICK_FACING_COS`) không đổi ý. Sút tốt vẫn ưu tiên hơn tạt.
+**Hành vi:** cầu thủ AI cầm bóng ở hành lang cánh, 1/3 cuối, có đồng đội trong/sát vòng cấm thì tạt thay vì rê. Ba kiểu:
+- **Sệt** (căng / trả ngược, hành động chuyền `ground` vào chân, đón trước theo đà chạy): đường lăn không bị đối thủ nào chắn (thủ môn cũng tính), người nhận cách hậu vệ >= `PRESSURE_DIST`, cách tối đa 28 m, và trống không kém người trống nhất quá `CROSS_GROUND_BIAS`.
+- **Bổng cột gần** (người nhận cùng phía bóng, hoặc đứng giữa) / **cột xa** (phía đối diện): điểm rơi kéo ngang một nửa về cột đó. Chọn người mà cả chỗ đứng lẫn điểm rơi xa hậu vệ nhất.
+
+Mỗi lượt cầm bóng có một roll tất định (hash của `ownerSinceTick` và chỉ số người cầm, không tiêu rng); tạt khi roll < `crossRate` x (0,5 + passing/200). Roll cố định trong lượt nên đã quyết tạt thì không quay lại rê; kiểu tạt tính lại mỗi tick theo vị trí (đường sệt bị chắn giữa lúc xoay người thì đổi sang bổng). Sút tốt vẫn ưu tiên hơn tạt.
 
 **Code:** `packages/sim/src/ai/player.ts` (`crossOption`, `decideCarrier`), `ai/difficulty.ts` (`crossRate`), `match.ts` (truyền `crossRoll`, `crossRate`).
 
-**Hằng số chỉnh:** `crossRate` = 0,3 (Dễ), 0,6 (Khó), 0,5 (teammate, proxy); `CROSS_WING_BAND` = 7, `CROSS_THIRD` = 20 (khớp `WING_BAND`, `BOX_THIRD`), `CROSS_BOX_MARGIN` = 2, `CROSS_MIN_DIST` = 6, `CROSS_AHEAD` = 1,5, `CROSS_LEAD_SEC` = 0,5.
+**Hằng số chỉnh:** `crossRate` = 0,3 (Dễ), 0,6 (Khó), 0,5 (teammate, proxy); `CROSS_WING_BAND` = 7, `CROSS_THIRD` = 20 (khớp `WING_BAND`, `BOX_THIRD`), `CROSS_BOX_MARGIN` = 2, `CROSS_MIN_DIST` = 6, `CROSS_AHEAD` = 1,5, `CROSS_LEAD_SEC` = 0,5, `CROSS_GROUND_BIAS` = 1 (m; tăng thì tạt sệt nhiều hơn).
 
-**Test bảo vệ:** `packages/sim/src/ai/player.test.ts` (nhóm "tạt bổng từ cánh").
+**Test bảo vệ:** `packages/sim/src/ai/player.test.ts` (nhóm "tạt từ cánh").
 
 **Dễ vỡ / lưu ý:** đổi `crossRate` hay hằng vùng đổi golden hash và số bàn TB. Hằng vùng tạt chép riêng khỏi team.ts, phải đổi cùng nhau.
 
@@ -408,6 +414,6 @@ Ghi chú các cơ chế gameplay vừa sửa theo `note.txt` (đợt 06/12/2026,
 
 ## Việc còn bỏ ngỏ
 
-- Tạt của AI mới một kiểu (bổng vào người thoáng nhất trong vòng cấm), chưa phân cột gần/xa hay tạt sệt.
+- AI ít khi tạt (đo 25/12: khoảng 1 quả mỗi 10 trận AI đấu AI) nên ba kiểu tạt (mục 13b) khó thấy trong một trận; muốn thấy nhiều hơn phải tăng `crossRate` / nới hành lang cánh, cần người dùng quyết.
 - Vòng tròn giữa sân 6 m và giữ bóng thủ môn 10 s là số cho sân 11 người; chưa xét cho sân 7v7 thu nhỏ.
 - Số liệu camera phạt đền và ngưỡng hành lang cánh (`WING_BAND`, `BOX_THIRD`) chưa playtest kỹ.

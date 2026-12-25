@@ -403,11 +403,11 @@ export class MatchRenderer {
     if (this.net) return;
     const before = this.pendingSub;
     for (const c of this.bridge?.takeCommands?.() ?? []) {
-      this.pendingSub = queueSub(this.curr, this.pendingSub, c);
+      this.pendingSub = c.type === 'cancel_sub' ? null : queueSub(this.curr, this.pendingSub, c);
     }
     const r = flushPendingSub(this.curr, this.pendingSub);
     this.pendingSub = r.pending;
-    if (before !== this.pendingSub) this.bridge?.onPendingSub?.(this.pendingSub !== null);
+    if (before !== this.pendingSub) this.bridge?.onPendingSub?.(this.pendingSub);
     if (!r.applied) return;
     // Log ghi tick áp dụng = tick của state ngay trước khi thay (server thay trước `step` của tick đó).
     this.bridge?.recorder?.sub(this.curr.tick, r.applied.outId, r.applied.benchSlot);

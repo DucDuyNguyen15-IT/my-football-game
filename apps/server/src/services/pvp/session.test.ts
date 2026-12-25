@@ -430,6 +430,20 @@ describe('Thay người PvP (T040, T042)', () => {
     expect(subFrames[0]!.f[3]).toEqual([{ team: 'home', out: out[1]!.id, bench: bench[1]!.slot }]);
   });
 
+  it('unsub hủy lệnh đang chờ của đội mình, không đụng lệnh đội kia', async () => {
+    const { s, ca, cb } = await startLivePair();
+    const pick = (team: 'home' | 'away') => ({
+      out: s.state.players.find((p) => p.team === team && p.position !== 'GK')!.id,
+      bench: asBench(s.state.bench[team].find((b) => b.position !== 'GK')!.slot),
+    });
+    hub.handle(ca, { t: 'sub', ...pick('home') });
+    hub.handle(cb, { t: 'sub', ...pick('away') });
+    hub.handle(ca, { t: 'unsub' });
+    s.state = { ...s.state, ballDead: true, restart: null };
+    run(TICK_MS);
+    expect(s.state.subsUsed).toEqual({ home: 0, away: 1 });
+  });
+
   it('cấu trúc sai (không trên sân, sai GK, quá số lượt, luân lưu) bị sub_rejected ngay', async () => {
     const { s, ca } = await startLivePair();
     const out = s.state.players.filter((p) => p.team === 'home' && p.position !== 'GK');

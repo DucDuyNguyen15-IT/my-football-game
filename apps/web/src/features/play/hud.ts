@@ -371,10 +371,15 @@ export interface SubCardMeta {
   rarity?: Rarity;
   ovr?: number;
   level?: number;
+  /** Thẻ + chỉ số hiệu lực để vẽ lên sơ đồ thay người. */
+  card?: Card;
+  stats?: PlayerStats;
 }
 
 export interface SubOnPitchOption extends SubCardMeta {
   id: string;
+  /** Ô sơ đồ đang đá (người vào nhận ô của người ra). */
+  slot: SquadSlot;
   number: number;
   position: Position;
   stamina: number;
@@ -410,6 +415,8 @@ function resolveSubCardMeta(
       shortName: shortCardName(card.name),
       avatarSeed: card.avatarSeed,
       rarity: card.rarity,
+      card,
+      stats,
     }),
     ovr,
   };
@@ -431,6 +438,7 @@ export function subOptions(
       .filter((p) => p.team === side)
       .map((p) => ({
         id: p.id,
+        slot: p.slot,
         number: playerNumber(p.id),
         position: p.position,
         stamina: Math.round(p.stamina),
