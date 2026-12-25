@@ -47,6 +47,7 @@ const card = (id: string, rarity: Rarity, over: Partial<Card> = {}): Card => ({
   avatarSeed: 'a1b2c3d4',
   foot: 'right',
   weakFoot: 3,
+  skillMoves: 3,
   ...over,
 });
 

@@ -23,6 +23,7 @@ const card: Card = {
   avatarSeed: '10d062c0',
   foot: 'right',
   weakFoot: 3,
+  skillMoves: 3,
 };
 const home = starterLikeTeam.players.map((p) => (p.slot === 'P2' ? { ...p, cardId: card.id } : p));
 const panel = (over: Partial<PauseSubs> = {}) =>

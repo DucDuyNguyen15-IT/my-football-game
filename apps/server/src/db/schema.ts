@@ -142,6 +142,7 @@ export const cards = pgTable(
     avatarSeed: text('avatar_seed').notNull(),
     foot: footEnum('foot').notNull().default('right'),
     weakFoot: smallint('weak_foot').notNull().default(3),
+    skillMoves: smallint('skill_moves').notNull().default(1),
   },
   (t) => [
     index('cards_rarity_idx').on(t.rarity),
@@ -151,6 +152,7 @@ export const cards = pgTable(
     ),
     check('cards_ovr_range', sql`${t.ovr} between 1 and 99`),
     check('cards_weak_foot_range', sql`${t.weakFoot} between 2 and 5`),
+    check('cards_skill_moves_range', sql`${t.skillMoves} between 1 and 5`),
   ],
 );
 

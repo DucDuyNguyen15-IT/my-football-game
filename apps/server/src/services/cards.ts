@@ -15,8 +15,34 @@ export interface CardCatalog {
 }
 
 export function toCard(row: typeof cards.$inferSelect): Card {
-  const { id, code, name, nickname, position, rarity, ovr, avatarSeed, foot, weakFoot, ...stats } = row;
-  return { id: String(id), code, name, nickname, position, rarity, stats, ovr, avatarSeed, foot, weakFoot };
+  const {
+    id,
+    code,
+    name,
+    nickname,
+    position,
+    rarity,
+    ovr,
+    avatarSeed,
+    foot,
+    weakFoot,
+    skillMoves,
+    ...stats
+  } = row;
+  return {
+    id: String(id),
+    code,
+    name,
+    nickname,
+    position,
+    rarity,
+    stats,
+    ovr,
+    avatarSeed,
+    foot,
+    weakFoot,
+    skillMoves,
+  };
 }
 
 export function buildCatalog(all: Card[]): CardCatalog {

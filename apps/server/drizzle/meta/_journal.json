@@ -71,6 +71,13 @@
       "when": 1798188167392,
       "tag": "0009_match_speed",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1798196560181,
+      "tag": "0010_card_skill_moves",
+      "breakpoints": true
     }
   ]
 }

@@ -165,6 +165,7 @@ erDiagram
 | name, nickname | text | Tên hư cấu + biệt danh lối chơi |
 | position | position | |
 | foot, weak_foot | foot / smallint | Chân thuận (`right`/`left`/`both`) và chân nghịch 2–5 (migration 0004/0005) |
+| skill_moves | smallint | Sao kỹ thuật 1–5, thủ môn luôn 1 (migration 0010, spec F21) |
 | rarity | rarity | index `(rarity)` để bốc ngẫu nhiên đều trong độ hiếm |
 | pace, shooting, passing, dribbling, defending, stamina | smallint | `CHECK BETWEEN 1 AND 99`; thủ môn vẫn có (dùng cho di chuyển/thể lực) |
 | reflexes, handling, positioning, kicking | smallint | `CHECK BETWEEN 1 AND 99`; cầu thủ ngoài sân có giá trị thấp |

@@ -79,6 +79,8 @@ export const en: Record<TranslationKey, string> = {
   'foot.both': 'Both',
   'foot.weakLabel': 'Weak foot',
   'foot.weakAria': 'Weak foot {n} out of 5 stars',
+  'skill.label': 'Skill moves',
+  'skill.aria': 'Skill moves {n} out of 5 stars',
   'pos.GK': 'Goalkeeper',
   'pos.DF': 'Defender',
   'pos.MF': 'Midfielder',

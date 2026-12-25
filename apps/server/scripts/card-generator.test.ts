@@ -35,7 +35,20 @@ describe('generateCards', () => {
 
   it('OVR = computeOvr và nằm trong khoảng của độ hiếm; chỉ số hợp lệ', () => {
     for (const c of seedFile) {
-      const { id, code, name, nickname, position, rarity, ovr, avatarSeed, foot, weakFoot, ...stats } = c;
+      const {
+        id,
+        code,
+        name,
+        nickname,
+        position,
+        rarity,
+        ovr,
+        avatarSeed,
+        foot,
+        weakFoot,
+        skillMoves,
+        ...stats
+      } = c;
       expect(PlayerStats.parse(stats)).toEqual(stats);
       expect(computeOvr(position, stats)).toBe(ovr);
       const [lo, hi] = OVR_RANGE[rarity];
@@ -47,6 +60,7 @@ describe('generateCards', () => {
       expect(['right', 'left', 'both']).toContain(foot);
       expect(weakFoot).toBe(foot === 'both' ? 5 : weakFoot);
       expect([2, 3, 4, 5]).toContain(weakFoot);
+      expect([1, 2, 3, 4, 5]).toContain(skillMoves);
       expect(avatarSeed).toMatch(/^[0-9a-f]{8}$/);
     }
   });
@@ -84,5 +98,17 @@ describe('generateCards', () => {
     expect(two.every((c) => c.rarity === 'bronze' || c.rarity === 'silver')).toBe(true);
     const silverTwo = two.filter((c) => c.rarity === 'silver').length;
     expect(silverTwo).toBeLessThan(two.length / 3);
+  });
+
+  it('sao kỹ thuật: thủ môn 1, hậu vệ ≤ 3, đủ mọi mức 1–5, 5 sao hiếm và rê bóng giỏi', () => {
+    const outfield = seedFile.filter((c) => c.position !== 'GK');
+    for (const c of seedFile) {
+      if (c.position === 'GK') expect(c.skillMoves).toBe(1);
+      if (c.position === 'DF') expect(c.skillMoves).toBeLessThanOrEqual(3);
+    }
+    for (const n of [1, 2, 3, 4, 5]) expect(outfield.some((c) => c.skillMoves === n)).toBe(true);
+    const five = outfield.filter((c) => c.skillMoves === 5);
+    expect(five.length).toBeLessThanOrEqual(15);
+    expect(Math.min(...five.map((c) => c.dribbling))).toBeGreaterThanOrEqual(79);
   });
 });

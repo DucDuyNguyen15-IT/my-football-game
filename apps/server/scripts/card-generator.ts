@@ -22,6 +22,8 @@ export interface CardSeedRow extends PlayerStats {
   foot: Foot;
   /** Chân nghịch 2–5 sao; hai chân = 5. */
   weakFoot: number;
+  /** Sao kỹ thuật 1–5 (F21): đủ sao mới làm được động tác tương ứng. */
+  skillMoves: number;
 }
 
 export const CARD_SEED = 20261025;
@@ -306,11 +308,29 @@ export function generateCards(seed = CARD_SEED): CardSeedRow[] {
             .padStart(8, '0'),
           foot: 'right',
           weakFoot: 3,
+          skillMoves: 1,
         });
       }
     }
   }
-  return assignFeet(rows, seed);
+  return assignSkillMoves(assignFeet(rows, seed), seed);
+}
+
+/** Mốc điểm (rê bóng ± lệch riêng) để đạt 2, 3, 4, 5 sao kỹ thuật. */
+const SKILL_STAR_FROM = [50, 62, 74, 85] as const;
+
+/**
+ * Sao kỹ thuật theo chỉ số rê bóng, lệch ngẫu nhiên ±6 để có người khéo hơn hoặc vụng hơn chỉ số.
+ * Thủ môn luôn 1 sao, hậu vệ tối đa 3. Dòng ngẫu nhiên riêng: không đổi các trường đã sinh.
+ */
+function assignSkillMoves(rows: CardSeedRow[], seed: number): CardSeedRow[] {
+  const rand = seededRandom(seed ^ 0x05ca1e55);
+  return rows.map((r) => {
+    const score = r.dribbling + (rand() * 2 - 1) * 6;
+    const stars = 1 + SKILL_STAR_FROM.filter((from) => score >= from).length;
+    const cap = r.position === 'GK' ? 1 : r.position === 'DF' ? 3 : 5;
+    return { ...r, skillMoves: Math.min(cap, stars) };
+  });
 }
 
 /**

@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { Foot, PlayerStats, Position, Rarity, WeakFoot } from '../domain';
+import { Foot, PlayerStats, Position, Rarity, SkillMoves, WeakFoot } from '../domain';
 import { dataEnvelope, Id } from './common';
 
 /** Một mẫu thẻ trong danh mục (ARCHITECTURE §3.2 `cards`). */
@@ -16,6 +16,7 @@ export const Card = z.object({
   avatarSeed: z.string(),
   foot: Foot,
   weakFoot: WeakFoot,
+  skillMoves: SkillMoves,
 });
 export type Card = z.infer<typeof Card>;
 

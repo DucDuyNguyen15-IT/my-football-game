@@ -34,6 +34,7 @@ const card = (id: string, rarity: Rarity, name = 'Rafinho Duarte'): Card => ({
   avatarSeed: 'a1b2c3d4',
   foot: 'right',
   weakFoot: 3,
+  skillMoves: 3,
 });
 
 const catalog = new Map<string, Card>([

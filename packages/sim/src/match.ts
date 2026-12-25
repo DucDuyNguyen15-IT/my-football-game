@@ -216,6 +216,7 @@ function spawnTeam(team: MatchTeamSetup, side: TeamSide): PlayerState[] {
       stats: p.stats,
       foot: p.foot ?? 'right',
       ...(p.weakFoot === undefined ? {} : { weakFoot: p.weakFoot }),
+      ...(p.skillMoves === undefined ? {} : { skillMoves: p.skillMoves }),
       // Vị trí thật do kickoffPlayers đặt.
       pos: ZERO,
       vel: ZERO,

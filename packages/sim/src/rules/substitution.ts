@@ -119,6 +119,7 @@ export function substitute(
     stats: incoming.stats,
     foot: incoming.foot ?? 'right',
     ...(incoming.weakFoot === undefined ? {} : { weakFoot: incoming.weakFoot }),
+    ...(incoming.skillMoves === undefined ? {} : { skillMoves: incoming.skillMoves }),
     pos: out.pos,
     vel: ZERO,
     facing: out.facing,

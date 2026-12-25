@@ -1,0 +1,2 @@
+ALTER TABLE "cards" ADD COLUMN "skill_moves" smallint DEFAULT 1 NOT NULL;--> statement-breakpoint
+ALTER TABLE "cards" ADD CONSTRAINT "cards_skill_moves_range" CHECK ("cards"."skill_moves" between 1 and 5);

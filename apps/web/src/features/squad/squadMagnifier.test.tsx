@@ -29,6 +29,7 @@ const card: Card = {
   avatarSeed: 'a1b2c3d4',
   foot: 'left',
   weakFoot: 3,
+  skillMoves: 3,
 };
 const pc: PlayerCard = {
   id: 'pc1',

@@ -77,6 +77,8 @@ export const vi = {
   'foot.both': 'Hai chân',
   'foot.weakLabel': 'Chân nghịch',
   'foot.weakAria': 'Chân nghịch {n} trên 5 sao',
+  'skill.label': 'Kỹ thuật',
+  'skill.aria': 'Kỹ thuật {n} trên 5 sao',
   'pos.GK': 'Thủ môn',
   'pos.DF': 'Hậu vệ',
   'pos.MF': 'Tiền vệ',

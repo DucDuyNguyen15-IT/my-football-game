@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { Foot, Formation, WeakFoot, PlayerStats, Position } from './domain';
+import { Foot, Formation, SkillMoves, WeakFoot, PlayerStats, Position } from './domain';
 
 /** Ô đá chính: thủ môn + P1…P6 (vai trò suy từ sơ đồ, xem `FORMATION_LINES`). */
 export const STARTER_SLOTS = ['GK', 'P1', 'P2', 'P3', 'P4', 'P5', 'P6'] as const;
@@ -19,12 +19,7 @@ export type Difficulty = z.infer<typeof Difficulty>;
 /** Tốc độ trận vs máy được phép (PvP luôn 1×). */
 export const MATCH_SPEEDS = [0.75, 1, 1.25, 1.5] as const;
 export const DEFAULT_MATCH_SPEED = 1 as const;
-export const MatchSpeed = z.union([
-  z.literal(0.75),
-  z.literal(1),
-  z.literal(1.25),
-  z.literal(1.5),
-]);
+export const MatchSpeed = z.union([z.literal(0.75), z.literal(1), z.literal(1.25), z.literal(1.5)]);
 export type MatchSpeed = z.infer<typeof MatchSpeed>;
 
 export const MatchPlayerSetup = z.object({
@@ -36,6 +31,8 @@ export const MatchPlayerSetup = z.object({
   foot: Foot.optional(),
   /** Chân nghịch 2–5 sao; không có (dữ liệu demo) = không phạt. */
   weakFoot: WeakFoot.optional(),
+  /** Sao kỹ thuật 1–5; không có (dữ liệu demo, trận cũ) = 1. */
+  skillMoves: SkillMoves.optional(),
   /** Có khi đội đến từ server (GĐ6); dữ liệu demo không có. */
   cardId: z.string().optional(),
   level: z.number().int().min(0).max(5).optional(),

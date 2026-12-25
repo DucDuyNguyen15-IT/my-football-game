@@ -41,6 +41,8 @@ export interface PlayerState {
   foot?: Foot;
   /** Chân nghịch 2–5 sao; không có = 5 (không phạt). */
   weakFoot?: number;
+  /** Sao kỹ thuật 1–5; không có = 1 (không làm được động tác nào). */
+  skillMoves?: number;
   pos: Vec2;
   vel: Vec2;
   /** Hướng mặt, vector đơn vị. */

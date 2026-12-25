@@ -58,6 +58,7 @@ export function buildHomeTeam(
       stats: effectiveStats(entry.card, entry.level, slotRole(formation, slot)),
       foot: entry.card.foot,
       weakFoot: entry.card.weakFoot,
+      skillMoves: entry.card.skillMoves,
       cardId: entry.card.id,
       level: entry.level,
     });
@@ -94,6 +95,7 @@ const toPlayer = (slot: SquadSlot, card: Card): MatchPlayerSetup => ({
   stats: card.stats,
   foot: card.foot,
   weakFoot: card.weakFoot,
+  skillMoves: card.skillMoves,
   cardId: card.id,
   level: 0,
 });
