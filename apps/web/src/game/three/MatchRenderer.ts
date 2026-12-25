@@ -95,10 +95,10 @@ import {
 } from '../render/transition';
 import { CutHold } from '../render/cutHold';
 import { flushPendingSub, queueSub, type PendingSub } from '../render/pendingSub';
-import { MatchStinger } from './stinger';
+import { DEFAULT_MATCH_SPEED, type MatchSpeed } from '@pitch/shared';
+import { clampFrameDt } from '../render/matchLoop';
 
-/** Khung hình bị treo lâu (tab ẩn, debugger) thì bỏ bớt thời gian, không chạy dồn hàng trăm tick. */
-const MAX_FRAME_SEC = 0.25;
+import { MatchStinger } from './stinger';
 /** Phím giữ qua được replay (không phải nút hành động). */
 const MOVE_KEYS: ReadonlySet<string> = new Set(['up', 'down', 'left', 'right', 'sprint']);
 /** Độ phơi sáng khi tone mapping ACES (mức Cao) — giữ màu đội gần token thiết kế. */
@@ -271,6 +271,10 @@ export class MatchRenderer {
   private goalSide: 1 | -1 = 1;
   private goalScoredTeam: 'home' | 'away' = 'home';
 
+  private readonly net?: NetMatch;
+  /** Tốc độ trận máy (chốt từ server khi bắt đầu trận); PvP luôn 1×. */
+  private readonly matchSpeed: MatchSpeed;
+
   constructor(
     private readonly parent: HTMLElement,
     setup: MatchSetup,
@@ -278,8 +282,11 @@ export class MatchRenderer {
     graphics: GraphicsSettings = DEFAULT_GRAPHICS,
     private avatarSeeds?: ReadonlyMap<string, string>,
     /** Chế độ PvP: không chạy sim ở đây, chỉ vẽ state từ `net` (lockstep chạy trong onmessage của WS). */
-    private readonly net?: NetMatch,
+    net?: NetMatch,
+    speed: MatchSpeed = DEFAULT_MATCH_SPEED,
   ) {
+    this.net = net;
+    this.matchSpeed = net ? DEFAULT_MATCH_SPEED : speed;
     this.curr = createMatch(setup);
     bridge?.recorder?.reset();
     this.prev = this.curr;
@@ -741,7 +748,7 @@ export class MatchRenderer {
     this.raf = requestAnimationFrame(this.frame);
     const frameMs = this.lastTime === 0 ? 0 : now - this.lastTime;
     this.frameMs = frameMs;
-    const dt = this.lastTime === 0 ? 0 : Math.min(frameMs / 1000, MAX_FRAME_SEC);
+    const dt = this.lastTime === 0 ? 0 : clampFrameDt(frameMs);
     if (frameMs > 0 && !this.bridge?.isPaused()) {
       this.transition.recordFrame(frameMs);
       if (this.perf) {
@@ -764,6 +771,8 @@ export class MatchRenderer {
     this.applyCommands();
 
     const activeDt = this.bridge?.isPaused() ? 0 : dt;
+    // Sim, hoạt ảnh trận sống và giữ cảnh chạy theo tốc độ đã chốt; chuyển cảnh & phát lại theo giờ thật.
+    const simDt = activeDt * this.matchSpeed;
     this.transition.update(activeDt);
 
     if (this.replay) {
@@ -798,7 +807,7 @@ export class MatchRenderer {
       const hiding = this.transition.isHidingPlay();
       const blind = hiding || this.cutHold !== null;
       if (hiding) this.accumulator = 0;
-      else this.accumulator += dt;
+      else this.accumulator += simDt;
       // Nút hành động bấm/giữ lúc chưa thấy sân phải nhả rồi bấm lại mới tính (không tự đá lúc màn mở).
       if (blind) this.blindGuard.cover(this.held);
       const input = blind
@@ -837,7 +846,7 @@ export class MatchRenderer {
         this.held = { ...this.held, pass: false, lob: false, shoot: false, through: false };
       }
     }
-    this.advanceCutHold(activeDt);
+    this.advanceCutHold(simDt);
     if (this.pendingReplay) {
       const hold = this.frozen?.state ?? this.curr;
       const holdCam = this.frozen?.cam;
@@ -847,10 +856,10 @@ export class MatchRenderer {
       this.applyFallTilt();
     } else if (this.cutHold) {
       // Diễn tiếp pha bóng: camera vẫn bám bóng đang lăn.
-      this.draw(this.cutHold.state, this.cutHold.state, 1, activeDt, activeDt);
+      this.draw(this.cutHold.state, this.cutHold.state, 1, simDt, simDt);
       this.applyFallTilt();
     } else {
-      this.draw(this.prev, this.curr, this.accumulator / TICK_DT, dt, activeDt);
+      this.draw(this.prev, this.curr, this.accumulator / TICK_DT, simDt, simDt);
     }
     this.render();
     if (this.debug) this.refreshDebug(now);

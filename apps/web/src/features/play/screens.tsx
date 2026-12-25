@@ -5,8 +5,9 @@
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { Link } from 'react-router';
 import { HALF_TIME_MAX_TICKS, TICK_RATE, type TeamSide } from '@pitch/sim';
-import type { Difficulty, MissionProgress, Position, SquadSlot } from '@pitch/shared';
+import type { Difficulty, MatchSpeed, MissionProgress, Position, SquadSlot } from '@pitch/shared';
 import type { GraphicsSettings } from '../../game/bridge';
+import { formatMatchSpeed } from '../../game/render/matchLoop';
 import { Avatar } from '../../components/card/Avatar';
 import { playerNumber } from '../../game/render/view';
 import { positionName } from '../../components/card/rarity';
@@ -499,6 +500,7 @@ const PlayIcon = () => (
  */
 export function PauseMenu({
   hud,
+  matchSpeed,
   graphics,
   onGraphics,
   onResume,
@@ -507,6 +509,7 @@ export function PauseMenu({
   subs,
 }: {
   hud: Pick<HudSnapshot, 'half' | 'clock'> | null;
+  matchSpeed?: MatchSpeed;
   graphics: GraphicsSettings;
   onGraphics: (g: GraphicsSettings) => void;
   onResume: () => void;
@@ -514,7 +517,7 @@ export function PauseMenu({
   onReplayTutorial?: () => void;
   subs: PauseSubs;
 }) {
-  const { t } = useI18n();
+  const { locale, t } = useI18n();
   const [view, setView] = useState<PauseView>('graphics');
   const subsOff = !subs.allowed || subs.left === 0;
   // Đang mở panel thay người mà bóng sống lại (không xảy ra khi tạm dừng) → về Đồ hoạ.
@@ -535,6 +538,7 @@ export function PauseMenu({
         {hud && (
           <span className="label">
             {t('pause.headerMeta', { half: hud.half, clock: hud.clock })}
+            {matchSpeed !== undefined ? ` · ${formatMatchSpeed(matchSpeed, locale)}` : ''}
           </span>
         )}
         <h2 id="pause-title" className="h1 pause__title">

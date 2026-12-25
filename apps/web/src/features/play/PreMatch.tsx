@@ -6,9 +6,12 @@ import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router';
 import {
   computeOvr,
+  DEFAULT_MATCH_SPEED,
+  MATCH_SPEEDS,
   STARTER_SLOTS,
   type Difficulty,
   type MatchRewardTable,
+  type MatchSpeed,
   type MatchTeamSetup,
   type StartedMatch,
 } from '@pitch/shared';
@@ -18,6 +21,7 @@ import { useEconomy } from '../../api/player-cards';
 import { useSquad } from '../../api/squad';
 import { Topbar } from '../../app/AppLayout';
 import { CardView } from '../../components/card/CardView';
+import { formatMatchSpeed } from '../../game/render/matchLoop';
 import { formatNumber, type TranslationKey } from '../../i18n/i18n';
 import { useI18n } from '../../i18n/I18nContext';
 import './prematch.css';
@@ -114,16 +118,19 @@ export function NeedKeyboard() {
 
 export function PreMatch({
   initialDifficulty = 'easy',
+  initialSpeed = DEFAULT_MATCH_SPEED,
   onContinue,
 }: {
   initialDifficulty?: Difficulty;
-  onContinue: (d: Difficulty) => void;
+  initialSpeed?: MatchSpeed;
+  onContinue: (d: Difficulty, speed: MatchSpeed) => void;
 }) {
-  const { t } = useI18n();
+  const { locale, t } = useI18n();
   const me = useMe().data;
   const economy = useEconomy();
   const squad = useSquad().data;
   const [pick, setPick] = useState<Difficulty>(initialDifficulty);
+  const [speed, setSpeed] = useState<MatchSpeed>(initialSpeed);
   const capReached = !!me && me.rewardedMatchesToday >= me.rewardedMatchesLimit;
   const left = me ? Math.max(0, me.rewardedMatchesLimit - me.rewardedMatchesToday) : null;
 
@@ -163,6 +170,27 @@ export function PreMatch({
             />
           ))}
         </div>
+        <div className="panel pm-speed">
+          <div className="pm-speed__head">
+            <span id="pm-speed-label" className="label">
+              {t('pm.speedLabel')}
+            </span>
+            <span className="muted pm-speed__note">{t('pm.speedFixedNote')}</span>
+          </div>
+          <div className="seg" role="group" aria-labelledby="pm-speed-label">
+            {MATCH_SPEEDS.map((s) => (
+              <button
+                key={s}
+                type="button"
+                className={`seg__opt${speed === s ? ' is-on' : ''}`}
+                aria-pressed={speed === s}
+                onClick={() => setSpeed(s)}
+              >
+                {formatMatchSpeed(s, locale)}
+              </button>
+            ))}
+          </div>
+        </div>
         <div className="pm__foot">
           {left !== null && me && (
             <span className={capReached ? 'pm__cap' : undefined}>
@@ -191,7 +219,7 @@ export function PreMatch({
             type="button"
             className="btn btn--primary btn--lg"
             autoFocus
-            onClick={() => onContinue(pick)}
+            onClick={() => onContinue(pick, speed)}
           >
             {t('pm.continue')}
           </button>
@@ -276,7 +304,7 @@ export function Versus({
   onPlay: () => void;
   onBack: () => void;
 }) {
-  const { t } = useI18n();
+  const { locale, t } = useI18n();
   const me = useMe().data;
   const economy = useEconomy().data;
   const playRef = useRef<HTMLButtonElement>(null);
@@ -341,6 +369,7 @@ export function Versus({
               ·{' '}
             </>
           )}
+          {t('vs.speedMeta', { speed: formatMatchSpeed(match.speed, locale) })} ·{' '}
           <button type="button" className="vs__link" onClick={onBack}>
             {t('vs.changeDiff')}
           </button>

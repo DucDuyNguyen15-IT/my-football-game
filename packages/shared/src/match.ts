@@ -16,6 +16,17 @@ export const isStarterSlot = (slot: SquadSlot): boolean =>
 export const Difficulty = z.enum(['easy', 'hard']);
 export type Difficulty = z.infer<typeof Difficulty>;
 
+/** Tốc độ trận vs máy được phép (PvP luôn 1×). */
+export const MATCH_SPEEDS = [0.75, 1, 1.25, 1.5] as const;
+export const DEFAULT_MATCH_SPEED = 1 as const;
+export const MatchSpeed = z.union([
+  z.literal(0.75),
+  z.literal(1),
+  z.literal(1.25),
+  z.literal(1.5),
+]);
+export type MatchSpeed = z.infer<typeof MatchSpeed>;
+
 export const MatchPlayerSetup = z.object({
   slot: SquadSlot,
   position: Position,

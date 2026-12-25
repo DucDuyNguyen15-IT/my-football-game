@@ -1,10 +1,13 @@
 import { z } from 'zod';
-import { Difficulty, MatchOutcome, MatchTeamSetup } from '../match';
+import { DEFAULT_MATCH_SPEED, Difficulty, MatchOutcome, MatchSpeed, MatchTeamSetup } from '../match';
 import { dataEnvelope, Id } from './common';
 import { MissionProgress } from './missions';
 
 /** POST /api/v1/matches — bắt đầu trận vs máy (ARCHITECTURE §4.3 #15, §5.2). */
-export const StartMatchRequest = z.object({ difficulty: Difficulty });
+export const StartMatchRequest = z.object({
+  difficulty: Difficulty,
+  speed: MatchSpeed.default(DEFAULT_MATCH_SPEED),
+});
 export type StartMatchRequest = z.infer<typeof StartMatchRequest>;
 
 export const StartedMatch = z.object({
@@ -13,6 +16,8 @@ export const StartedMatch = z.object({
   token: z.string().min(32),
   /** Seed PRNG của sim (uint32). */
   seed: z.number().int().min(0).max(0xffff_ffff),
+  /** Tốc độ trận đã chốt ở server lúc bắt đầu (không đổi giữa trận). */
+  speed: MatchSpeed,
   /**
    * Lúc bắt đầu còn trong 15 trận có thưởng/ngày (GMT+7) không — để UI báo trước. Thưởng thật do
    * server đếm lại lúc nộp kết quả.

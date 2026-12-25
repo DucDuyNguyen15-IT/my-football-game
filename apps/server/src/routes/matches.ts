@@ -36,7 +36,7 @@ export function registerMatchRoutes(
   );
 
   app.post('/api/v1/matches', { preHandler: requireAuth }, async (req, reply) => {
-    const { difficulty } = StartMatchRequest.parse(req.body);
+    const { difficulty, speed } = StartMatchRequest.parse(req.body);
     const data = await startMatch(
       app.db,
       await app.cardCatalog(),
@@ -44,6 +44,7 @@ export function registerMatchRoutes(
       difficulty,
       app.clock.now(),
       app.rng,
+      speed,
     );
     const body: StartMatchResponse = { data };
     return reply.status(201).send(body);

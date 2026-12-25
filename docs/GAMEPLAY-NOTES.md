@@ -405,6 +405,25 @@ Ghi chú các cơ chế gameplay vừa sửa theo `note.txt` (đợt 06/12/2026,
 - Đổi tên slot trong Blender phải sửa `SLOT_REGION` (pipeline báo lỗi slot lạ). Thêm xương mới không có trong Y Bot → pipeline báo lỗi.
 - Chưa làm: `faceWidth` / `jawRatio` (scale xương đầu), shape key `build_heavy`, normal map; số áo sau lưng cần soát trên áo mới.
 
+### 29. Tuỳ chọn tốc độ trận máy (F18)
+
+**Hành vi:** trước trận máy chọn được 0,75× / 1× / 1,25× / 1,5× (`MATCH_SPEEDS`), lưu lại vào `localStorage` (`mfg.play.speed`). Tốc độ chốt ở server lúc `POST /api/v1/matches` (lưu `matches.speed_pct` 75/100/125/150, có ràng buộc DB CHECK `matches_speed_pct_valid`) và cố định suốt trận (không có nút đổi giữa trận). PvP luôn 1× và không có tuỳ chọn. Trong `MatchRenderer`, chỉ `simDt = activeDt * matchSpeed` (vòng lặp tích luỹ tick, `cutHold`, hoạt ảnh/camera sống) đổi theo tốc độ; chuyển cảnh stinger và phát lại quay chậm vẫn chạy theo giờ thật. `packages/sim` không đổi: cùng input và số tick cho cùng `stateHash` ở mọi tốc độ.
+
+**Chống gian lận:**
+- `StartMatchRequest` chỉ chấp nhận đúng 4 giá trị `0.75 | 1 | 1.25 | 1.5` (mặc định `1`); tốc độ lạ bị từ chối ở schema (400).
+- `SubmitMatchResultRequest` KHÔNG nhận trường `speed`. Server luôn đọc `matches.speed_pct` đã chốt trong DB:
+  - Thời gian tối thiểu = `ceil((minDurationSec * 1000) / speed)` (`minDurationMsForSpeed`). Trận 1× giữ nguyên 360 000 ms (không nới).
+  - So tick với giờ thật: `(ticks / (TICK_RATE * speed)) * 1000 <= elapsedMs + REPLAY_CLOCK_SLACK_MS` (`expectedRealMsForTicks`). Trận 1× giữ nguyên công thức cũ.
+  - Trận 1,5× cần ≥ 240 s; trận 0,75× cần ≥ 480 s. Trần thưởng 15 trận/ngày giữ nguyên.
+
+**Code:** `packages/shared/src/match.ts` (`MATCH_SPEEDS`, `DEFAULT_MATCH_SPEED`, `MatchSpeed`), `packages/shared/src/api/matches.ts` (`StartMatchRequest`, `StartedMatch`), `apps/server/src/db/schema.ts` + `drizzle/0009_match_speed.sql`, `apps/server/src/services/matches.ts`, `apps/server/src/routes/matches.ts`, `apps/server/src/config/env.ts`, `apps/web/src/game/render/matchLoop.ts`, `apps/web/src/game/three/MatchRenderer.ts`, `apps/web/src/game/MatchCanvas.tsx`, `apps/web/src/api/matches.ts`, `apps/web/src/features/play/PreMatch.tsx`, `PlayPage.tsx`, `screens.tsx`.
+
+**Hằng số chỉnh:** `MATCH_SPEEDS = [0.75, 1, 1.25, 1.5]`, `DEFAULT_MATCH_SPEED = 1`, `MAX_FRAME_SEC = 0.25`, `REPLAY_CLOCK_SLACK_MS = 5000`.
+
+**Test bảo vệ:** `apps/server/src/routes/matches.speed.test.ts` (tốc độ lạ 400, CHECK DB, 1,5× đúng hạn được thưởng, 1× chạy nhanh 422, giả mạo `speed: 1.5` lúc nộp vẫn 422, 0,75× nộp ở 360 s vẫn 422), `apps/web/src/game/render/matchLoop.test.ts`, `apps/web/src/features/play/MatchSpeedUi.test.tsx`.
+
+**Dễ vỡ / lưu ý:** không bao giờ thêm trường tốc độ vào `SubmitMatchResultRequest` hay cho đổi tốc độ giữa trận — nếu không sẽ mở lỗ nộp nhanh hơn tốc độ thật. Đổi `MATCH_SPEEDS` phải sửa đồng thời `MatchSpeed` (shared), `pctToSpeed` (server) và CHECK `matches_speed_pct_valid` (migration mới).
+
 ## Việc còn bỏ ngỏ
 
 - Tạt của AI mới một kiểu (bổng vào người thoáng nhất trong vòng cấm), chưa phân cột gần/xa hay tạt sệt.

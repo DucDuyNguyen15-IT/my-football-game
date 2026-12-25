@@ -1,9 +1,11 @@
 import { useInfiniteQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import {
+  DEFAULT_MATCH_SPEED,
   MatchHistoryPage,
   MatchResult,
   StartedMatch,
   type Difficulty,
+  type MatchSpeed,
   type Me,
   type SubmitMatchResultRequest,
 } from '@pitch/shared';
@@ -11,14 +13,19 @@ import { meKey } from './auth';
 import { apiFetch, ApiClientError } from './client';
 import { missionsKey } from './missions';
 
+export interface StartMatchVars {
+  difficulty: Difficulty;
+  speed?: MatchSpeed;
+}
+
 /**
  * Bắt đầu trận vs máy (POST /matches): server dựng đội nhà từ đội hình đã lưu, sinh đội máy + seed
- * + match token. Token giữ lại để nộp kết quả.
+ * + match token + chốt tốc độ trận. Token giữ lại để nộp kết quả.
  */
 export function useStartMatch() {
   return useMutation({
-    mutationFn: (difficulty: Difficulty) =>
-      apiFetch('/matches', StartedMatch, { method: 'POST', body: { difficulty } }),
+    mutationFn: ({ difficulty, speed = DEFAULT_MATCH_SPEED }: StartMatchVars) =>
+      apiFetch('/matches', StartedMatch, { method: 'POST', body: { difficulty, speed } }),
   });
 }
 

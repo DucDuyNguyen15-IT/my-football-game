@@ -17,6 +17,7 @@ const EnvSchema = z
     SESSION_SECRET: z.string().min(32).optional(),
     PORT: z.coerce.number().int().min(1).max(65535).default(3000),
     HOST: z.string().min(1).default('127.0.0.1'),
+    // Mốc tối thiểu gốc cho tốc độ 1× (server tự chia theo tốc độ đã chốt của trận, không hạ dưới 360 s ở production).
     // Trên MATCH_MAX_AGE_SEC thì không trận nào nộp kịp (R78-3 / B3-01).
     MATCH_MIN_DURATION_SEC: z.coerce
       .number()

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router';
+import { DEFAULT_MATCH_SPEED, type MatchSpeed } from '@pitch/shared';
 import type { MatchSetup } from '@pitch/sim';
 import type { GraphicsSettings, MatchBridge } from './bridge';
 import { DEFAULT_GRAPHICS } from './render/quality';
@@ -18,6 +19,7 @@ export function MatchCanvas({
   graphics = DEFAULT_GRAPHICS,
   avatarSeeds,
   net,
+  speed = DEFAULT_MATCH_SPEED,
 }: {
   setup: MatchSetup;
   bridge?: MatchBridge;
@@ -25,11 +27,14 @@ export function MatchCanvas({
   avatarSeeds?: ReadonlyMap<string, string>;
   /** PvP: vẽ state từ client WS thay vì tự chạy sim. */
   net?: NetMatch;
+  /** Tốc độ trận máy (chốt từ lúc bắt đầu trận); PvP luôn 1×. */
+  speed?: MatchSpeed;
 }) {
   const hostRef = useRef<HTMLDivElement>(null);
   const rendererRef = useRef<MatchRenderer | null>(null);
   const graphicsRef = useRef(graphics);
   const avatarSeedsRef = useRef(avatarSeeds);
+  const speedRef = useRef(speed);
   const [failed, setFailed] = useState(false);
   const { t } = useI18n();
 
@@ -45,6 +50,7 @@ export function MatchCanvas({
         graphicsRef.current,
         avatarSeedsRef.current,
         net,
+        speedRef.current,
       );
     } catch (err) {
       // Không có WebGL (tắt tăng tốc phần cứng, hết context): báo lỗi thay vì trắng cả app (C4 G4).
