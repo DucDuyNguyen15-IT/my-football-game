@@ -24,6 +24,7 @@ import {
   locomotionFor,
   turnClipFor,
   withFoot,
+  TURN_180_MIN,
   TURN_MIN,
   WALK_MAX_SPEED,
   type ClipName,
@@ -990,6 +991,12 @@ export class ModelActor {
     return true;
   }
 
+  /** Chân đang ở nhịp chạy: clip gần như đứng (quay lúc đi bộ, đỡ bóng) chen vào sẽ bị cắt sau ~0,2 s, nhìn như nháy. */
+  private get running(): boolean {
+    const clip = this.loop?.getClip().name as ClipName | undefined;
+    return !!clip && !IDLE_CLIPS.has(clip) && clip !== 'walk' && clip !== 'dribble_slow';
+  }
+
   /** Đang trong động tác đỡ bóng (cho công cụ soi chuyển động). */
   get isReceiving(): boolean {
     return (
@@ -1006,8 +1013,7 @@ export class ModelActor {
     // Model có clip đỡ bóng: phát clip (không đè clip một lần khác đang chạy); không thì dựng tư thế bằng code.
     // Đang chạy nhanh: clip đỡ bóng là động tác đứng, phát cả clip thì người khựng mà vẫn trôi →
     // dùng tư thế dựng bằng code chồng lên dáng chạy.
-    const running = this.sinceMoving < 0.1 && this.recentSpeed > RECEIVE_CLIP_MAX_SPEED;
-    if (!running && this.actions.has(baseClip(clip))) {
+    if (!this.running && this.actions.has(baseClip(clip))) {
       if (!this.oneShot) this.play(clip, 1);
       return;
     }
@@ -1086,7 +1092,9 @@ export class ModelActor {
       dt > 0 &&
       this.turnCooldown === 0 &&
       this.sinceMoving < TURN_RECENT_SEC &&
-      Math.abs(turn) >= TURN_MIN
+      Math.abs(turn) >= TURN_MIN &&
+      // Đang chạy thì clip quay chỉ kịp phát khi quay đầu; rẽ góc nhỏ hơn bị cắt ngay.
+      !(this.running && (this.recentSpeed < WALK_MAX_SPEED || Math.abs(turn) < TURN_180_MIN))
     ) {
       const clip = turnClipFor(turn, this.recentSpeed, (c) => this.actions.has(c));
       if (clip) {

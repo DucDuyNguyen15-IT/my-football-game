@@ -97,6 +97,48 @@ describe('ModelActor — ăn mừng (F17)', () => {
   });
 });
 
+describe('ModelActor — không nháy lúc xuất phát (giao bóng)', () => {
+  const s = createMatch({
+    home: starterLikeTeam,
+    away: cpuEasyTeam,
+    difficulty: 'easy',
+    seed: 1,
+  });
+  const state: MatchState = { ...s, phase: 'play', ballOwnerId: null };
+  const base = s.players[2]!;
+  const model = fakeModel();
+  const clips = new Map(model.clips);
+  for (const n of ['walk', 'walk_turn_left', 'receive', 'stall', 'stall_alt'])
+    clips.set(n, new THREE.AnimationClip(n, 1, model.clips.get('jog')!.tracks));
+  const at = (speed: number) => ({ ...base, vel: { x: 0, y: speed }, facing: { x: 0, y: 1 } });
+  const actorAt = (speed: number) => {
+    const actor = new ModelActor(
+      { ...model, clips, speeds: { walk: 1.4, jog: 3 } },
+      at(speed),
+      new ModelMaterials(),
+    );
+    actor.root.rotation.y = 0;
+    for (let i = 0; i < 40; i++) actor.update(1 / 60, at(speed), state, 0);
+    return actor;
+  };
+
+  it('chân đang nhịp chạy: đổi hướng ở tốc độ thấp chỉ xoay người, đi bộ thật mới phát clip quay', () => {
+    const jogging = actorAt(3);
+    jogging.update(1 / 60, at(1.5), state, 2);
+    expect(jogging.clipName).not.toBe('walk_turn_left');
+    const walking = actorAt(1.5);
+    walking.update(1 / 60, at(1.5), state, 2);
+    expect(walking.clipName).toBe('walk_turn_left');
+  });
+
+  it('chân đang nhịp chạy: đỡ bóng bằng tư thế chồng lên dáng chạy, không chen clip đứng', () => {
+    const jogging = actorAt(2.4);
+    jogging.receive('right', 0);
+    expect(jogging.clipName).toBe('jog');
+    expect(jogging.isReceiving).toBe(true);
+  });
+});
+
 describe('idleClipFor', () => {
   it('thủ môn vào dáng sẵn sàng khi bóng gần, giữ dáng trong vùng đệm quanh ngưỡng', () => {
     const s = createMatch({

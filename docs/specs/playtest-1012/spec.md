@@ -34,6 +34,8 @@ Trước khi deploy: mọi mục ở đây phải "Xong" hoặc người dùng g
 | F20 | Thư viện 41 động tác Blender (7 nhóm) | Đủ 7 nhóm (41 động tác) dựng xong 25/12, hai agent Opus soát từng động tác; 09–21, 23–41 đã nối vào trận, 01–08 và 22 chỉ có trong Blender; chờ người dùng xem | tự kiểm trong `build_match_actions.py`, `build_match_actions_3_7.py`, `animation.test.ts` | |
 | F21 | Động tác kỹ thuật (Shift trái) theo sao kỹ thuật | Code xong cả 4 bước 25/12, chờ người dùng xem | `card-generator.test.ts`, `FootInfo.test.tsx`, `match.skill.test.ts`, `playerModel.test.ts`, `view.test.ts` | |
 | F22 | Hai chân xuyên nhau ở động tác nhóm 2; áo lún vào khe mông | Code xong 25/12, chờ người dùng xem | `verify_legs` trong `build_match_actions.py` | |
+| F23 | Cầu thủ nháy lúc giao bóng | Code xong 26/12, chờ người dùng xem | `playerModel.test.ts` (không nháy lúc xuất phát), `pnpm motion` | |
+| F24 | Bàn tay cứng, thủ môn ôm bóng gãy cổ tay; làm lại cú cứa lòng (24) | Đang làm 26/12 | `verify_hands` trong `build_match_actions.py` | |
 
 ---
 
@@ -279,3 +281,17 @@ Trước khi deploy: mọi mục ở đây phải "Xong" hoặc người dùng g
 1. Mọi clip tự dựng: khoảng hở đùi / ống / bàn chân hai bên > 1 cm ở mọi khung và hai chân không bắt chéo chữ X quá 5 cm theo hướng hông (người dùng báo lại ở Cruyff 25/12: bản cũ chéo 45 cm), script báo lỗi nếu không đạt (áp dụng cho cả nhóm 3–7).
 2. Áo phía sau là một mảng liền, không thấy khe, kể cả khi chạy nước rút và khi xoay người.
 3. `smooth_seat.py` chạy sau `build_shapes.py`; `player.glb` trong game dựng lại từ lưới đã sửa.
+
+## F23. Cầu thủ nháy lúc giao bóng (người dùng báo 25/12)
+
+**Hiện tại:** lúc xuất phát, clip quay người kiểu đi bộ chen vào nhịp chạy rồi bị cắt sau ~0,2 s. **Mong muốn:** chạy liền mạch. **TCCN:** `pnpm motion` không còn đoạn nhấp nháy có clip quay người; test bảo vệ trong `playerModel.test.ts`.
+
+## F24. Bàn tay mềm và cú cứa lòng (người dùng báo 26/12)
+
+**Hiện tại:** ngón tay gập đều một góc suốt clip, ngón cái chĩa ngang, cổ tay đổi chiều cùng lúc với cẳng tay; thủ môn ôm bóng (34) gãy cổ tay gần 90°. Cứa lòng (24) giống chuyền lòng.
+
+**TCCN:**
+1. `apply_fluid_hands_and_fingers(armature, action, mode)` chạy cho mọi Action: ngón cong tăng dần từ trỏ tới út, ngón cái khép; cổ tay trễ 2–4 khung so với cẳng tay; tay gồng thì nắm thêm, tay dang giữ thăng bằng thì mở và xoè; đi/đứng có nhịp co duỗi ±4°.
+2. Thủ môn: xoè tay chữ W trước khi chạm 6 khung, ôm sát mặt bóng lúc chạm; cổ tay không gập quá 65° ở mọi clip. Ném biên có cú vẩy cổ tay 35°.
+3. Cứa lòng 38 khung, 6 pha: vào bóng chếch 42–48°, chân trụ cách bóng 25–28 cm, thân nghiêng 28–35° về chân trụ, háng mở, miết quanh bóng khung 20–21, chân vắt chéo cao, chân trụ nhón xoay 25–35°; bóng bay cong và cắm.
+4. Clip trong trận dựng lại từ cùng Action; FPS không giảm.

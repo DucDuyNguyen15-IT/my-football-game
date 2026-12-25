@@ -290,7 +290,7 @@ Mỗi lượt cầm bóng có một roll tất định (hash của `ownerSinceTi
 
 ### 17. Clip đi/chạy hai dáng, quay người, chạy chéo, đỡ bóng bằng clip
 
-**Hành vi:** chỉ ở render, không đụng sim. Mỗi cầu thủ có một trong hai dáng chạy (`run` / `run_alt`), chọn tất định theo hash id nên hai máy PvP và các lần xem lại giống nhau. Đổi hướng gấp từ 60° thì phát clip quay trái/phải, từ 135° thì quay đầu 180°. Hướng chạy lệch 30–60° so với mặt thì dùng clip chạy chéo. Đỡ bóng: bóng cao hơn đùi thì đỡ bằng gối, thấp thì má trong hoặc giữ bóng; đang chạy nhanh thì dùng tư thế dựng bằng code (mục 10) để khỏi khựng.
+**Hành vi:** chỉ ở render, không đụng sim. Mỗi cầu thủ có một trong hai dáng chạy (`run` / `run_alt`), chọn tất định theo hash id nên hai máy PvP và các lần xem lại giống nhau. Đổi hướng gấp từ 60° thì phát clip quay trái/phải, từ 135° thì quay đầu 180°. Chân đang nhịp chạy mà tốc độ còn thấp (xuất phát sau giao bóng), hoặc đang chạy mà rẽ dưới 135°, thì chỉ xoay người, không chen clip quay (bị cắt sau ~0,2 s, nhìn như nháy); đỡ bóng cũng vậy. Hướng chạy lệch 30–60° so với mặt thì dùng clip chạy chéo. Đỡ bóng: bóng cao hơn đùi thì đỡ bằng gối, thấp thì má trong hoặc giữ bóng; đang chạy nhanh thì dùng tư thế dựng bằng code (mục 10) để khỏi khựng.
 
 **Code:** `apps/web/scripts/build-player-model.mjs` (nạp clip, mirror trái-phải, bỏ xoay dọc hông), `apps/web/src/game/render/animation.ts` (`runStyleFor`, `turnClipFor`, `locomotionFor`), `apps/web/src/game/three/playerModel.ts` (`receiveClipFor`, logic chọn clip trong `ModelActor`).
 
