@@ -10,6 +10,7 @@ import { useClaimMission, useTodayMissions } from '../../api/missions';
 import { MatchCanvas } from '../../game/MatchCanvas';
 import type { GraphicsSettings, MatchBridge, MatchCommand } from '../../game/bridge';
 import { loadSavedMatchSpeed, saveMatchSpeed } from '../../game/render/matchLoop';
+import type { HighlightClip } from '../../game/render/highlights';
 import { avatarSeedsForMatch } from '../../game/render/kit';
 import { shortCardName } from '../../components/card/rarity';
 import { MatchTutorialOverlay } from '../onboarding/MatchTutorialOverlay';
@@ -46,6 +47,7 @@ import {
   useLeaveGuard,
   useMatchHud,
 } from './matchShared';
+import { HighlightsPanel } from './HighlightsPanel';
 import { isTouchOnly, NeedKeyboard, PreMatch, Versus } from './PreMatch';
 import {
   HalfTimeScreen,
@@ -72,6 +74,7 @@ type Stage =
       match: StartedMatch;
       hud: HudSnapshot;
       inputLog: string;
+      highlights: readonly HighlightClip[];
     };
 
 /**
@@ -169,13 +172,14 @@ export function PlayPage() {
           match={stage.match}
           halfLengthSec={dev.halfLengthSec}
           autopilot={dev.autopilot ?? false}
-          onEnd={(hud, inputLog) =>
+          onEnd={(hud, inputLog, highlights) =>
             setStage({
               kind: 'result',
               difficulty: stage.difficulty,
               match: stage.match,
               hud,
               inputLog,
+              highlights,
             })
           }
           onQuit={() => void navigate('/')}
@@ -188,6 +192,7 @@ export function PlayPage() {
           match={stage.match}
           hud={stage.hud}
           inputLog={stage.inputLog}
+          highlights={stage.highlights}
           onRematch={() => start(stage.difficulty, stage.match.speed)}
         />
       )}
@@ -200,6 +205,7 @@ interface MatchResultViewProps {
   match: StartedMatch;
   hud: HudSnapshot;
   inputLog: string;
+  highlights: readonly HighlightClip[];
   onRematch: () => void;
 }
 
@@ -222,13 +228,24 @@ function usePlayerNames(match: StartedMatch): Record<string, string> {
   }, [match, catalog]);
 }
 
-function MatchResultView({ difficulty, match, hud, inputLog, onRematch }: MatchResultViewProps) {
+function MatchResultView({
+  difficulty,
+  match,
+  hud,
+  inputLog,
+  highlights,
+  onRematch,
+}: MatchResultViewProps) {
   const { locale, t } = useI18n();
   const { mutate, data, error, isError, isPending } = useSubmitMatchResult();
   const me = useMe().data;
+  const catalog = useCardCatalog().data;
   const missionsQuery = useTodayMissions(Boolean(data));
   const claimMission = useClaimMission();
   const playerNames = usePlayerNames(match);
+  const setup = useMemo(() => buildMatchSetup({ ...match, difficulty }), [match, difficulty]);
+  const avatarSeeds = useMemo(() => avatarSeedsForMatch(match, catalog), [match, catalog]);
+  const [graphics] = useState<GraphicsSettings>(loadGraphics);
   // Đã bấm "Gửi lại" (chỉ có với lỗi mạng/5xx) — khi chờ thì giữ khối lỗi, nút quay chờ.
   const [retried, setRetried] = useState(false);
   const vars = useMemo(
@@ -281,6 +298,15 @@ function MatchResultView({ difficulty, match, hud, inputLog, onRematch }: MatchR
         mutate(vars);
       }}
       onRematch={onRematch}
+      highlightsSlot={
+        <HighlightsPanel
+          highlights={highlights}
+          setup={setup}
+          playerNames={playerNames}
+          graphics={graphics}
+          avatarSeeds={avatarSeeds}
+        />
+      }
     />
   );
 }
@@ -338,7 +364,7 @@ interface MatchViewProps {
   match: StartedMatch;
   halfLengthSec: number | undefined;
   autopilot: boolean;
-  onEnd: (hud: HudSnapshot, inputLog: string) => void;
+  onEnd: (hud: HudSnapshot, inputLog: string, highlights: readonly HighlightClip[]) => void;
   onQuit: () => void;
 }
 
@@ -374,6 +400,7 @@ function MatchView({ difficulty, match, halfLengthSec, autopilot, onEnd, onQuit 
   const pausedRef = useRef(false);
   // Lệnh thay người chờ renderer áp vào sim ở khung hình kế tiếp.
   const commands = useRef<MatchCommand[]>([]);
+  const highlightsRef = useRef<readonly HighlightClip[]>([]);
   const onEndRef = useRef(onEnd);
   useEffect(() => {
     onEndRef.current = onEnd;
@@ -439,6 +466,9 @@ function MatchView({ difficulty, match, halfLengthSec, autopilot, onEnd, onQuit 
       isPaused: () => pausedRef.current,
       takeCommands: () => commands.current.splice(0),
       onPendingSub: setSubQueued,
+      onHighlights: (clips) => {
+        highlightsRef.current = clips;
+      },
       onState: (state) => {
         updateHud(state, (snap) => {
           // Vừa thay người trong menu: cập nhật danh sách.
@@ -446,7 +476,9 @@ function MatchView({ difficulty, match, halfLengthSec, autopilot, onEnd, onQuit 
             setSubs(subOptions(state, homePlayersRef.current, catalogRef.current));
           }
           if (snap.phase === 'full_time') {
-            later(FULL_TIME_HOLD_MS, () => onEndRef.current(snap, recorder.encode()));
+            later(FULL_TIME_HOLD_MS, () =>
+              onEndRef.current(snap, recorder.encode(), highlightsRef.current),
+            );
           }
         });
       },

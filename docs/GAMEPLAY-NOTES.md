@@ -405,6 +405,23 @@ Ghi chú các cơ chế gameplay vừa sửa theo `note.txt` (đợt 06/12/2026,
 - Đổi tên slot trong Blender phải sửa `SLOT_REGION` (pipeline báo lỗi slot lạ). Thêm xương mới không có trong Y Bot → pipeline báo lỗi.
 - Chưa làm: `faceWidth` / `jawRatio` (scale xương đầu), shape key `build_heavy`, normal map; số áo sau lưng cần soát trên áo mới.
 
+### 28. Lưu highlight và 3 góc camera phát lại (F16)
+
+**Hành vi:** `HighlightRecorder` ghi lại các pha bàn thắng, cứu thua (bắt dính hoặc đẩy bóng) và sút trúng đích trong cả trận máy và PvP (bỏ qua loạt luân lưu; không đụng `packages/sim`, golden hash không đổi). Các sự kiện cùng phía khung thành trong `HIGHLIGHT_MERGE_TICKS` (3 s) được gộp/nâng cấp theo ưu tiên `goal > save > shot_on_target` để không trùng pha. Mỗi khung đã lưu bỏ `ai` (`stripStateForHighlight`). PvP vẫn KHÔNG phát lại giữa trận, chỉ xem lại từ màn kết quả.
+
+**Trần bộ nhớ:**
+- `HIGHLIGHT_BEFORE_TICKS` = 150 (2,5 s trước sự kiện), `HIGHLIGHT_AFTER_TICKS` = 50 (0,83 s sau sự kiện, độc lập với `REPLAY_AFTER_TICKS` để không bị ảnh hưởng khi F17 đổi hằng đó).
+- `MAX_HIGHLIGHTS` = 12 pha / trận; `MAX_HIGHLIGHT_FRAMES` = 2 400 khung hình tổng cộng; `ESTIMATED_FRAME_BYTES` = 4 096 byte/khung → `MAX_HIGHLIGHT_BYTES` = 9 830 400 byte (~9,38 MiB).
+- Khi đầy trần, loại pha ưu tiên thấp nhất (cũ nhất nếu cùng ưu tiên); bàn thắng không bị cứu thua hay sút trúng đích đẩy ra. Rời trận (`dispose()`), renderer gọi `flush()` lần cuối rồi `clear()` toàn bộ buffer (`highlights` và `history`) để không rò bộ nhớ khi vào/ra trận nhiều lần.
+
+**3 góc camera phát lại:** `broadcast` (Truyền hình), `behind_goal` (Sau khung thành), `follow_ball` (Theo bóng, mặc định để giữ tương thích cũ). Đổi góc bằng phím `1`/`2`/`3`, `C` (xoay vòng) hoặc nhóm nút có `aria-pressed` và vùng `aria-live="polite"`; đổi góc đặt `replayCam = null` để cắt dứt khoát không lướt xuyên lưới. `clampReplayCamera` ép `pos.y >= REPLAY_CAM_MIN_Y` (1 m) và nếu điểm rơi vào hộp bao lưới cộng lề `NET_CAM_MARGIN` (1,2 m) thì nâng lên trên xà để không chui qua lưới hay xuống dưới sân.
+
+**Code:** `apps/web/src/game/render/highlights.ts`, `apps/web/src/game/render/replay.ts`, `apps/web/src/game/bridge.ts`, `apps/web/src/game/three/MatchRenderer.ts` (hỗ trợ `replayClip` standalone cho modal), `apps/web/src/game/MatchCanvas.tsx`, `apps/web/src/features/play/HighlightsPanel.tsx` + `highlights.css`, `screens.tsx` (`highlightsSlot`), `PlayPage.tsx`, `PvpMatchPage.tsx`.
+
+**Test bảo vệ:** `apps/web/src/game/render/highlights.test.ts`, `apps/web/src/game/render/replayCamera.test.ts`, `apps/web/src/game/render/replay.test.ts`, `apps/web/src/features/play/HighlightsPanel.test.tsx`.
+
+**Dễ vỡ / lưu ý:** không đổi `REPLAY_AFTER_TICKS` trong F16 (F17 quản lý thời điểm bắt đầu phát lại sau bàn thắng). Trong `HighlightRecorder`, khi tick nhảy cóc (catchup PvP) phải bỏ `pending` đang dở và xoá `preBuffer` để không ghép khung đứt quãng.
+
 ### 29. Tuỳ chọn tốc độ trận máy (F18)
 
 **Hành vi:** trước trận máy chọn được 0,75× / 1× / 1,25× / 1,5× (`MATCH_SPEEDS`), lưu lại vào `localStorage` (`mfg.play.speed`). Tốc độ chốt ở server lúc `POST /api/v1/matches` (lưu `matches.speed_pct` 75/100/125/150, có ràng buộc DB CHECK `matches_speed_pct_valid`) và cố định suốt trận (không có nút đổi giữa trận). PvP luôn 1× và không có tuỳ chọn. Trong `MatchRenderer`, chỉ `simDt = activeDt * matchSpeed` (vòng lặp tích luỹ tick, `cutHold`, hoạt ảnh/camera sống) đổi theo tốc độ; chuyển cảnh stinger và phát lại quay chậm vẫn chạy theo giờ thật. `packages/sim` không đổi: cùng input và số tick cho cùng `stateHash` ở mọi tốc độ.

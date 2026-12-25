@@ -13,8 +13,11 @@ import { useCardCatalog } from '../../api/cards';
 import { MatchCanvas } from '../../game/MatchCanvas';
 import type { MatchBridge } from '../../game/bridge';
 import { avatarSeedsForMatch } from '../../game/render/kit';
+import type { HighlightClip } from '../../game/render/highlights';
+import { shortCardName } from '../../components/card/rarity';
 import { useI18n } from '../../i18n/I18nContext';
 import { formatNumber, type TranslationKey } from '../../i18n/i18n';
+import { HighlightsPanel } from '../play/HighlightsPanel';
 import { subOptions, type SubOptions } from '../play/hud';
 import {
   EventStrip,
@@ -90,6 +93,7 @@ export function PvpMatchPage({
     useMatchHud(side);
   const [hints, setHints] = useState(true);
   const [graphics] = useState(loadGraphics);
+  const [highlights, setHighlights] = useState<readonly HighlightClip[]>([]);
   const [confirmLeave, setConfirmLeave] = useState(false);
   const [subOpen, setSubOpen] = useState(false);
   const [subs, setSubs] = useState<SubOptions>({ onPitch: [], bench: [] });
@@ -134,10 +138,21 @@ export function PvpMatchPage({
   }, [matchStarted, later]);
 
   const avatarSeeds = useMemo(() => avatarSeedsForMatch(setup, catalog), [setup, catalog]);
+  const playerNames = useMemo(() => {
+    const map: Record<string, string> = {};
+    for (const team of ['home', 'away'] as const) {
+      for (const p of setup[team].players) {
+        const card = p.cardId ? catalog?.get(p.cardId) : undefined;
+        if (card) map[`${team}-${p.slot}`] = shortCardName(card.name);
+      }
+    }
+    return map;
+  }, [setup, catalog]);
 
   const bridge = useMemo<MatchBridge>(
     () => ({
       isPaused: () => false,
+      onHighlights: (clips) => setHighlights(clips),
       onState: (state) => {
         if (state.tick > 0) setMatchStarted(true);
         updateHud(state, () => {
@@ -210,6 +225,14 @@ export function PvpMatchPage({
             {ended.reason !== 'full_time' && (
               <p className="muted">{t(`pvp.reason.${ended.reason}`)}</p>
             )}
+            <HighlightsPanel
+              highlights={highlights}
+              setup={setup}
+              playerNames={playerNames}
+              teamNames={names}
+              graphics={graphics}
+              avatarSeeds={avatarSeeds}
+            />
           </div>
 
           <div className="result__side">

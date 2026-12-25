@@ -828,6 +828,8 @@ interface ResultScreenProps {
   onClaimMission?: (code: string) => void;
   onRetryReward: () => void;
   onRematch: () => void;
+  /** Slot hiển thị danh sách highlight ở màn kết quả (tách riêng file `HighlightsPanel.tsx`). */
+  highlightsSlot?: ReactNode;
 }
 
 /** Màn kết quả (result.html, result-states.html). Xu nhận lấy từ server. */
@@ -843,6 +845,7 @@ export function ResultScreen({
   onClaimMission,
   onRetryReward,
   onRematch,
+  highlightsSlot,
 }: ResultScreenProps) {
   const { locale, t } = useI18n();
   const outcome = matchOutcome(hud.score);
@@ -948,6 +951,7 @@ export function ResultScreen({
               .join(' · ')}
           </p>
         )}
+        {highlightsSlot}
       </div>
       <div className="result__side">
         <section className="panel--notch">

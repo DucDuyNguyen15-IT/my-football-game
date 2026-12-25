@@ -1,5 +1,6 @@
 import type { SquadSlot } from '@pitch/shared';
 import type { InputRecorder, MatchState } from '@pitch/sim';
+import type { HighlightClip } from './render/highlights';
 
 /** Lệnh React gửi vào trận (renderer áp bằng hàm của sim, kể cả lúc tạm dừng). */
 export type MatchCommand = { type: 'substitute'; outId: string; benchSlot: SquadSlot };
@@ -15,6 +16,8 @@ export interface MatchBridge {
   onPendingSub?(pending: boolean): void;
   /** Nơi renderer ghi input theo tick + thay người để nộp kèm kết quả (SEC-07); renderer tự `reset()` lúc dựng. */
   recorder?: InputRecorder;
+  /** Báo danh sách highlight đã chốt (bàn thắng, cứu thua, sút trúng đích). */
+  onHighlights?(clips: readonly HighlightClip[]): void;
 }
 
 /** Mức đồ hoạ (ADR-0009): Thấp tắt bóng đổ thật, giảm độ phân giải cho máy yếu. */

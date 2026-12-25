@@ -25,7 +25,7 @@ Trước khi deploy: mọi mục ở đây phải "Xong" hoặc người dùng g
 | F11 | Demo đợt 10 agent cho người dùng duyệt | Chưa làm | | |
 | F12 | Màn thay người trong trận hiện cả đội hình như màn Xếp đội hình | Chưa làm | | |
 | F15 | Bình luận viên: chữ + giọng đọc TTS | Chưa làm | | |
-| F16 | Lưu highlight và chọn góc camera khi phát lại | Chưa làm | | |
+| F16 | Lưu highlight và chọn góc camera khi phát lại | Code xong, chờ người dùng xem | `highlights.test.ts`, `replayCamera.test.ts`, `replay.test.ts`, `HighlightsPanel.test.tsx` | |
 | F17 | Ăn mừng bàn thắng theo thẻ cầu thủ | Chưa làm | | |
 | F18 | Tuỳ chọn tốc độ trận | Code xong, chờ người dùng xem | `matches.speed.test.ts`, `matchLoop.test.ts`, `MatchSpeedUi.test.tsx` | |
 
