@@ -411,9 +411,11 @@ export class MatchRenderer {
     if (!r.applied) return;
     // Log ghi tick áp dụng = tick của state ngay trước khi thay (server thay trước `step` của tick đó).
     this.bridge?.recorder?.sub(this.curr.tick, r.applied.outId, r.applied.benchSlot);
+    const beforeSub = this.curr;
     this.curr = r.state;
     // Người vào đứng đúng chỗ người ra: không nội suy từ tick trước.
     this.prev = this.curr;
+    this.bridge?.onTickPair?.(beforeSub, this.curr, []);
     this.bridge?.onState(this.curr);
   }
 
@@ -812,7 +814,9 @@ export class MatchRenderer {
         this.curr = step(this.curr, input);
         this.accumulator -= TICK_DT;
         ticked = true;
-        for (const e of animationEvents(this.prev, this.curr)) this.playAnim(e);
+        const anim = animationEvents(this.prev, this.curr);
+        for (const e of anim) this.playAnim(e);
+        this.bridge?.onTickPair?.(this.prev, this.curr, anim);
         if (isGoal(this.prev, this.curr)) {
           this.onGoal();
         } else {
@@ -870,10 +874,14 @@ export class MatchRenderer {
     net.sendInput(encodeInput(input));
     const d = net.display(dt);
     if (d && d.curr.tick !== this.curr.tick) {
+      const gap = d.curr.tick - this.curr.tick;
+      const catchupJump = net.rebuilding || gap <= 0 || gap > 30;
       // Khung vẽ chậm hơn 1/60 s hoặc con trỏ đuổi kịp thì nhảy qua vài tick: xét sự kiện từng cặp
       // để không mất clip sút/chuyền và hiệu ứng bàn thắng (C4 G1). Nhảy xa (rejoin) thì chỉ cặp cuối.
       for (const [a, b] of eventPairs(this.curr.tick, d, (t) => net.stateAt(t))) {
-        for (const e of animationEvents(a, b)) this.playAnim(e);
+        const anim = animationEvents(a, b);
+        for (const e of anim) this.playAnim(e);
+        if (!catchupJump) this.bridge?.onTickPair?.(a, b, anim);
         if (isGoal(a, b)) this.goalFx(a, b);
       }
       this.bridge?.onState(d.curr);

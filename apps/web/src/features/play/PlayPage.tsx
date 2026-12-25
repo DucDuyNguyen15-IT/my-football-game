@@ -10,7 +10,6 @@ import { useClaimMission, useTodayMissions } from '../../api/missions';
 import { MatchCanvas } from '../../game/MatchCanvas';
 import type { GraphicsSettings, MatchBridge, MatchCommand } from '../../game/bridge';
 import { avatarSeedsForMatch } from '../../game/render/kit';
-import { shortCardName } from '../../components/card/rarity';
 import { MatchTutorialOverlay } from '../onboarding/MatchTutorialOverlay';
 import { markTutorialSeen, readTutorialSeen, resetTutorialSeen } from '../onboarding/onboarding';
 import { errorMessageFor } from '../../i18n/i18n';
@@ -25,6 +24,8 @@ import {
   type DevOptions,
   type HudSnapshot,
 } from './hud';
+import { CommentaryBanner } from './CommentaryHud';
+import { buildPlayerNamesMap, useCommentary } from './useCommentary';
 import {
   EventStrip,
   Minimap,
@@ -195,16 +196,7 @@ interface MatchResultViewProps {
 /** Tên ngắn cầu thủ theo id (`home-P1`) từ thẻ trong danh mục; thiếu thẻ thì để trống (hiện số áo). */
 function usePlayerNames(match: StartedMatch): Record<string, string> {
   const catalog = useCardCatalog().data;
-  return useMemo(() => {
-    const names: Record<string, string> = {};
-    for (const team of ['home', 'away'] as const) {
-      for (const p of match[team].players) {
-        const card = p.cardId ? catalog?.get(p.cardId) : undefined;
-        if (card) names[`${team}-${p.slot}`] = shortCardName(card.name);
-      }
-    }
-    return names;
-  }, [match, catalog]);
+  return useMemo(() => buildPlayerNamesMap(match, catalog), [match, catalog]);
 }
 
 function MatchResultView({ difficulty, match, hud, inputLog, onRematch }: MatchResultViewProps) {
@@ -328,7 +320,7 @@ interface MatchViewProps {
 }
 
 function MatchView({ difficulty, match, halfLengthSec, autopilot, onEnd, onQuit }: MatchViewProps) {
-  const { t } = useI18n();
+  const { locale, t } = useI18n();
   const setup = useMemo<MatchSetup>(
     () => buildMatchSetup({ ...match, difficulty }, { halfLengthSec, autopilot }),
     [difficulty, match, halfLengthSec, autopilot],
@@ -372,6 +364,7 @@ function MatchView({ difficulty, match, halfLengthSec, autopilot, onEnd, onQuit 
 
   const catalog = useCardCatalog().data;
   const playerNames = usePlayerNames(match);
+  const commentary = useCommentary({ locale, playerNames, paused });
   const avatarSeeds = useMemo(() => avatarSeedsForMatch(match, catalog), [match, catalog]);
   const catalogRef = useRef(catalog);
   const homePlayersRef = useRef(match.home.players);
@@ -417,6 +410,7 @@ function MatchView({ difficulty, match, halfLengthSec, autopilot, onEnd, onQuit 
     };
   }, [setPaused, autopilot, lastHud]);
 
+  const onTickPair = commentary.onTickPair;
   const bridge = useMemo<MatchBridge>(() => {
     const recorder = new InputRecorder();
     return {
@@ -424,6 +418,7 @@ function MatchView({ difficulty, match, halfLengthSec, autopilot, onEnd, onQuit 
       isPaused: () => pausedRef.current,
       takeCommands: () => commands.current.splice(0),
       onPendingSub: setSubQueued,
+      onTickPair,
       onState: (state) => {
         updateHud(state, (snap) => {
           // Vừa thay người trong menu: cập nhật danh sách.
@@ -436,7 +431,7 @@ function MatchView({ difficulty, match, halfLengthSec, autopilot, onEnd, onQuit 
         });
       },
     };
-  }, [later, updateHud]);
+  }, [later, onTickPair, updateHud]);
 
   return (
     <>
@@ -470,6 +465,10 @@ function MatchView({ difficulty, match, halfLengthSec, autopilot, onEnd, onQuit 
             </button>
           </div>
           <PlayerPanel controlled={autopilot ? null : hud.controlled} />
+          <CommentaryBanner
+            active={commentary.active}
+            textEnabled={commentary.settings.textEnabled}
+          />
           {hud.shootout?.turn === 'home' && !autopilot ? (
             <ShootoutHint />
           ) : (
@@ -500,6 +499,7 @@ function MatchView({ difficulty, match, halfLengthSec, autopilot, onEnd, onQuit 
             setGraphics(g);
             saveGraphics(g);
           }}
+          commentary={{ settings: commentary.settings, onChange: commentary.updateSettings }}
           onResume={() => setPaused(false)}
           onQuit={onQuit}
           onReplayTutorial={() => {

@@ -24,7 +24,7 @@ Trước khi deploy: mọi mục ở đây phải "Xong" hoặc người dùng g
 | F10 | Test render còn thiếu (bảng THAY NGƯỜI, trang Lịch sử trận) | Chưa làm | | |
 | F11 | Demo đợt 10 agent cho người dùng duyệt | Chưa làm | | |
 | F12 | Màn thay người trong trận hiện cả đội hình như màn Xếp đội hình | Chưa làm | | |
-| F15 | Bình luận viên: chữ + giọng đọc TTS | Chưa làm | | |
+| F15 | Bình luận viên: chữ + giọng đọc TTS | Code xong, chờ người dùng xem | `commentary.test.ts`, `CommentaryHud.test.tsx` | |
 | F16 | Lưu highlight và chọn góc camera khi phát lại | Chưa làm | | |
 | F17 | Ăn mừng bàn thắng theo thẻ cầu thủ | Chưa làm | | |
 | F18 | Tuỳ chọn tốc độ trận | Chưa làm | | |

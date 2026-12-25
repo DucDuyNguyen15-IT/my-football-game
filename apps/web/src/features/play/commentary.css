@@ -1,0 +1,89 @@
+/* Bình luận viên trên HUD: góc dưới-phải, tránh bóng, tỉ số, minimap, panel cầu thủ và thanh lực. */
+@keyframes commentary-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.hud-commentary {
+  position: absolute;
+  right: 16px;
+  bottom: 16px;
+  max-width: min(380px, calc(100vw - 296px));
+  display: grid;
+  gap: 2px;
+  padding: 8px 12px;
+  background: var(--c-hud-bg);
+  border: 1px solid var(--c-hud-line);
+  border-left: 3px solid var(--r-gold-base);
+  border-radius: var(--radius-md);
+  color: var(--c-card-ink);
+  font-size: var(--fs-sm);
+  line-height: 1.35;
+  backdrop-filter: blur(6px);
+  pointer-events: none;
+  animation: commentary-in var(--dur-fast) var(--ease-out);
+}
+
+/* 10 giây đầu có dải gợi ý phím giữa dưới → nâng lên tránh đè nhau. */
+.hud:has(.hud-keys) .hud-commentary,
+body:has(.replay-tag) .hud-commentary {
+  bottom: 72px;
+}
+
+.hud-commentary__subject {
+  color: var(--r-gold-hi);
+  letter-spacing: 0.06em;
+}
+
+.hud-commentary__text {
+  color: var(--c-card-ink);
+}
+
+.hud-commentary--goal {
+  border-color: #7ee3bd;
+  border-left-color: #2bd491;
+  background: rgb(10 60 40 / 0.92);
+}
+.hud-commentary--save {
+  border-left-color: #5cc8ff;
+}
+.hud-commentary--yellow_card {
+  border-left-color: var(--r-gold-hi);
+  background: rgb(52 38 6 / 0.92);
+}
+.hud-commentary--red_card {
+  border-color: #ff9c9c;
+  border-left-color: #ff6b6b;
+  background: rgb(74 16 16 / 0.94);
+}
+.hud-commentary--penalty {
+  border-left-color: #ff9c9c;
+}
+
+.commentary-volume__ctrl {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+}
+.commentary-volume__ctrl input[type='range'] {
+  width: 140px;
+  accent-color: var(--r-gold-base);
+}
+.commentary-volume__val {
+  min-width: 38px;
+  text-align: right;
+  font-size: var(--fs-sm);
+  color: var(--c-card-ink);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hud-commentary {
+    animation: none;
+  }
+}
