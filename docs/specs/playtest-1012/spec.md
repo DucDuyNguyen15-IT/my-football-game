@@ -19,7 +19,7 @@ Trước khi deploy: mọi mục ở đây phải "Xong" hoặc người dùng g
 | F5 | Không mất bóng khi đối thủ không làm gì | Code xong 10/12 (nguyên nhân: đồng đội máy đội người chơi tự tắc, GAMEPLAY-NOTES mục 22), chờ người dùng xem | `match.standtackle.test.ts` (F5) | |
 | F6 | Chỉ đánh đầu khi hợp lý | Chưa làm | | |
 | F7 | Hiện chân thuận / chân nghịch trên thẻ | Code xong 10/12 (chi tiết thẻ ở Kho thẻ, `FootInfo`), chờ người dùng xem | `FootInfo.test.tsx` | |
-| F8 | Model cầu thủ mới (Blender) | Code xong trên nhánh `feat/player-model-v2` (10/12): lưới + 8 tóc + 4 râu theo miniface, GAMEPLAY-NOTES mục 24; chờ người dùng xem trong trận. Chưa: mặt rộng/hàm, `build_heavy` | `playerModel.test.ts` | |
+| F8 | Model cầu thủ mới (Blender) | Code xong, chờ người dùng xem (25/12, nhánh `feat/player-model-v2`): lưới + 8 tóc + 4 râu, dáng mặt `faceWidth`/`jawRatio`, `build_heavy`, thân 7814 tam giác, số áo ôm lưng, râu ôm đường hàm, cổ áo hết răng cưa; GAMEPLAY-NOTES mục 24 | `playerModel.test.ts` | |
 | F9 | Kính lúp xem chi tiết thẻ ở màn Đội hình | Code xong, chờ người dùng xem | `squadMagnifier.test.tsx`, `e2e/squad.spec.ts` | |
 | F10 | Test render còn thiếu (bảng THAY NGƯỜI, trang Lịch sử trận) | Code xong | `MatchHud.test.tsx` nhóm "SubBoard", `matchShared.test.ts`, `HistoryPage.test.tsx` | |
 | F11 | Demo đợt 10 agent cho người dùng duyệt | Chưa làm | | |

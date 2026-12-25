@@ -8,7 +8,7 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import type { MatchState, PlayerState, TeamSide } from '@pitch/sim';
-import { avatarSpec } from '@pitch/shared';
+import { AVATAR_FACE_WIDTHS, avatarBuild, avatarSpec } from '@pitch/shared';
 import {
   baseClip,
   celebrateClipFor,
@@ -303,9 +303,62 @@ const TURN_RATE = 12;
 const IDLE_ENTER_SEC = 0.3;
 const IDLE_CLIPS = new Set<ClipName | undefined>(['idle', 'gk_idle']);
 
+/** Số áo cách mặt lưng chừng này (cm) để không chìm vào áo khi lưng gập theo clip. */
+const PLATE_GAP = 1.2;
+
+/**
+ * Số áo ôm theo lưng: lưới chia ô trong hệ toạ độ xương Spine2 (cm, −Z là phía sau), mỗi đỉnh bắn tia
+ * vào lưng của model gốc (tư thế nghỉ) ở dáng `build`. Đỉnh bắn trượt lấy độ sâu trung vị.
+ */
+export function backPlateGeometry(scene: THREE.Object3D, build: number): THREE.BufferGeometry {
+  const geo = new THREE.PlaneGeometry(26, 26, 8, 8).rotateY(Math.PI).translate(0, 1, -16);
+  const spine = scene.getObjectByName('mixamorigSpine2');
+  if (!spine) return geo;
+  scene.updateMatrixWorld(true);
+  const body: THREE.SkinnedMesh[] = [];
+  scene.traverse((o) => {
+    if (!(o instanceof THREE.SkinnedMesh) || /^(hair|beard)_/.test(o.name)) return;
+    const i = o.morphTargetDictionary?.build_heavy;
+    if (i !== undefined) o.morphTargetInfluences![i] = build;
+    o.skeleton.update();
+    o.computeBoundingSphere(); // raycast dùng khung bao: tính lại theo dáng
+    body.push(o);
+  });
+  const pos = geo.getAttribute('position') as THREE.BufferAttribute;
+  const dir = new THREE.Vector3(0, 0, 1).transformDirection(spine.matrixWorld);
+  const ray = new THREE.Raycaster();
+  const v = new THREE.Vector3();
+  const depth = Array.from({ length: pos.count }, (_, i) => {
+    ray.set(spine.localToWorld(v.set(pos.getX(i), pos.getY(i), -60)), dir);
+    const hit = ray.intersectObjects(body, false)[0];
+    return hit ? spine.worldToLocal(v.copy(hit.point)).z - PLATE_GAP : null;
+  });
+  const hits = depth.filter((z) => z !== null).sort((a, b) => a - b);
+  const median = hits[Math.floor(hits.length / 2)] ?? -16;
+  depth.forEach((z, i) => pos.setZ(i, z ?? median));
+  // Trả model gốc về dáng thường (bản sao chép cả influence).
+  for (const o of body) {
+    const i = o.morphTargetDictionary?.build_heavy;
+    if (i !== undefined) o.morphTargetInfluences![i] = 0;
+    o.computeBoundingSphere(); // raycast dùng khung bao: tính lại theo dáng
+  }
+  return geo;
+}
+
 /** Material dùng chung cho mọi cầu thủ cùng bộ màu (áo, quần, tất, da, tóc). */
 export class ModelMaterials {
   private readonly kits = new Map<string, THREE.MeshStandardMaterial>();
+  private readonly plates = new Map<number, THREE.BufferGeometry>();
+
+  /** Lưới số áo theo dáng người, dựng một lần mỗi dáng (một trận dùng một model). */
+  plate(scene: THREE.Object3D, build: number): THREE.BufferGeometry {
+    let g = this.plates.get(build);
+    if (!g) {
+      g = backPlateGeometry(scene, build);
+      this.plates.set(build, g);
+    }
+    return g;
+  }
 
   kit(palette: readonly number[]): THREE.MeshStandardMaterial {
     const key = palette.join(',');
@@ -320,6 +373,8 @@ export class ModelMaterials {
   dispose(): void {
     for (const m of this.kits.values()) m.dispose();
     this.kits.clear();
+    for (const g of this.plates.values()) g.dispose();
+    this.plates.clear();
   }
 }
 
@@ -448,8 +503,11 @@ export class ModelActor {
   private seed = '';
   private readonly materials: ModelMaterials;
   private plate: THREE.Mesh | null = null;
+  private readonly model: PlayerModel;
+  private build = 0;
 
   constructor(model: PlayerModel, p: PlayerState, materials: ModelMaterials, avatarSeed?: string) {
+    this.model = model;
     this.root = cloneSkinned(model.scene);
     this.team = p.team;
     this.isKeeper = p.position === 'GK';
@@ -507,43 +565,50 @@ export class ModelActor {
     const plate = this.plate;
     if (plate) {
       this.plate = null;
-      plate.geometry.dispose();
       const mat = plate.material as THREE.MeshBasicMaterial;
       mat.map?.dispose();
       mat.dispose();
     }
   }
 
-  /** Cập nhật màu da/tóc theo `avatar_seed` của thẻ (hoặc theo id nếu chưa có thẻ). */
+  /** Cập nhật màu da/tóc, kiểu tóc/râu, dáng mặt và dáng người theo `avatar_seed` của thẻ (hoặc id). */
   setAvatarSeed(avatarSeed?: string): void {
     this.seed = avatarSeed ?? this.playerId;
     const material = this.materials.kit(
       kitColors(this.team, this.isKeeper, this.playerId, avatarSeed),
     );
     // Lưới Blender có 8 mesh tóc `hair_k` và 4 mesh râu `beard_k`: chỉ hiện kiểu của miniface thẻ.
-    const { hairStyle, beard } = avatarSpec(this.seed);
+    const { hairStyle, beard, faceWidth, jawRatio } = avatarSpec(this.seed);
+    this.build = avatarBuild(this.seed);
+    // Bề ngang mặt = co xương đầu (tóc/râu bám 100% xương này); hàm và thân là shape key.
+    const head = this.root.getObjectByName('mixamorigHead');
+    if (head) head.scale.x = faceWidth / AVATAR_FACE_WIDTHS[1];
+    const morphs = { jaw: (jawRatio - 0.8) / 0.04, build_heavy: this.build };
+    if (this.plate) this.plate.geometry = this.materials.plate(this.model.scene, this.build);
     this.root.traverse((o) => {
       if (!(o instanceof THREE.SkinnedMesh)) return;
       if (o.material !== material) o.material = material;
+      for (const [name, value] of Object.entries(morphs)) {
+        const i = o.morphTargetDictionary?.[name];
+        if (i !== undefined) o.morphTargetInfluences![i] = value;
+      }
       const extra = /^(hair|beard)_(\d)$/.exec(o.name);
       if (extra) o.visible = Number(extra[2]) === (extra[1] === 'hair' ? hairStyle : beard);
     });
   }
 
-  /** Số áo sau lưng, gắn vào xương ngực (Mixamo: đơn vị cm, +Z là phía trước). */
+  /** Số áo sau lưng, gắn vào xương ngực, ôm theo lưng (`backPlateGeometry`). */
   private attachNumber(n: number): void {
     const spine = this.root.getObjectByName('mixamorigSpine2');
     if (!spine) return;
     const plate = new THREE.Mesh(
-      new THREE.PlaneGeometry(26, 26),
+      this.materials.plate(this.model.scene, this.build),
       new THREE.MeshBasicMaterial({
         map: numberTexture(n, COLORS.shirtInk),
         transparent: true,
         depthWrite: false,
       }),
     );
-    plate.position.set(0, 6, -16);
-    plate.rotation.y = Math.PI;
     spine.add(plate);
     this.plate = plate;
   }

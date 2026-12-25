@@ -1,7 +1,7 @@
 # Chạy trong Blender (qua MCP) trên player-mesh.blend đã lưu: Human (chữ T, gắn armature Y Bot).
 # Giảm lưới → cắt đường viền → gán vùng kit_* → tạo khối đồ (áo, quần, tất, giày).
 import bpy, bmesh, math
-from mathutils import Vector
+from mathutils import Vector, Matrix
 from collections import Counter
 
 yb = bpy.data.objects['Armature']; yb.data.pose_position = 'REST'
@@ -15,7 +15,7 @@ if 'Human_hi' not in bpy.data.objects:
     hi = h.copy(); hi.data = h.data.copy(); hi.name = 'Human_hi'
     bpy.context.collection.objects.link(hi); hi.hide_set(True)
 
-TARGET_TRIS = 8000
+TARGET_TRIS = 7100  # sau khi cắt viền + mũi giày + mắt thân ≈ 7,9k (TCCN ≤ 8k)
 tris = sum(len(p.vertices) - 2 for p in h.data.polygons)
 if tris > TARGET_TRIS * 1.2:
     d = h.modifiers.new('Decimate', 'DECIMATE'); d.ratio = TARGET_TRIS / tris
@@ -40,9 +40,25 @@ for z in (BOOT_TOP, SOCK_TOP, SHORTS_HEM, SHIRT_HEM):
 for s in (1, -1):
     cut((SLEEVE_X * s, 0, 0), (1, 0, 0), lambda c, s=s: c.z > 1.2 and c.x * s > 0.25)
 neck_r = lambda c: math.hypot(c.x, c.y * 0.85)
-for s in (1, -1):
-    cut((0, 0, V_BASE), (s * V_SLOPE, 0, -1), lambda c: 1.38 < c.z < 1.53 and c.y < 0 and abs(c.x) < 0.1)
-cut((0, 0, COLLAR_Z), (0, 0, 1), lambda c: 1.45 < c.z < 1.56 and neck_r(c) < NECK_R + 0.01)
+# Viền cổ (chữ V + vòng quanh cổ) cắt theo đường đồng mức collar = 0 (dương = da): tách cạnh đúng
+# điểm đổi dấu rồi nối trong mặt, nên viền trơn chứ không theo bậc cạnh tam giác.
+def collar(p):
+    return max(p.z - 1.56, min(-p.y, p.z - (V_BASE + V_SLOPE * abs(p.x))),
+               min(p.z - COLLAR_Z, NECK_R - neck_r(p)))
+in_neck = lambda c: 1.38 < c.z < 1.58 and abs(c.x) < 0.16
+new = set()
+for e in [e for e in bm.edges if all(in_neck(mw @ v.co) for v in e.verts)]:
+    a, b = e.verts; pa, pb = mw @ a.co, mw @ b.co
+    if (collar(pa) > 0) == (collar(pb) > 0): continue
+    lo, hi = 0.0, 1.0
+    for _ in range(12):
+        t = (lo + hi) / 2
+        if (collar(pa.lerp(pb, t)) > 0) == (collar(pa) > 0): lo = t
+        else: hi = t
+    new.add(bmesh.utils.edge_split(e, a, min(0.95, max(0.05, lo)))[1])
+for f in list(bm.faces):
+    vs = [v for v in f.verts if v in new]
+    if len(vs) == 2: bmesh.ops.connect_verts(bm, verts=vs)
 bm.normal_update(); bm.to_mesh(h.data); bm.free()
 
 COLS = {'shirt': (0.85, 0.85, 0.85, 1), 'shorts': (0.2, 0.3, 0.8, 1), 'socks': (0.9, 0.9, 0.2, 1),
@@ -61,13 +77,15 @@ def region(c):
     if z < SHORTS_HEM: return 'skin'
     if z < SHIRT_HEM: return 'shorts'
     if ax >= SLEEVE_X and z > 1.2: return 'skin'
-    if z > 1.56: return 'skin'                       # đầu
-    if c.y < 0 and z > V_BASE + V_SLOPE * ax and ax < 0.08: return 'skin'   # cổ chữ V
-    if z >= COLLAR_Z and neck_r(c) < NECK_R: return 'skin'      # cổ
+    if collar(c) > 0: return 'skin'                  # đầu + cổ
     return 'shirt'
 cnt = Counter()
 for p in h.data.polygons:
-    r = region(mw @ p.center); p.material_index = idx[r]; cnt[r] += 1
+    r = region(mw @ p.center)
+    P = [mw @ h.data.vertices[i].co for i in p.vertices]
+    if all(in_neck(q) for q in P):  # đỉnh nằm trên viền có collar ≈ 0 nên lấy tổng
+        r = 'skin' if sum(collar(q) for q in P) > 0 else 'shirt'
+    p.material_index = idx[r]; cnt[r] += 1
 
 
 names = list(COLS)
@@ -136,7 +154,15 @@ def off(v):
     if 'socks' in r: o = max(o, 0.006)
     if 'boots' in r: o = max(o, 0.006)
     return o
-moves = [(v, mwi @ (W(v) + (n3 @ v.normal).normalized() * off(v))) for v in bm.verts if off(v) > 0]
+# Sát viền cổ áo chỉ nhô 2 mm, dày dần trong 3,5 cm: nhô đủ 12 mm ngay tại viền thì thành gờ răng cưa.
+neckline = [W(v) for v in bm.verts if in_neck(W(v)) and {'skin', 'shirt'} <= regs(v)]
+def thick(v):
+    o = off(v); p = W(v)
+    if o > 0.002 and 'shirt' in regs(v) and p.z > 1.3:
+        t = min(1.0, min((p - q).length for q in neckline) / 0.035)
+        o = 0.002 + (o - 0.002) * t * t * (3 - 2 * t)
+    return o
+moves = [(v, mwi @ (W(v) + (n3 @ v.normal).normalized() * thick(v))) for v in bm.verts if off(v) > 0]
 for v, c in moves: v.co = c
 for v in bm.verts:
     p = W(v)
@@ -167,3 +193,17 @@ for _ in range(6):
         p = W(v)
         if p.z < 0.006: p.z = 0.0; v.co = mwi @ p
 bm.normal_update(); bm.to_mesh(h.data); bm.free(); h.data.update()
+
+# Mắt: hai khối cầu dẹt gắn xương đầu (slot kit_eyes → vùng 6, web tô gần đen).
+m = bpy.data.materials.get('kit_eyes') or bpy.data.materials.new('kit_eyes')
+m.diffuse_color = (0.05, 0.03, 0.02, 1)
+h.data.materials.append(m)
+bm = bmesh.new(); bm.from_mesh(h.data)
+n0 = len(bm.verts)
+for c in ((0.026, -0.107, 1.679), (-0.040, -0.106, 1.676)):
+    M = mwi @ Matrix.Translation(c) @ Matrix.Diagonal((0.013, 0.009, 0.0075, 1))
+    for v in bmesh.ops.create_uvsphere(bm, u_segments=10, v_segments=6, radius=1.0, matrix=M)['verts']:
+        for f in v.link_faces: f.material_index = len(h.data.materials) - 1; f.smooth = True
+bm.to_mesh(h.data); n1 = len(bm.verts); bm.free(); h.data.update()
+h.vertex_groups['mixamorig:Head'].add(range(n0, n1), 1.0, 'REPLACE')
+print('tris cuối', sum(len(p.vertices) - 2 for p in h.data.polygons))

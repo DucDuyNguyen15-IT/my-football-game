@@ -395,22 +395,26 @@ Mỗi lượt cầm bóng có một roll tất định (hash của `ownerSinceTi
 **Test bảo vệ:** `match.limits.test.ts` ("máy đá phạt đền…": tốc độ đầu < 1,5 m/s, cuối > 4 m/s, không giảm), `rules/shootout.test.ts` (người sút đứng sẵn trong `PENALTY_STANDOFF`).
 
 **Dễ vỡ / lưu ý:** đổi `PENALTY_STANDOFF` / `PENALTY_WALK_SHARE` đổi golden hash; standoff lớn hơn ~4 m thì người sút đứng ra ngoài vòng cấm và có thể che camera phạt đền. Không dùng `**` trong sim (luật lint tất định).
-### 24. Model cầu thủ dựng bằng Blender (F8): vùng màu theo slot, tóc/râu theo miniface
+### 24. Model cầu thủ dựng bằng Blender (F8): vùng màu theo slot, tóc/râu/dáng mặt/dáng người theo miniface
 
-**Hành vi:** có `assets-src/player-mesh/player-mesh.glb` thì `pnpm assets` thay lưới Y Bot bằng lưới Blender (MPFB, đồ bóng đá, ~8,7k tam giác thân) + 8 mesh tóc `hair_0..7` + 4 mesh râu `beard_1..4`. Trận hiện tóc `hair_<hairStyle>` và râu `beard_<beard>` của `avatarSpec(avatarSeed ?? playerId)` (khớp miniface thẻ), ẩn các mesh còn lại. Thiếu file thì giữ lưới Y Bot và cách đoán vùng theo độ cao như cũ.
+**Hành vi:** có `assets-src/player-mesh/player-mesh.glb` thì `pnpm assets` thay lưới Y Bot bằng lưới Blender (MPFB, đồ bóng đá, ~8k tam giác thân) + 8 mesh tóc `hair_0..7` + 4 mesh râu `beard_1..4`. Trận hiện tóc `hair_<hairStyle>` và râu `beard_<beard>` của `avatarSpec(avatarSeed ?? playerId)` (khớp miniface thẻ), ẩn các mesh còn lại. `faceWidth` = co ngang xương `mixamorigHead` (17,5/18,8/20 → 0,93/1/1,06, tóc và râu theo cùng), `jawRatio` = shape key `jaw` −1/0/1 (thân + râu). Dáng người = shape key `build_heavy` mức 0 / 0,5 / 1 theo `avatarBuild(seed)` (băm riêng, không đụng thứ tự rút của `avatarSpec`; chỉ hiển thị, sim không đổi). Số áo là lưới chia ô ôm theo lưng từng dáng (`backPlateGeometry`, cách lưng 1,2 cm). Thiếu file thì giữ lưới Y Bot và cách đoán vùng theo độ cao như cũ.
 
 **Code:**
-- Blender: `assets-src/player-mesh/build_kit.py` (giảm lưới, vùng `kit_*`), `build_hair.py` (vỏ tóc/râu cắt theo đường đồng mức chân tóc, viền được giữ khi decimate). File `.blend`/`.glb` không commit (gắn armature Y Bot của Mixamo).
-- `apps/web/scripts/build-player-model.mjs` (`useBlenderMesh`): gắn lưới mới vào **khung xương FBX Y Bot** theo tên xương (khung xương glb của Blender có trục xương khác, clip Mixamo sẽ méo), đặt đỉnh theo toạ độ thế giới lúc nghỉ rồi bind lại. Slot vật liệu → `aRegion` = vùng + 1 (`SLOT_REGION`; 7 = mắt). Thân gộp 1 geometry, không simplify thêm (material `kit`).
+- Blender: `assets-src/player-mesh/build_kit.py` (giảm lưới, vùng `kit_*`), `build_hair.py` (vỏ tóc/râu cắt theo đường đồng mức chân tóc, viền được giữ khi decimate), rồi `build_shapes.py` (shape key, lưu `player-mesh-kit.blend`, xuất `player-mesh.glb`). Chạy lại: mở `player-mesh.blend`, chạy lần lượt 3 script. File `.blend`/`.glb` không commit (gắn armature Y Bot của Mixamo).
+- `apps/web/scripts/build-player-model.mjs` (`useBlenderMesh`): gắn lưới mới vào **khung xương FBX Y Bot** theo tên xương (khung xương glb của Blender có trục xương khác, clip Mixamo sẽ méo), đặt đỉnh theo toạ độ thế giới lúc nghỉ rồi bind lại. Slot vật liệu → `aRegion` = vùng + 1 (`SLOT_REGION`; 7 = mắt). Shape key đi theo (độ dời chỉ xoay + co); thân gộp 1 geometry, không simplify thêm (material `kit`).
 - `apps/web/src/game/three/playerModel.ts`: shader `kitColor()` đọc `_aregion` (GLTFLoader hạ chữ thường `_AREGION`), 0 thì `bodyRegionFrag(aRestPos)`; vùng ≥ 6 = `EYE_RGB`. `setAvatarSeed` bật/tắt `hair_k` / `beard_k`.
 
-**Giới hạn:** ≤ 10k tam giác/người (thân 8,7k + tóc 0,7k + râu ≤ 0,5k). Thêm 1–2 draw call/người.
+**Giới hạn:** thân ≤ 8k (đang 7814), tổng ≤ 10k tam giác/người (tóc 0,7k, râu ≤ 0,5k). Thêm 1–2 draw call/người.
 
-**Test bảo vệ:** `playerModel.test.ts` (chọn tóc/râu tất định và riêng từng bản clone; shader dùng `aRegion`, thiếu thì `aRestPos`).
+**Test bảo vệ:** `playerModel.test.ts` (chọn tóc/râu, dáng mặt, dáng người tất định và riêng từng bản clone; số áo bám lưng theo dáng; shader dùng `aRegion`, thiếu thì `aRestPos`).
 
 **Dễ vỡ / lưu ý:**
 - Đổi tên slot trong Blender phải sửa `SLOT_REGION` (pipeline báo lỗi slot lạ). Thêm xương mới không có trong Y Bot → pipeline báo lỗi.
-- Chưa làm: `faceWidth` / `jawRatio` (scale xương đầu), shape key `build_heavy`, normal map; số áo sau lưng cần soát trên áo mới.
+- `mergeGeometries` làm mất `morphTargetsRelative`: quên đặt lại thì thân nổ tung khi `build_heavy` > 0.
+- Viền cổ áo cắt theo đường đồng mức `collar()` và áo chỉ nhô 2 mm sát viền (`build_kit.py`): cắt theo bậc tam giác hoặc nhô đủ 12 mm tại viền thì cổ áo răng cưa.
+- Râu bám trên `jawline()` (`build_hair.py`, đo trên lưới): hạ mép dưới xuống là râu tràn xuống cổ; decimate râu lưới chia 2 lần thì râu quai nón thủng.
+- Clip hiện không có track `scale`; clip mới có track scale ở xương đầu sẽ ghi đè bề ngang mặt.
+- Chưa làm: normal map (cố ý không làm).
 
 ### 30. Ăn mừng bàn thắng theo thẻ (F17)
 

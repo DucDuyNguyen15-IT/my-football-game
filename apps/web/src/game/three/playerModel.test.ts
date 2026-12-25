@@ -1,10 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
 import { cpuEasyTeam, createMatch, starterLikeTeam, type MatchState } from '@pitch/sim';
-import { avatarSpec } from '@pitch/shared';
+import { avatarBuild, avatarSpec } from '@pitch/shared';
 import {
   ModelActor,
   ModelMaterials,
+  backPlateGeometry,
   RECEIVE_HOLD_SEC,
   RECEIVE_THIGH_Z,
   RECEIVE_TOTAL_SEC,
@@ -245,6 +246,78 @@ describe('ModelActor — màu da/tóc từ avatar_seed', () => {
     expect(shown(actorA)).toEqual(expected(b));
     expect(shown(actorB)).toEqual(expected(b));
     materials.dispose();
+  });
+
+  it('dáng mặt + dáng người theo seed: xương đầu, shape key; mỗi bản clone riêng (F8)', () => {
+    const state = createMatch({
+      home: starterLikeTeam,
+      away: cpuEasyTeam,
+      difficulty: 'easy',
+      seed: 1,
+    });
+    const model = skinnedModel(['body', 'beard_1']);
+    const head = new THREE.Bone();
+    head.name = 'mixamorigHead';
+    model.scene.children[0]!.add(head);
+    for (const o of model.scene.children) {
+      if (!(o instanceof THREE.SkinnedMesh)) continue;
+      o.morphTargetDictionary = { build_heavy: 0, jaw: 1 };
+      o.morphTargetInfluences = [0, 0];
+    }
+    const seeds = Array.from({ length: 200 }, (_, i) => `seed-${i}`);
+    const slim = seeds.find((s) => avatarBuild(s) === 0 && avatarSpec(s).faceWidth === 17.5)!;
+    const big = seeds.find((s) => avatarBuild(s) === 1 && avatarSpec(s).faceWidth === 20)!;
+    const look = (a: ModelActor) => {
+      const body = a.root.getObjectByName('body') as THREE.SkinnedMesh;
+      return [a.root.getObjectByName('mixamorigHead')!.scale.x, ...body.morphTargetInfluences!];
+    };
+    const expected = (s: string) => [
+      expect.closeTo(avatarSpec(s).faceWidth / 18.8, 6),
+      avatarBuild(s),
+      expect.closeTo((avatarSpec(s).jawRatio - 0.8) / 0.04, 6),
+    ];
+    const materials = new ModelMaterials();
+    const a = new ModelActor(model, state.players[1]!, materials, slim);
+    const b = new ModelActor(model, state.players[2]!, materials, big);
+    expect(look(a)).toEqual(expected(slim));
+    expect(look(b)).toEqual(expected(big));
+    a.setAvatarSeed(big);
+    expect(look(a)).toEqual(expected(big));
+    a.setAvatarSeed(slim);
+    expect(look(b)).toEqual(expected(big));
+    expect(avatarBuild(big)).toBe(avatarBuild(big));
+    materials.dispose();
+  });
+
+  it('số áo bám theo mặt lưng, kể cả dáng to con; thiếu xương ngực thì giữ tấm phẳng', () => {
+    const scene = new THREE.Group();
+    const spine = new THREE.Bone();
+    spine.name = 'mixamorigSpine2';
+    scene.add(spine);
+    // "Lưng" phẳng ở z = −8, quay mặt ra sau; shape key đẩy ra −10.
+    const geo = new THREE.PlaneGeometry(100, 100).rotateY(Math.PI).translate(0, 0, -8);
+    const n = geo.getAttribute('position').count;
+    geo.morphTargetsRelative = true;
+    geo.morphAttributes.position = [
+      new THREE.Float32BufferAttribute(Array.from({ length: n }, () => [0, 0, -2]).flat(), 3),
+    ];
+    for (const [k, v] of [
+      ['skinIndex', 0],
+      ['skinWeight', 1],
+    ] as const)
+      geo.setAttribute(
+        k,
+        new THREE.Uint16BufferAttribute(Array.from({ length: n }, () => [v, 0, 0, 0]).flat(), 4),
+      );
+    const back = new THREE.SkinnedMesh(geo, new THREE.MeshStandardMaterial());
+    back.morphTargetDictionary = { build_heavy: 0 };
+    back.bind(new THREE.Skeleton([spine]));
+    scene.add(back);
+    expect(backPlateGeometry(scene, 0).getAttribute('position').getZ(40)).toBeCloseTo(-9.2, 3);
+    expect(backPlateGeometry(scene, 1).getAttribute('position').getZ(40)).toBeCloseTo(-11.2, 3);
+    expect(back.morphTargetInfluences).toEqual([0]);
+    scene.remove(spine);
+    expect(backPlateGeometry(scene, 0).getAttribute('position').getZ(40)).toBeCloseTo(-16, 3);
   });
 
   it('shader tô màu: dùng aRegion của lưới Blender, thiếu thì đoán vùng theo aRestPos', () => {

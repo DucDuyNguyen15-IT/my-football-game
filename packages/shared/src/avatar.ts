@@ -65,6 +65,14 @@ function mulberry32(a: number): () => number {
   };
 }
 
+/**
+ * Dáng người trên model 3D (F8): 0 = thường, 0.5 = đậm, 1 = to con. Băm riêng, không rút số từ
+ * `avatarSpec` để mặt các thẻ cũ giữ nguyên.
+ */
+export function avatarBuild(seed: string): number {
+  return (hashSeed(`build:${seed}`) % 3) / 2;
+}
+
 export function avatarSpec(seed: string): AvatarSpec {
   const rnd = mulberry32(hashSeed(seed));
   const pick = <T>(arr: readonly T[]): T => arr[Math.floor(rnd() * arr.length)]!;
