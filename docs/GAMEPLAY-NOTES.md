@@ -532,6 +532,8 @@ Máy làm khi có đối thủ chặn trước mặt 1,2–2,6 m, xác suất th
 
 Trong động tác có xoay người, model tự xoay theo đường `yaw` của clip (co theo góc sim cần) và bóng vẽ theo đường `ball` của clip; mất bóng giữa chừng thì bỏ động tác và vấp một nhịp.
 
+**Bàn tay (F24):** cổ tay trễ 2 khung so với cẳng tay, ngón cong dần từ trỏ tới út, gồng thì nắm thêm, tay dang thì mở và xoè; tay ôm bóng xoay theo cẳng tay để cổ tay không gãy và ngón nằm sát mặt bóng. Tất cả nằm trong `apply_fluid_hands_and_fingers`, `grip`, `wrap_ball` của `build_match_actions.py`; `verify_hands` báo lỗi khi cổ tay gập quá 65°. File xuất đọc lại từ Action đã xử lý, ngón tay ghi mỗi 3 khung (`TIP`). Clip Mixamo không có track ngón nên dùng tư thế thả lỏng `RELAXED` trong `build-player-model.mjs`, cùng số với `CASCADE`.
+
 **Code:** `render/animation.ts` (`kickClip`, `headerClip`, `locomotionFor`), `three/playerModel.ts` (`updateTrick`, `trickBall`, `idleClipFor`, `ONE_SHOT`), `three/MatchRenderer.ts` (`carryBall`), `three/skillHint.ts`; dựng clip: `assets-src/player-mesh/build_match_actions.py`, `build_match_actions_3_7.py`, xuất bằng `export_match_actions.py` ra `match-actions.json` (không commit) rồi `pnpm assets`.
 
 **Hằng số chỉnh:** `start`/`speed` trong `ONE_SHOT` (lúc chân chạm bóng trong clip phải khớp tick bóng rời chân), `CUT_START`, `CRUYFF_START`, `TRICK_BLEND_SEC`.

@@ -4,9 +4,10 @@
 # Toạ độ trong bảng: (trái, trước, lên) của cầu thủ, mét; góc: độ; mặt nhân vật nhìn -Y.
 # Clip chạy tại chỗ: bàn chân trụ lùi đều đúng tốc độ `speed` (ghi vào action["speed"]), không trượt.
 import bpy, math
-from mathutils import Matrix, Quaternion, Vector
+from mathutils import Euler, Matrix, Quaternion, Vector
 
 FPS = 30
+TAU = 2 * math.pi
 
 # ============ CORE: nhận diện rig ============
 SIDES = ('Left', 'Right')
@@ -56,7 +57,13 @@ def ancestor(c):
     return INV[b.name] if b else None
 PARENT = {c: ancestor(c) for c in MAP}
 ORDER = [INV[b.name] for b in rig.data.bones if b.name in INV]
-FINGERS = [b.name for b in rig.data.bones if any(k in b.name for k in ('Index', 'Middle', 'Ring', 'Pinky', 'f_index', 'f_middle', 'f_ring', 'f_pinky'))]
+FINGER_ALT = {'Thumb': 'thumb', 'Index': 'f_index', 'Middle': 'f_middle', 'Ring': 'f_ring', 'Pinky': 'f_pinky'}
+def finger_map():
+    """(bên, ngón, đốt 1-3) → xương thật, Mixamo (`LeftHandIndex1`) hoặc Rigify (`f_index.01.L`)."""
+    low = {b.name.split(':')[-1].lower(): b.name for b in rig.data.bones}
+    names = {(S, f, j): (f'{S}hand{f}{j}'.lower(), f'{a}.0{j}.{S[0]}'.lower()) for S in SIDES for f, a in FINGER_ALT.items() for j in (1, 2, 3)}
+    return {k: next(low[n] for n in ns if n in low) for k, ns in names.items() if any(n in low for n in ns)}
+FINGERS = finger_map()
 
 # ============ CORE: tư thế → góc xương ============
 def rot(pitch, roll=0, yaw=0):
@@ -112,10 +119,31 @@ def arm_reach(D, P, S, wrist, hand, palm, pole, w):
     F = aim(A, S + 'ForeArm', S + 'Hand', (s + v * dist - elbow).normalized())
     H = (F @ (head(S + 'Hand') - head(S + 'ForeArm'))).normalized().rotation_difference(hand) @ F
     n = H @ Vector((0, 0, -1)); n = (n - hand * n.dot(hand)).normalized(); m = (palm - hand * palm.dot(hand)).normalized()
-    mid = math.radians(-100 if S == 'Left' else 100)                      # tay lật ngửa tới ~250°, không lật ngược qua phía kia
+    mid = math.radians(-60 if S == 'Left' else 60)                        # tay lật ngửa tới ~250°, không lật ngược qua phía kia
     a = mid + (math.atan2(hand.dot(n.cross(m)), n.dot(m)) - mid + math.pi) % math.tau - math.pi; a *= w; H = Quaternion(hand, a) @ H
     F = Quaternion((s + v * dist - elbow).normalized(), a * .5) @ F         # cẳng tay chia nửa góc vặn
-    for c, q in (('Arm', A), ('ForeArm', F), ('Hand', H)): D[S + c] = D[S + c].slerp(q, w)
+    # Trộn theo từng khớp (so với xương cha): cổ tay không lật khi hai tư thế quay lưng lại nhau.
+    old, new = [D.get(S + 'Shoulder', D['Hips'])] + [D[S + c] for c in ('Arm', 'ForeArm', 'Hand')], [D.get(S + 'Shoulder', D['Hips']), A, F, H]
+    q = old[0]
+    for i, c in enumerate(('Arm', 'ForeArm', 'Hand'), 1): q = D[S + c] = q @ (old[i - 1].inverted() @ old[i]).slerp(new[i - 1].inverted() @ new[i], w)
+
+def ramp(x, a, b):
+    t = max(0, min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t)
+
+def grip(k, P, q, S, sg, c, both):
+    """Bàn tay áp lên bóng tâm `c`: (cổ tay, hướng ngón, pháp tuyến, hướng khuỷu). Bóng cao: hai tay sau bóng (chữ W);
+    bóng trước bụng: hai tay ôm hông bóng từ dưới lên. Ngón chỉ theo cẳng tay nên cổ tay không gãy."""
+    up, over = ramp(k['gp'][2], -.20, .20), ramp(k['gp'][2], .10, .40)
+    n = B((sg * .88, .22, -.42)).normalized().lerp(B((sg * (.62 + .2 * over), -.76, -.12)).normalized(), up).normalized()
+    n = (q @ n).lerp(B((0, -.75, -.65)).normalized(), 1 - both).normalized()
+    pole = q @ B((sg * .45, -.5, -1)).lerp(B((sg, 0, -.7)), max(over, 1 - both))
+    s = P[S + 'Arm']; h = q @ B((0, 1 - up, up + .2)); L1 = (head(S + 'ForeArm') - head(S + 'Arm')).length; L2 = (head(S + 'Hand') - head(S + 'ForeArm')).length
+    for _ in range(8):
+        h = (h - n * h.dot(n)).normalized(); wrist = c + n * PALM[1] - h * PALM[0]
+        v = wrist - s; dist = min(v.length, (L1 + L2) * .995); v.normalize(); p = (pole - v * pole.dot(v)).normalized()
+        a = max(-1, min(1, (L1**2 + dist**2 - L2**2) / (2 * L1 * dist))); h = h + (v * dist - v * L1 * a - p * L1 * math.sqrt(1 - a * a)).normalized() * 2
+    h = (h - n * h.dot(n)).normalized()
+    return c + n * PALM[1] - h * PALM[0], h, n, pole
 
 def held(k, D, P):
     """Tâm bóng đang ôm trong tay."""
@@ -126,9 +154,8 @@ def reach_arms(k, D, off):
     P = joints(D, off); q = D[next(c for c in ('Spine2', 'Spine1', 'Spine') if c in D)]; both = min(1, k['lg'], k['rg'])
     for S, sg, g, sup in (('Left', 1, 'lg', 'lw'), ('Right', -1, 'rg', 'rw')):
         if k[g] > .01:
-            c = held(k, D, P); n = q @ B((sg * .82, -.55, -.1)).normalized().lerp(B((0, -.75, -.65)).normalized(), 1 - both).normalized()
-            palm = c + n * (BALL_R + .025); h = palm - P[S + 'Arm']; h = (h - n * h.dot(n)).normalized()
-            arm_reach(D, P, S, palm - h * .09, h, -n, q @ B((sg, 0, -.7)), min(1, k[g]))
+            wrist, h, n, pole = grip(k, P, q, S, sg, held(k, D, P), both)
+            arm_reach(D, P, S, wrist, h, -n, pole, min(1, k[g]))
         if k[sup][0] > .01:
             w = B(k[sup][1:]); h = w - P[S + 'Arm']; h.z = 0; h = (h.normalized() + D['Hips'] @ B((0, 0, .3))); h.z = 0
             arm_reach(D, P, S, w, h.normalized(), Vector((0, 0, -1)), q @ B((sg, -.6, .2)), min(1, k[sup][0]))
@@ -150,7 +177,8 @@ def solve(k):
         def d(ang, o):
             a, b = math.radians(ang), math.radians(o)
             return (q @ B((sg * math.sin(b), math.sin(a) * math.cos(b), -math.cos(a) * math.cos(b)))).normalized()
-        up, fo, ha = d(fwd, out), d(fwd + elbow, out * .3 - elbow * .12), d(fwd + elbow + wrist, out * .3 - elbow * .12)
+        side = out * .3 - elbow * .12; side += (out - elbow * .6 - side) * ramp(out, 40, 85)    # tay dang ngang: cẳng tay theo cánh tay, không rũ
+        up, fo, ha = d(fwd, out), d(fwd + elbow, side), d(fwd + elbow + wrist, side)
         par = q
         if S + 'Shoulder' in MAP: par = D[S + 'Shoulder'] = q.slerp(aim(q, S + 'Arm', S + 'ForeArm', up), .12)
         D[S + 'Arm'] = aim(par, S + 'Arm', S + 'ForeArm', up)
@@ -192,7 +220,7 @@ def set_rotation(pb, q, frame, prev):
         prev[pb.name] = e; pb.rotation_euler = e; path = 'rotation_euler'
     pb.keyframe_insert(path, frame=frame, group=pb.name)
 
-def bake(name, n, pose_at, loop, body_step=2, speed=0, linear=(), fist=None):
+def bake(name, n, pose_at, loop, body_step=2, speed=0, linear=(), fist=None, grab=None):
     """`pose_at(f)` cho f = 0..n → action `name`, khung 1..n+1 (loop: khung n+1 trùng khung 1).
     Hông + chân ghi mọi khung (IK), thân trên mỗi `body_step` khung. `linear`: khung chân trụ miết đất đều."""
     if old := bpy.data.actions.get(name): bpy.data.actions.remove(old)
@@ -211,13 +239,6 @@ def bake(name, n, pose_at, loop, body_step=2, speed=0, linear=(), fist=None):
             if c == 'Hips':
                 pb.location = pb.bone.matrix_local.to_quaternion().inverted() @ (MW.inverted().to_3x3() @ off)
                 pb.keyframe_insert('location', frame=i + 1, group=pb.name)
-    # Bàn tay khép tự nhiên (không xoè).
-    for f in FINGERS:
-        pb = rig.pose.bones[f]; r = (R0 @ pb.bone.matrix_local.to_quaternion()).normalized()
-        sg = 1 if (MW @ pb.bone.head_local).x > 0 else -1
-        curl = lambda a: r.inverted() @ Quaternion((0, sg, 0), math.radians(a)) @ r
-        for t, a in ((1, 40), (fist[0] + 1, 40), (fist[0] + 5, 78), (fist[1] - 3, 78), (fist[1] + 1, 40)) if fist else ((1, 40),):
-            set_rotation(pb, curl(a), t, prev)
     for fc in fcurves(act):
         for kp in fc.keyframe_points:
             kp.interpolation = 'BEZIER'; kp.handle_left_type = kp.handle_right_type = 'AUTO_CLAMPED'
@@ -229,10 +250,144 @@ def bake(name, n, pose_at, loop, body_step=2, speed=0, linear=(), fist=None):
         fc.update()
     act.use_frame_range = True; act.frame_start, act.frame_end = 1, n + 1; act.use_cyclic = loop
     act['speed'] = speed
+    # Dữ liệu cho bàn tay, nằm trong action để chạy lại được: tay bận (0-1 mỗi khung), khung ôm bóng, khung nắm đấm.
+    K = [pose_at(i % n if loop else i) for i in range(n + 1)]
+    for S, g in (('Left', 'lg'), ('Right', 'rg')): act['hold_' + S] = [float(min(1, max(k[g], k['hold']))) for k in K]
+    if grab: act['grab'] = list(grab)
+    if fist: act['fist'] = list(fist)
+    apply_fluid_hands_and_fingers(rig, act)
     if worst[0] > .004: print(f'  ! {name}: chân với hụt {worst[0] * 100:.1f} cm ở khung {worst[1]}')
     return act
 
 BALL_R = .11
+PALM = (.09, BALL_R + .025)                                              # giữa lòng tay cách cổ tay, cách tâm bóng khi ôm
+
+# ============ CORE: bàn tay, cổ tay, ngón tay ============
+CASCADE = {'Index': (15, 20, 12), 'Middle': (24, 30, 18), 'Ring': (34, 40, 24), 'Pinky': (44, 48, 30), 'Thumb': (20, 15, 10)}
+FIST = {**{f: (72, 88, 55) for f in ('Index', 'Middle', 'Ring', 'Pinky')}, 'Thumb': (30, 35, 40)}
+SPREAD = {'Index': (6, 8, 6), 'Middle': (6, 9, 7), 'Ring': (7, 10, 8), 'Pinky': (8, 12, 9), 'Thumb': (-8, 4, 4)}   # xoè chữ W
+RELEASE = {'Index': (4, 4, 2), 'Middle': (5, 5, 3), 'Ring': (7, 7, 4), 'Pinky': (9, 9, 5), 'Thumb': (4, 4, 4)}
+FAN = {'Index': 1, 'Middle': .25, 'Ring': -.45, 'Pinky': -1, 'Thumb': 0}  # xoè ngón: phần của góc xoè, dương về phía ngón cái
+finger_axis = lambda finger, sg: Vector((.35, 0, sg)).normalized() if finger == 'Thumb' else Vector((0, sg, 0))
+def finger_turn(finger, joint, sg, bend, splay):
+    """Góc của một đốt so với đốt trước, trục thế giới ở tư thế nghỉ (chữ T, lòng tay úp)."""
+    q = Quaternion(finger_axis(finger, sg), math.radians(bend))
+    return Quaternion((0, 0, 1), -sg * math.radians(splay * FAN[finger])) @ q if joint == 1 else q
+
+def wrap_ball():
+    """Góc từng đốt để ngón nằm sát mặt bóng khi lòng tay áp bóng như `grip` (tính một lần trên rig)."""
+    out = {}
+    for f in FINGER_ALT:
+        if ('Left', f, 3) not in FINGERS: continue
+        bone = [rig.data.bones[FINGERS['Left', f, j]] for j in (1, 2, 3)]; wrist = head('LeftHand'); c = wrist + Vector((PALM[0], 0, -PALM[1]))
+        def clear(a):                                                    # khe hở nhỏ nhất giữa ngón và mặt bóng
+            p, q, low = MW @ bone[0].head_local, Quaternion(), 9
+            for j, b in enumerate(bone, 1):
+                q = q @ finger_turn(f, j, 1, a * (1, 1.1, .7)[j - 1], 4); d = q @ (MW @ b.tail_local - MW @ b.head_local)
+                low = min(low, (p + d * .5 - c).length, (p + d - c).length); p = p + d
+            return low - BALL_R - .008
+        a = max((a for a in range(0, 50) if clear(a) >= 0), default=0); out[f] = (a, a * 1.1, a * .7)
+    return out
+WRAP = wrap_ball()
+
+def sample(action):
+    """`at(khung)` → ({xương chuẩn: xoay thế giới so với tư thế nghỉ}, {(bên, ngón, đốt): góc so với đốt trước}, dịch hông)."""
+    C = {(fc.data_path, fc.array_index): fc for fc in fcurves(action)}
+    def local(name, f):
+        pb = rig.pose.bones[name]; quat = pb.rotation_mode == 'QUATERNION'; path = f'pose.bones["{name}"].' + ('rotation_quaternion' if quat else 'rotation_euler')
+        v = [C[path, i].evaluate(f) if (path, i) in C else float(quat and i == 0) for i in range(4 if quat else 3)]
+        return Quaternion(v).normalized() if quat else Euler(v, pb.rotation_mode).to_quaternion()
+    def at(f):
+        D = {}
+        for c in ORDER: r = REST[c][1]; D[c] = (D.get(PARENT[c]) or Quaternion()) @ r @ local(MAP[c], f) @ r.inverted()
+        G = {}
+        for k, name in FINGERS.items(): r = (R0 @ rig.data.bones[name].matrix_local.to_quaternion()).normalized(); G[k] = r @ local(name, f) @ r.inverted()
+        path = f'pose.bones["{MAP["Hips"]}"].location'; loc = Vector([C[path, i].evaluate(f) if (path, i) in C else 0 for i in range(3)])
+        return D, G, MW.to_3x3() @ (rig.data.bones[MAP['Hips']].matrix_local.to_quaternion() @ loc)
+    return at
+
+def apply_fluid_hands_and_fingers(armature, action, mode='auto', frame_offset=2):
+    """Cổ tay trễ theo cẳng tay + ngón tay sống, ghi vào `action` (cẳng tay, bàn tay, 5 ngón). Chạy lại trên action đã xử lý thì bỏ qua.
+    mode: 'auto' | 'idle' (chỉ nhịp thở) | 'power' (gồng cả clip). `frame_offset`: số khung cổ tay trễ hơn cẳng tay."""
+    assert armature == rig, 'chạy lại script với armature này đang được chọn'
+    if action.get('fluid_hands'): return
+    (rig.animation_data or rig.animation_data_create()).action = action
+    n, loop = round(action.curve_frame_range[1]) - 1, action.use_cyclic; at = sample(action); K = [at(f + 1)[0] for f in range(n + 1)]
+    idx = (lambda f: f % n) if loop else (lambda f: max(0, min(n, f)))
+    def smooth(v, times=1):
+        for _ in range(times): v = [v[idx(f - 1)] * .25 + v[f] * .5 + v[idx(f + 1)] * .25 for f in range(n + 1)]
+        return v
+    grab, fist = action.get('grab'), action.get('fist'); prev = {}; chest = next(c for c in ('Spine2', 'Spine1', 'Spine') if c in MAP)
+    mix = lambda a, b, t: {f: tuple(x + (y - x) * t for x, y in zip(a[f], b[f])) for f in a}
+    for S, sg in (('Left', 1), ('Right', -1)):
+        hold = list(action.get('hold_' + S) or [0] * (n + 1)); own = max(hold) > .9
+        turn = []
+        for f in range(n + 1):
+            a, b = idx(f - 1), idx(f + 1); q = K[a][S + 'ForeArm'].inverted() @ K[b][S + 'ForeArm']; q = -q if q.w < 0 else q
+            turn.append(Vector(q.to_exponential_map()) * math.degrees(1) / max(1, b - a if not loop else 2))
+        turn = smooth(turn); palm = [v.y * sg for v in turn]; thumb = [-v.z * sg for v in turn]   # vung về phía lòng tay / phía ngón cái (độ mỗi khung)
+        side = [(K[f][chest].inverted() @ K[f][S + 'Arm'] @ Vector((sg, 0, 0))).x * sg for f in range(n + 1)]
+        opened = smooth([ramp(x, .55, .90) for x in side], 2)
+        # Tay buông: lòng bàn tay nhìn vào người, ngón cái hướng trước (không úp ra sau).
+        neutral = []
+        for f in range(n + 1):
+            q = K[f][S + 'Hand']; ax = q @ Vector((sg, 0, 0)); p = q @ Vector((0, 0, -1)); want = K[f][chest] @ B((-sg, -.25, 0)); want = want - ax * want.dot(ax)
+            a = math.degrees(math.atan2(ax.dot(p.cross(want)), p.dot(want))) if want.length > .3 else 0
+            neutral.append(max(-70, min(70, a)) * sg * ramp(want.length, .3, .7) * (1 - ramp(abs(a), 110, 160)) * (1 - opened[f]) * .8)
+        neutral = smooth(neutral, 3)
+        power = [1.0] * (n + 1) if mode == 'power' else smooth([ramp(v.length, 6, 18) * (1 - o) for v, o in zip(turn, opened)], 3)
+        drag = lambda v, f: math.tanh(v[idx(f - frame_offset)] / 7) * (mode != 'idle')
+        flex = smooth([-16 * drag([p + .6 * t for p, t in zip(palm, thumb)], f) - 4 - 8 * opened[f] for f in range(n + 1)])
+        dev, twist = smooth([-8 * drag(thumb, f) for f in range(n + 1)]), smooth([12 * drag(thumb, f) for f in range(n + 1)])
+        for f in range(n + 1):
+            free = 1 - hold[f]; g = f % n if loop else f; fl = flex[g] * free; splay = 2 + 6 * opened[g]; bend = {}
+            for i, (k, v) in enumerate(CASCADE.items()):
+                breath = 4 * math.sin(TAU * g / n * max(1, round(n / 40)) + i * .9) * (1 - power[g])
+                bend[k] = tuple(a * (1 - .55 * opened[g]) + (20 * power[g] + breath) * w * (.4 if k == 'Thumb' else 1) for a, w in zip(v, (1, 1, .6)))
+            if own and grab and hold[grab[1] - (grab[1] == n)] < .5: bend = mix(bend, WRAP, ramp(hold[f], .2, 1))   # tay này nhả bóng sớm
+            elif own and grab:
+                f0, f1 = grab
+                if f0 and f < f0 + 2: bend = mix(mix(bend, SPREAD, ramp(f, f0 - 8, f0 - 5)), WRAP, ramp(f, f0 - 1, f0 + 2)); splay += (10 - splay) * ramp(f, f0 - 8, f0 - 5)
+                elif f <= f1: bend, splay = WRAP, 10 - 6 * ramp(f, f0, f0 + 4) if f0 else 4
+                if f0: fl -= 6 * ramp(f, f0 - 1, f0 + 1) * (1 - ramp(f, f0 + 2, f0 + 6))    # cổ tay nhún hấp thụ lực
+                if f1 < n and f > f1 - 2:                                 # buông bóng: vẩy cổ tay, búng đầu ngón
+                    if f > f1: bend, splay = mix(mix(WRAP, RELEASE, ramp(f, f1, f1 + 2)), bend, ramp(f, f1 + 5, f1 + 12)), 6
+                    snap = ramp(f, f1 - 2, f1 + 2) * (1 - ramp(f, f1 + 4, f1 + 11)); fl = fl * (1 - snap) + 35 * snap
+            if fist: bend = mix(bend, FIST, ramp(f, fist[0], fist[0] + 4) * (1 - ramp(f, fist[1] - 4, fist[1])))
+            r = math.radians; fore, hand = K[g][S + 'ForeArm'], K[g][S + 'Hand']; turn_in = neutral[g] * free / 2; tw = Quaternion((1, 0, 0), r(twist[g] * free + turn_in))
+            new_fore = fore @ tw
+            new_hand = new_fore @ (fore.inverted() @ hand) @ Quaternion((1, 0, 0), r(turn_in)) @ Quaternion((0, 0, 1), -sg * r(dev[g] * free)) @ Quaternion((0, sg, 0), r(fl))
+            for c, q, par in (('ForeArm', new_fore, K[g][S + 'Arm']), ('Hand', new_hand, new_fore)):
+                R = REST[S + c][1]; set_rotation(rig.pose.bones[MAP[S + c]], (R.inverted() @ par.inverted() @ q @ R).normalized(), f + 1, prev)
+            if f % 2 and f != n: continue
+            for (side_, k, j), name in FINGERS.items():
+                if side_ != S: continue
+                R = (R0 @ rig.data.bones[name].matrix_local.to_quaternion()).normalized()
+                set_rotation(rig.pose.bones[name], (R.inverted() @ finger_turn(k, j, sg, bend[k][j - 1], splay) @ R).normalized(), f + 1, prev)
+    mine = [f'"{m}"' for m in (*FINGERS.values(), *(MAP[S + c] for S in SIDES for c in ('ForeArm', 'Hand')))]
+    for fc in fcurves(action):
+        if not any(m in fc.data_path for m in mine): continue
+        for kp in fc.keyframe_points: kp.interpolation = 'BEZIER'; kp.handle_left_type = kp.handle_right_type = 'AUTO_CLAMPED'
+        if loop and not fc.modifiers: fc.modifiers.new('CYCLES')
+        fc.update()
+    action['fluid_hands'] = True
+
+def apply_to_all_actions():
+    """Nâng cấp bàn tay cho mọi action tự dựng trong file (đã xử lý thì bỏ qua; clip quay người thật giữ nguyên tay gốc)."""
+    for a in list(bpy.data.actions):
+        if 'speed' in a and any(MAP['LeftHand'] in fc.data_path for fc in fcurves(a)): apply_fluid_hands_and_fingers(rig, a)
+
+def verify_hands(act, limit=65):
+    """Cổ tay không gãy (góc cẳng tay - bàn tay) và ngón có chuyển động."""
+    at = sample(act); X = Vector((1, 0, 0)); worst = (0, 0, ''); lo, hi = 999, -999
+    for f in range(1, int(act.frame_end) + 1):
+        D, G, _ = at(f)
+        for S in SIDES:
+            worst = max(worst, (math.degrees((D[S + 'ForeArm'] @ X).angle(D[S + 'Hand'] @ X)), f, S)); a = math.degrees(G[S, 'Middle', 2].angle); lo, hi = min(lo, a), max(hi, a)
+    ok = worst[0] <= limit and hi - lo > 2
+    print(f"  cổ tay gập nhiều nhất {worst[0]:.0f}° (khung {worst[1]} {worst[2]}), ngón giữa {lo:.0f}-{hi:.0f}°{'' if ok else '   <-- TAY CỨNG / GÃY CỔ TAY'}")
+    return ok
+
 def ball_ctrl():
     """`Ball_Ctrl` + quả bóng con để xem (có thì dùng lại)."""
     ball = bpy.data.objects.get('Ball_Ctrl')
@@ -252,8 +407,9 @@ def ball_ctrl():
     ball.rotation_mode = 'QUATERNION'
     return ball
 
-def key_ball(name, n, ball_at, loop=False, speed=0):
-    """`ball_at(f)` → (trái, trước, lên), f = 0..n → action `<name>_Ball`, bóng lăn theo quãng đường thật."""
+def key_ball(name, n, ball_at, loop=False, speed=0, spin=None):
+    """`ball_at(f)` → (trái, trước, lên), f = 0..n → action `<name>_Ball`, bóng lăn theo quãng đường thật;
+    `spin`: (từ khung, trục, độ mỗi khung) khi bóng bay xoáy."""
     ball = ball_ctrl(); name += '_Ball'
     if old := bpy.data.actions.get(name): bpy.data.actions.remove(old)
     ad = ball.animation_data or ball.animation_data_create()
@@ -266,7 +422,8 @@ def key_ball(name, n, ball_at, loop=False, speed=0):
         if f:
             d = p - P[f - 1] + step
             if loop: d.x = 0
-            turn = Quaternion(Vector((0, 0, 1)).cross(d), d.length / BALL_R * k) @ turn if d.length > 1e-6 else turn
+            if spin and f > spin[0]: turn = Quaternion(B(spin[1]).normalized(), math.radians(spin[2])) @ turn
+            else: turn = Quaternion(Vector((0, 0, 1)).cross(d), d.length / BALL_R * k) @ turn if d.length > 1e-6 else turn
         if f and ball.rotation_quaternion.dot(turn) < 0: turn = -turn
         ball.location, ball.rotation_quaternion = p, turn
         for path in ('location', 'rotation_quaternion'): ball.keyframe_insert(path, frame=f + 1)
@@ -302,7 +459,6 @@ def table(keys, ends=0):
     return at
 
 # ============ NHÓM 1: DI CHUYỂN ============
-TAU = 2 * math.pi
 
 def gait(n, stance, front, back, pitch, swing, width=.10, direction=(0, 1), hip_z=-.03, bounce=.02, high_mid=False,
          lean=(3, 4), yaw=5, counter=9, roll=3, shift=.015, arm=(0, 20, 12, 25, 10), head_yaw=0, toe_out=5, legs_phase=(0, .5), swing_right=None):
@@ -678,7 +834,7 @@ def build_dribbling():
     for name, make in DRIBBLING.items():
         n, at, v, planted, ball, touch = make()
         a = bake(name, n, at, bool(v), speed=v, linear=planted); b = key_ball(name, n, ball, bool(v), v)
-        verify(a, planted, v); ok = verify_ball(a, b, touch); ok = verify_legs(a) and ok; bad += [] if ok else [name]
+        verify(a, planted, v); ok = verify_ball(a, b, touch); ok = verify_legs(a) and ok; ok = verify_hands(a) and ok; bad += [] if ok else [name]
     assert not bad, f'Chưa đạt: {bad}'
 
 # ============ TỰ KIỂM: đo trên xương thật sau khi ghi ============
@@ -753,5 +909,5 @@ if __name__ in ('__main__', 'build_match_actions'):
         spec = LOCOMOTION.get(a.name)
         if spec: verify(a, spec[1][2], spec[1][1], {'05': (0, -1), '06': (1, 0), '07': (-1, 0)}.get(a.name[:2], (0, 1)))
         else: verify(a, pivot()[1] if a.name[:2] == '08' else None)
-    assert all([verify_legs(a) for a in acts]), 'hai chân xuyên nhau'
+    assert all([verify_legs(a) and verify_hands(a) for a in acts]), 'hai chân xuyên nhau / tay cứng'
     build_dribbling()

@@ -253,7 +253,7 @@ const ONE_SHOT: Partial<Record<ClipName, OneShot>> = {
   cross: { start: 0.37, speed: 1.2, fallback: 'pass' },
   backheel: { start: 0.23, speed: 1.2, fallback: 'pass' },
   shot_power: { start: 0.47, speed: 1.2, fallback: 'shot' },
-  shot_finesse: { start: 0.44, speed: 1.2, fallback: 'shot' },
+  shot_finesse: { start: 0.57, speed: 1.2, fallback: 'shot' },
   volley: { start: 0.46, speed: 1.2, fallback: 'shot' },
   bicycle: { start: 0.69, speed: 1.2, next: 'get_up', fallback: 'scissor' },
   header_jump: { start: 0.59, speed: 1.2, fallback: 'header' },

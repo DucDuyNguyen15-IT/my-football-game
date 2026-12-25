@@ -73,10 +73,12 @@ def path(at, keys):
         return p
     return ball
 
-def act(n, keys, ball=None, touch=(), cross=.05, loop=False, fist=None):
+def act(n, keys, ball=None, touch=(), cross=.05, loop=False, fist=None, spin=None):
     if loop: assert keys[-1][0] == n; keys = keys[:-1] + [(n, keys[0][1])]
     at, planted = body(keys, 0 if loop else None)
-    return dict(n=n, at=at, planted=planted, ball=ball and path(at, ball), touch=set(touch), cross=cross, loop=loop, fist=fist)
+    hands = [f for f, w in ball or () if w == 'hands']                    # khung chụp bóng, khung buông
+    return dict(n=n, at=at, planted=planted, ball=ball and path(at, ball), touch=set(touch), cross=cross, loop=loop, fist=fist, spin=spin,
+                grab=(hands[0], hands[-1]) if hands else None)
 
 arms = lambda l, r: dict(la=(*l, 0), ra=(*r, 0))
 F = lambda *v: (1, *v, *(0,) * (5 - len(v)))                             # chân tự do: (đùi trước, dang, gập gối, duỗi mũi, xoay ngoài)
@@ -175,18 +177,33 @@ def shot_power():
     ], [(0, 'still'), (16, w), (17, w), (33, (-.1, 15, 1.3))], R(16, 17), cross=.30)
 
 def shot_finesse():
-    w = ('Right', (.13, .03, .04))
-    return act(31, [
-        (0, pose(RUN, hip=(.62, -.30, -.05), hipr=(9, 0, -40), **fr(.62, -.66, 38, -45), **fl(.50, .08, -4, -42, .16))),
-        (5, pose(hip=(.42, .10, -.06), hipr=(2, 4, -50), spine=(4, 2, 16), headr=(12, -2, 14), **arms((44, 62, 25), (-42, 40, 40)), **fl(.24, .56, -10, -12, .10), **fr(.26, -.34, 64, -40, .22))),
-        (9, pose(hip=(.28, .36, -.12), hipr=(-2, 10, -46), spine=(4, 8, 22), headr=(18, -6, 14), **arms((42, 80, 20), (-46, 50, 40)), **fl(.23, .66, 0, -8), **fr(.10, -.12, 82, -46, .36))),
-        (12, pose(hip=(.22, .48, -.11), hipr=(-4, 13, -28), spine=(8, 10, 12), headr=(18, -8, 8), **arms((22, 84, 20), (-28, 56, 40)), **fl(.23, .66, 2, -6), **fr(-.05, .16, 46, -52, .21))),
-        (15, pose(hip=(.19, .56, -.09), hipr=(-4, 15, -8), spine=(10, 12, 0), headr=(16, -10, 2), **arms((2, 84, 20), (-4, 60, 40)), **fl(.23, .66, 6, -4), **fr(-.08, .56, 12, -46, .035))),
-        (18, pose(hip=(.18, .64, -.05), hipr=(-6, 12, 14), spine=(12, 10, -12), headr=(4, -8, 0), **arms((-20, 76, 25), (24, 56, 45)), **fl(.23, .66, 18, 2), **fr(-.03, 1.30, 14, -20, .34))),
-        (22, pose(hip=(.16, .76, -.03), hipr=(-4, 8, 28), spine=(12, 6, -20), headr=(-2, -4, -2), **arms((-32, 62, 40), (42, 44, 55)), **fl(.23, .66, 38, 8), **fr(.17, 1.58, 0, 20, .56))),
-        (26, pose(hip=(.13, .98, -.06), hipr=(6, 3, 18), spine=(10, 2, -12), headr=(-8, 0, 0), **arms((-18, 42, 60), (26, 34, 65)), **fl(.23, .78, 60, 6, .08), **fr(.05, 1.46, -8, 10, .18))),
-        (31, pose(hip=(.08, 1.28, -.08), hipr=(9, 0, 4), spine=(10, 0, -4), headr=(-10, 0, 0), **arms((4, 26, 70), (0, 26, 70)), **fl(.17, 1.02, 58, 0, .22), **fr(-.02, 1.44, 2, 4))),
-    ], [(0, 'still'), (15, w), (16, w), (31, (2.0, 11, 2.3))], R(15, 16), cross=.30)
+    """Cứa lòng chân phải vào góc xa bên phải: bóng ra ngoài rồi cuộn vào trong. Chú thích pha theo khung 1-38."""
+    k = act(37, [
+        # Pha 1 (1-9): vào bóng chếch 45°, bước áp chót dài và thấp, liếc góc xa.
+        (0, pose(hip=(1.02, -.42, -.05), hipr=(9, 0, -52), spine=(9, 0, 14), headr=(0, 0, 14), **arms((26, 18, 85), (-34, 18, 80)), **fl(1.10, -.54, 34, -45), **fr(.70, -.48, -2, -45, .20))),
+        (4, pose(hip=(.74, -.12, -.10), hipr=(8, -2, -46), spine=(8, 0, -2), headr=(-10, 0, 20), **arms((-4, 34, 62), (4, 32, 62)), **fl(1.00, -.40, 66, -45, .22), **fr(.40, -.05, 0, -42))),
+        (7, pose(hip=(.52, .14, -.13), hipr=(3, 5, -52), spine=(4, 4, 12), headr=(10, -4, 16), **arms((30, 60, 34), (-34, 42, 45)), **fl(.50, .36, -6, -25, .13), **fr(.40, -.05, 26, -42))),
+        # Pha 2 (10-15): trụ xa bóng, thân đổ hẳn về chân trụ, tay trái mở ngang vai.
+        (11, pose(hip=(.36, .40, -.105), hipr=(-5, 17, -54), spine=(-6, 16, 22), headr=(26, -14, 18), **arms((22, 104, 25), (-38, 48, 48)), **fl(.215, .71, 0, -6), **fr(.36, -.20, 80, -55, .38))),
+        (14, pose(hip=(.33, .46, -.095), hipr=(-6, 18, -44), spine=(-7, 17, 20), headr=(28, -16, 14), **arms((16, 110, 25), (-30, 50, 58)), **fl(.215, .71, 2, -4), **fr(.14, -.06, 62, -72, .38))),
+        # Pha 3 (16-19): hông quật trước, háng mở, cổ chân khoá.
+        (17, pose(hip=(.31, .50, -.07), hipr=(-7, 19, -20), spine=(-4, 17, 8), headr=(27, -16, 6), **arms((6, 110, 25), (-12, 52, 66)), **fl(.215, .71, 4, -2), **fr(-.01, .26, 8, -82, .13))),
+        # Pha 4 (20-22): miết từ dưới - ngoài lên mặt bên.
+        (19, pose(hip=(.30, .52, -.045), hipr=(-7, 19, -4), spine=(-3, 16, 0), headr=(26, -16, 2), **arms((-2, 106, 26), (2, 52, 68)), **fl(.215, .71, 6, 0), **fr(-.11, .66, -4, -58, .045))),
+        (20, pose(hip=(.295, .54, -.04), hipr=(-7, 19, 6), spine=(-2, 15, -4), headr=(25, -15, 0), **arms((-6, 102, 28), (8, 52, 68)), **fl(.215, .71, 8, 2), **fr(-.115, .86, -4, -40, .10))),
+        # Pha 5 (23-30): chân vắt chéo cao qua thân, hông mở trái.
+        (23, pose(hip=(.27, .61, -.03), hipr=(-7, 15, 32), spine=(2, 11, -14), headr=(12, -11, -6), **arms((-18, 82, 32), (14, 50, 62)), **fl(.215, .71, 18, 8), **fr(.10, 1.42, 6, 4, .50))),
+        (27, pose(hip=(.25, .69, -.03), hipr=(-6, 9, 60), spine=(6, 6, -22), headr=(0, -6, -14), **arms((-28, 60, 44), (-30, 48, 40)), **fl(.215, .71, 30, 22), **fr(.62, 1.40, 0, 44, .72))),
+        # Pha 6 (31-38): nhón xoay trên chân trụ, thu chân chạm đất.
+        (31, pose(hip=(.24, .80, -.07), hipr=(3, 5, 52), spine=(9, 3, -16), headr=(-6, -2, -16), **arms((-18, 42, 54), (-26, 40, 54)), **fl(.215, .71, 32, 32), **fr(.44, 1.26, -4, 40, .26))),
+        (34, pose(hip=(.26, .90, -.10), hipr=(7, 0, 38), spine=(9, 0, -8), headr=(-8, 0, -14), **arms((-4, 32, 52), (-6, 32, 52)), **fl(.215, .71, 40, 32), **fr(.14, 1.18, 0, 24))),
+        (37, pose(hip=(.24, 1.00, -.07), hipr=(7, 0, 26), spine=(8, 0, -4), headr=(-8, 0, -10), **arms((8, 24, 48), (4, 24, 48)), **fl(.215, .71, 56, 28), **fr(.14, 1.18, 2, 24))),
+    ], [(0, 'still'), (19, ('Right', (.15, .03, .04))), (20, ('Right', (.155, -.03, .05))), (37, (0, 9, 2))], R(19, 20), cross=.30, spin=(20, (.25, 0, 1), 65))
+    carry = k['ball']; p = carry(20)
+    def flight(f):                                                       # Magnus: cuộn sang trái và cắm, mạnh hơn trọng lực
+        t = (f - 20) / FPS; return Vector((p.x - 6.5 * t + 5.5 * t * t, p.y + 21 * t - 2.5 * t * t, max(BALL_R, p.z + 7.4 * t - .5 * 13.5 * t * t)))
+    k['ball'] = lambda f: carry(f) if f <= 20 else flight(f)
+    return k
 
 def side_volley():
     w = ('Right', (.0, .06, .125), 1)
@@ -321,7 +338,7 @@ def gk_catch():
     g = dict(lg=1, rg=1)
     return act(27, [
         (0, SET),
-        (4, pose(hip=(.02, .06, -.10), hipr=(8, 0, 0), spine=(6, 0, 0), headr=(-14, 0, 0), lg=.3, rg=.3, gp=(0, .40, .18), **arms((60, 20, 60), (60, 20, 60)), **fl(.22, .06, 4, 10), **fr(-.18, .18, 4, -8, .05))),
+        (4, pose(hip=(.02, .06, -.10), hipr=(8, 0, 0), spine=(6, 0, 0), headr=(-14, 0, 0), lg=.45, rg=.45, gp=(0, .40, .22), **arms((60, 20, 60), (60, 20, 60)), **fl(.22, .06, 4, 10), **fr(-.18, .18, 4, -8, .05))),
         (8, pose(hip=(.0, .18, -.05), hipr=(2, 0, 0), spine=(0, 0, 0), headr=(-8, 0, 0), lg=.9, rg=.9, gp=(0, .38, .34), **arms((110, 14, 40), (110, 14, 40)), **fl(.22, .06, 14, 10), **fr(-.16, .34, 0, -8))),
         (11, pose(hip=(-.01, .22, -.04), hipr=(0, 0, 0), spine=(-2, 0, 0), headr=(-6, 0, 0), **g, gp=(0, .40, .32), **fl(.22, .06, 20, 10), **fr(-.16, .34, 0, -8))),
         (14, pose(hip=(-.01, .22, -.07), hipr=(4, 0, 0), spine=(4, 0, 0), headr=(6, 0, 0), **g, gp=(0, .32, .04), **fl(.22, .06, 18, 10), **fr(-.16, .34, 0, -8))),
@@ -332,7 +349,7 @@ def gk_catch():
 
 def dive(high):
     """Bay sang trái. `high`: góc cao, bay dài và cao hơn."""
-    g = dict(lg=1, rg=1); z, far, r = (.16, 2.0, 62) if high else (-.14, 1.8, 82); up = (.0, .10, .60) if high else (.0, .20, .58)
+    g = dict(lg=1, rg=1); z, far, r = (.16, 2.0, 62) if high else (-.14, 1.8, 82); up = (.0, .10, .60) if high else (.0, .25, .57)
     return [
         (0, SET),
         (4, pose(hip=(.14, .02, -.26), hipr=(14, 12, 0), spine=(12, 8, 0), headr=(-18, -8, 0), **arms((10, 30, 60), (0, 30, 60)), **fl(.50, .14, -2, 34, .03), **fr(-.24, .06, 26, -14))),
@@ -371,7 +388,7 @@ def cross_claim():
         (11, pose(hip=(.02, .92, -.12), hipr=(4, 2, 0), spine=(2, 0, 0), headr=(-26, 0, 0), **arms((70, 18, 70), (70, 18, 70)), **fl(.12, .94, 6, 0), rf=F(40, 4, 80, 20))),
         (14, pose(hip=(.01, 1.08, .09), hipr=(-2, 2, 0), spine=(-4, 0, 0), headr=(-24, 0, 0), lg=.7, rg=.7, gp=top, **arms((150, 14, 30), (150, 14, 30)), lf=F(-10, 3, 12, 45), rf=F(82, 5, 92, 20))),
         (17, pose(hip=(0, 1.22, .26), hipr=(-4, 0, 0), spine=(-6, 0, 0), headr=(-20, 0, 0), **g, gp=top, lf=F(-6, 3, 14, 42), rf=F(90, 6, 96, 20))),
-        (21, pose(hip=(0, 1.38, .18), hipr=(2, 0, 0), spine=(4, 0, 0), headr=(-8, 0, 0), **g, gp=(0, .32, .20), lf=F(4, 5, 26, 38), rf=F(62, 7, 74, 25))),
+        (21, pose(hip=(0, 1.38, .18), hipr=(2, 0, 0), spine=(4, 0, 0), headr=(-8, 0, 0), **g, gp=(0, .32, .12), lf=F(4, 5, 26, 38), rf=F(62, 7, 74, 25))),
         (25, pose(hip=(0, 1.52, -.04), hipr=(8, 0, 0), spine=(10, 0, 0), headr=(-6, 0, 0), **g, gp=HUG, **fl(.15, 1.54, 28, 8), **fr(-.15, 1.62, 24, -8))),
         (29, pose(hip=(0, 1.58, -.26), hipr=(20, 0, 0), spine=(18, 0, 0), headr=(-20, 0, 0), **g, gp=HUG, **fl(.15, 1.54, 4, 8), **fr(-.15, 1.62, 2, -8))),
         (35, pose(hip=(0, 1.58, -.09), hipr=(9, 0, 0), spine=(12, 0, 0), headr=(-14, 0, 0), **g, gp=HUG, **fl(.15, 1.54, 2, 8), **fr(-.15, 1.62, 2, -8))),
@@ -385,7 +402,7 @@ def gk_throw():
         (10, pose(hip=(.0, .16, -.12), hipr=(-4, -4, -44), spine=(-8, -4, -18), headr=(-2, 4, 44), rg=1, gp=(-.50, -.30, .10), **arms((86, 26, 12), (-30, 70, 40)), **fl(.13, .70, -10, 4, .05), **fr(-.14, .0, 12, -44))),
         (14, pose(hip=(.04, .42, -.13), hipr=(2, 2, -18), spine=(-4, 6, -10), headr=(-4, 0, 22), rg=1, gp=(-.34, -.18, .40), **arms((60, 46, 30), (60, 50, 40)), **fl(.13, .74, 0, 4), **fr(-.14, .0, 44, -30))),
         (17, pose(hip=(.05, .56, -.10), hipr=(10, 4, 8), spine=(10, 6, 4), headr=(-10, 0, -6), rg=1, gp=(-.24, .26, .48), **arms((10, 50, 50), (130, 20, 20)), **fl(.13, .74, 4, 4), **fr(-.14, .04, 62, -14, .03))),
-        (22, pose(hip=(.05, .70, -.10), hipr=(16, 2, 22), spine=(20, 2, 12), headr=(-18, 0, -18), **arms((-24, 40, 60), (62, 2, 16)), **fl(.13, .74, 12, 4), **fr(-.13, .40, 48, 0, .14))),
+        (22, pose(hip=(.05, .70, -.10), hipr=(16, 2, 22), spine=(20, 2, 12), headr=(-18, 0, -18), gp=(-.24, .44, .46), **arms((-24, 40, 60), (62, 2, 16)), **fl(.13, .74, 12, 4), **fr(-.13, .40, 48, 0, .14))),
         (26, pose(hip=(.02, .88, -.09), hipr=(14, 0, 14), spine=(16, 0, 6), headr=(-16, 0, -10), **arms((-18, 30, 60), (24, 10, 26)), **fl(.13, .74, 34, 4), **fr(-.12, 1.10, -4, 0, .05))),
         (33, pose(hip=(0, 1.04, -.06), hipr=(7, 0, 0), spine=(8, 0, 0), headr=(-10, 0, 0), **arms((8, 20, 36), (10, 18, 34)), **fl(.13, .98, 6, 6), **fr(-.12, 1.14, 2, -6))),
     ], [(0, 'hands'), (17, 'hands'), (33, (0, 11, .6))])
@@ -477,9 +494,9 @@ def build(ids=()):
     bad = []
     for name, make in ACTIONS.items():
         if ids and name[:2] not in ids: continue
-        s = make(); a = bake(name, s['n'], s['at'], s['loop'], linear=s['planted'], body_step=1, fist=s['fist'])
-        if s['ball']: key_ball(name, s['n'], s['ball'], s['loop'])
-        ok = check(name, a, s); ok = verify_legs(a, s['cross']) and ok
+        s = make(); a = bake(name, s['n'], s['at'], s['loop'], linear=s['planted'], body_step=1, fist=s['fist'], grab=s['grab'])
+        if s['ball']: key_ball(name, s['n'], s['ball'], s['loop'], spin=s['spin'])
+        ok = check(name, a, s); ok = verify_legs(a, s['cross']) and ok; ok = verify_hands(a) and ok
         if not ok: bad.append(name[:2])
     print('CHƯA ĐẠT:', bad)
     return bad

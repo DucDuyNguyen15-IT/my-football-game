@@ -35,7 +35,7 @@ Trước khi deploy: mọi mục ở đây phải "Xong" hoặc người dùng g
 | F21 | Động tác kỹ thuật (Shift trái) theo sao kỹ thuật | Code xong cả 4 bước 25/12, chờ người dùng xem | `card-generator.test.ts`, `FootInfo.test.tsx`, `match.skill.test.ts`, `playerModel.test.ts`, `view.test.ts` | |
 | F22 | Hai chân xuyên nhau ở động tác nhóm 2; áo lún vào khe mông | Code xong 25/12, chờ người dùng xem | `verify_legs` trong `build_match_actions.py` | |
 | F23 | Cầu thủ nháy lúc giao bóng | Code xong 26/12, chờ người dùng xem | `playerModel.test.ts` (không nháy lúc xuất phát), `pnpm motion` | |
-| F24 | Bàn tay cứng, thủ môn ôm bóng gãy cổ tay; làm lại cú cứa lòng (24) | Đang làm 26/12 | `verify_hands` trong `build_match_actions.py` | |
+| F24 | Bàn tay cứng, thủ môn ôm bóng gãy cổ tay; làm lại cú cứa lòng (24) | Code xong 26/12, chờ người dùng xem | `verify_hands` trong `build_match_actions.py` | |
 
 ---
 

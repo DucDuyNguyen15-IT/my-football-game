@@ -469,8 +469,15 @@ for (const [name, from] of Object.entries(MIRRORED)) {
  */
 const FIST = { Index: [75, 95, 60], Middle: [80, 95, 60], Ring: [82, 95, 60], Pinky: [85, 95, 60] };
 const FIST_THUMB = [25, 40, 50];
-const RELAXED = { Index: 0.2, Middle: 0.27, Ring: 0.33, Pinky: 0.38, Thumb: 0.3 };
-/** Góc cục bộ của đốt ngón khi nắm `amount` (0–1). Khung xương phải đang ở tư thế nghỉ (chữ T, lòng tay úp). */
+/** Bàn tay thả lỏng: cong dần từ trỏ tới út (cùng số với `CASCADE` của build_match_actions.py). */
+const RELAXED = {
+  Index: [15, 20, 12],
+  Middle: [24, 30, 18],
+  Ring: [34, 40, 24],
+  Pinky: [44, 48, 30],
+  Thumb: [20, 15, 10],
+};
+/** Góc cục bộ của đốt ngón khi nắm `amount` (0–1), hoặc khi thả lỏng (không truyền `amount`). Khung xương phải đang ở tư thế nghỉ (chữ T, lòng tay úp). */
 function fingerCurl(bone, amount) {
   const [, side, finger, joint] = /(Left|Right)Hand(Thumb|Index|Middle|Ring|Pinky)([123])$/.exec(
     bone.name,
@@ -479,7 +486,10 @@ function fingerCurl(bone, amount) {
   const thumb = finger === 'Thumb';
   // Ngón dài gập quanh trục trước-sau xuống lòng tay; ngón cái khép ngang trước các ngón.
   const axis = thumb ? new THREE.Vector3(0.35, s, 0).normalize() : new THREE.Vector3(0, 0, -s);
-  const deg = (thumb ? FIST_THUMB : FIST[finger])[joint - 1] * amount;
+  const deg =
+    amount === undefined
+      ? RELAXED[finger][joint - 1]
+      : (thumb ? FIST_THUMB : FIST[finger])[joint - 1] * amount;
   const q = new THREE.Quaternion().setFromAxisAngle(axis, THREE.MathUtils.degToRad(deg));
   const parentRest = bone.parent.getWorldQuaternion(new THREE.Quaternion()).invert();
   return parentRest.multiply(q).multiply(bone.getWorldQuaternion(new THREE.Quaternion()));
@@ -498,9 +508,10 @@ function addBlenderClips(path) {
   const world = (o) => o.getWorldQuaternion(new THREE.Quaternion());
   const delta = new THREE.Quaternion();
   const local = new THREE.Quaternion();
-  for (const [name, { fps, frames, hips, bones, curl, speed, yaw, ball, angle }] of Object.entries(
-    JSON.parse(readFileSync(path, 'utf8')),
-  )) {
+  for (const [
+    name,
+    { fps, frames, hips, bones, fingers: tips, curl, speed, yaw, ball, angle },
+  ] of Object.entries(JSON.parse(readFileSync(path, 'utf8')))) {
     const times = Array.from({ length: frames }, (_, i) => i / fps);
     const tracks = Object.entries(bones).map(([bone, d]) => {
       const node = character.getObjectByName(`mixamorig${bone}`);
@@ -516,6 +527,17 @@ function addBlenderClips(path) {
       }
       return new THREE.QuaternionKeyframeTrack(`${node.name}.quaternion`, times, v);
     });
+    // Ngón tay dựng sẵn (ghi thưa): góc xoay so với đốt trước, trục thế giới ở tư thế nghỉ.
+    for (const [bone, d] of Object.entries(tips?.bones ?? {})) {
+      const node = character.getObjectByName(`mixamorig${bone}`);
+      const parentRest = world(node.parent).invert();
+      const rest = world(node);
+      const v = [];
+      for (let i = 0; i < d.length; i += 4)
+        local.copy(parentRest).multiply(delta.fromArray(d, i)).multiply(rest).toArray(v, i);
+      const at = tips.times.map((f) => f / fps);
+      tracks.push(new THREE.QuaternionKeyframeTrack(`${node.name}.quaternion`, at, v));
+    }
     for (const f of curl ? fingers : []) {
       const c = curl[f.name.includes('Left') ? 'Left' : 'Right'];
       const v = times.flatMap((_, i) =>
@@ -547,7 +569,7 @@ else console.warn(`Không có ${MESH_SRC}: dùng lưới Y Bot.`);
 
 // Sau khi bind lưới: khép hờ bàn tay cho mọi clip không có track ngón.
 character.updateMatrixWorld(true);
-const relaxed = fingers.map((f) => fingerCurl(f, RELAXED[/Hand([A-Z][a-z]+)/.exec(f.name)[1]]));
+const relaxed = fingers.map((f) => fingerCurl(f));
 fingers.forEach((f, i) => f.quaternion.copy(relaxed[i]));
 
 // Mixamo dùng cm; bọc ngoài một nhóm thu nhỏ 0,01 để model cao ~1,8 m.

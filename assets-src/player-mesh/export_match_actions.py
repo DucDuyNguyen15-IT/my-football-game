@@ -7,7 +7,8 @@ import json, math, os, sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 lib = {'__name__': 'lib', '__file__': os.path.join(HERE, 'build_match_actions_3_7.py')}
 exec(compile(open(lib['__file__'], encoding='utf8').read(), lib['__file__'], 'exec'), lib)
-solve, rot, FPS = lib['solve'], lib['rot'], lib['FPS']
+rot, FPS, bake, sample = lib['rot'], lib['FPS'], lib['bake'], lib['sample']
+TIP = 3                                                                  # ngón tay: ghi mỗi 3 khung cho file nhẹ
 
 # tên trong game: (mã động tác, góc đổi hướng khi xoay người; None = clip thường)
 CLIPS = {
@@ -24,32 +25,33 @@ CLIPS = {
 
 def load(code):
     for k, make in lib['DRIBBLING'].items():
-        if k[:2] == code: n, at, v, _, ball, _ = make(); return n, at, v, ball, bool(v), None
+        if k[:2] == code: n, at, v, _, ball, _ = make(); return n, at, v, ball, bool(v), None, None
     s = next(m for k, m in lib['ACTIONS'].items() if k[:2] == code)()
-    return s['n'], s['at'], 0, s['ball'], s['loop'], s['fist']
+    return s['n'], s['at'], 0, s['ball'], s['loop'], s['fist'], s['grab']
 
 r5 = lambda x: round(x, 5)
 yup = lambda q: [r5(x) for x in (q.x, q.z, -q.y, q.w)]                    # Blender Z-up → FBX Y-up, xyzw
 def export(code, angle):
-    n, at, speed, ball, loop, fist = load(code); K = [at(f % n if loop else f) for f in range(n + 1)]
+    n, at, speed, ball, loop, fist, grab = load(code); K = [at(f % n if loop else f) for f in range(n + 1)]
+    pose = sample(bake('_export', n, at, loop, body_step=1, fist=fist, grab=grab)); fingers = {}   # đọc lại từ action: gồm cả cổ tay, ngón tay
     yaws = [0] * (n + 1); balls = []
     if angle is not None:                                                # phần xoay chung: 0 → angle, phần vặn hông còn lại ở xương
         y0, y1 = K[0]['hipr'][2], K[-1]['hipr'][2]
         yaws = [k['hipr'][2] - (y0 + (y1 - angle - y0) * f / n) for f, k in enumerate(K)]
     bones, hips, prev = {}, [], {}
     for f, k in enumerate(K):
-        D, off, _ = solve(k); un = rot(0, 0, -yaws[f]); keep = loop
+        D, G, off = pose(f + 1); un = rot(0, 0, -yaws[f]); keep = loop
         if angle is not None: b = ball(f); balls += [round(b.x + (-off.x), 4), round(b.y + off.y, 4), round(b.z, 4)]
         hips += [round(off.x, 4) if keep else 0, round(off.z, 4), round(-off.y, 4) if keep else 0]
         for c, q in D.items():
             q = (un @ q).normalized()
             if c in prev and prev[c].dot(q) < 0: q.negate()
             prev[c] = q; bones.setdefault(c, []).extend(yup(q))
-    out = dict(fps=FPS, frames=n + 1, hips=hips, bones=bones)
+        if f % TIP == 0 or f == n:
+            for (S, finger, j), q in G.items(): fingers.setdefault(f'{S}Hand{finger}{j}', []).extend(yup(q))
+    out = dict(fps=FPS, frames=n + 1, hips=hips, bones=bones, fingers=dict(times=[f for f in range(n + 1) if f % TIP == 0 or f == n], bones=fingers))
     if speed: out['speed'] = round(speed, 2)
     if angle is not None: out.update(angle=angle, yaw=[round(y, 2) for y in yaws], ball=balls)
-    if fist:
-        g = lambda f: max(0, min(1, (f - fist[0]) / 4, (fist[1] - f) / 4)); out['curl'] = {S: [x for f in range(n + 1) for x in (round(.35 + .65 * g(f), 3),) * 2] for S in ('Left', 'Right')}
     return out
 
 out = {name: export(*spec) for name, spec in CLIPS.items()}
