@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { PlayerPanel, Scoreboard, ShootoutPanel, StoppageBoard } from './MatchHud';
+import { PlayerPanel, Scoreboard, ShootoutPanel, StoppageBoard, SubBoard } from './MatchHud';
 import type { HudSnapshot } from './hud';
 import { MemoryRouter } from 'react-router';
 import { vi as viDict } from '../../i18n/vi';
@@ -429,5 +429,26 @@ describe('HalfTimeScreen', () => {
     expect(html).toContain('binh');
     expect(html).toContain('chờ đối thủ');
     expect(html).not.toContain('<kbd');
+  });
+});
+
+describe('SubBoard', () => {
+  it('hiện tên đội, số người vào (▲) và người ra (▼)', () => {
+    const html = renderToStaticMarkup(
+      <SubBoard info={{ id: 1, team: 'home', inNumber: 12, outNumber: 7 }} />,
+    );
+    expect(html).toContain(viDict['hud.subBoardTitle']);
+    expect(html).toContain(viDict['hud.home']);
+    expect(html).toMatch(/sub-board__in[^>]*>▲12</);
+    expect(html).toMatch(/sub-board__out[^>]*>▼7</);
+    expect(html).toContain('aria-hidden="true"');
+  });
+
+  it('đội khách ghi tên đội khách; hết giờ (info null) thì không vẽ gì', () => {
+    const away = renderToStaticMarkup(
+      <SubBoard info={{ id: 2, team: 'away', inNumber: 3, outNumber: 9 }} />,
+    );
+    expect(away).toContain(viDict['hud.away']);
+    expect(renderToStaticMarkup(<SubBoard info={null} />)).toBe('');
   });
 });

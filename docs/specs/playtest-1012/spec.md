@@ -21,7 +21,7 @@ Trước khi deploy: mọi mục ở đây phải "Xong" hoặc người dùng g
 | F7 | Hiện chân thuận / chân nghịch trên thẻ | Code xong 10/12 (chi tiết thẻ ở Kho thẻ, `FootInfo`), chờ người dùng xem | `FootInfo.test.tsx` | |
 | F8 | Model cầu thủ mới (Blender) | Code xong trên nhánh `feat/player-model-v2` (10/12): lưới + 8 tóc + 4 râu theo miniface, GAMEPLAY-NOTES mục 24; chờ người dùng xem trong trận. Chưa: mặt rộng/hàm, `build_heavy` | `playerModel.test.ts` | |
 | F9 | Kính lúp xem chi tiết thẻ ở màn Đội hình | Chưa làm | | |
-| F10 | Test render còn thiếu (bảng THAY NGƯỜI, trang Lịch sử trận) | Chưa làm | | |
+| F10 | Test render còn thiếu (bảng THAY NGƯỜI, trang Lịch sử trận) | Code xong | `MatchHud.test.tsx` nhóm "SubBoard", `matchShared.test.ts`, `HistoryPage.test.tsx` | |
 | F11 | Demo đợt 10 agent cho người dùng duyệt | Chưa làm | | |
 | F12 | Màn thay người trong trận hiện cả đội hình như màn Xếp đội hình | Chưa làm | | |
 
