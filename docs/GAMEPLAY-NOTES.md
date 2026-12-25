@@ -52,7 +52,7 @@ Ghi chú các cơ chế gameplay vừa sửa theo `note.txt` (đợt 06/12/2026,
 **Hằng số chỉnh:**
 - `SUB_BOARD_MS` = 4000: thời gian bảng THAY NGƯỜI hiện.
 
-**Test bảo vệ:** `apps/web/src/game/render/pendingSub.test.ts`, `apps/web/src/features/play/MatchHud.test.tsx`.
+**Test bảo vệ:** `apps/web/src/game/render/pendingSub.test.ts`, `apps/web/src/features/play/MatchHud.test.tsx` (nhóm "SubBoard": hiện người vào/ra, tên đội, `info` null thì không vẽ). `apps/web/src/features/play/matchShared.test.ts` (nhóm "useMatchHud: bảng THAY NGƯỜI": ẩn đúng sau `SUB_BOARD_MS`, hẹn giờ cũ không ẩn lượt thay mới).
 
 **Dễ vỡ / lưu ý:**
 - Luật "chỉ thay khi bóng chết" nằm ở sim (`canSubstituteNow`), không ở UI. Đừng chỉ sửa UI.
