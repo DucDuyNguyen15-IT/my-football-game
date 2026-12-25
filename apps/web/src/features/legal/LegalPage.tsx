@@ -124,13 +124,6 @@ export function TermsPage() {
           , {t('legal.termsAssetsEdited')}
         </li>
         <li>{t('legal.termsAssetsMixamo')}</li>
-        <li>
-          {t('legal.termsAssetsCommentary')}{' '}
-          <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noreferrer">
-            CC BY 4.0
-          </a>
-          .
-        </li>
       </ul>
 
       <h2 className="h3">{t('legal.termsRulesTitle')}</h2>

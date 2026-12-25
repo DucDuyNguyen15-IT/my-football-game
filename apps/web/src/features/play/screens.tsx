@@ -19,8 +19,6 @@ import {
   resolveQuality,
   toggleGraphics,
 } from '../../game/render/quality';
-import { CommentarySettingsPanel } from './CommentaryHud';
-import type { CommentarySettings } from './commentarySettings';
 import {
   cardLabel,
   matchOutcome,
@@ -337,7 +335,7 @@ export function GraphicsPanel({
   );
 }
 
-type PauseView = 'graphics' | 'commentary' | 'controls' | 'subs' | 'confirm';
+type PauseView = 'graphics' | 'controls' | 'subs' | 'confirm';
 
 const PlayIcon = () => (
   <svg width="18" height="18" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
@@ -354,7 +352,6 @@ export function PauseMenu({
   matchSpeed,
   graphics,
   onGraphics,
-  commentary,
   onResume,
   onQuit,
   onReplayTutorial,
@@ -364,7 +361,6 @@ export function PauseMenu({
   matchSpeed?: MatchSpeed;
   graphics: GraphicsSettings;
   onGraphics: (g: GraphicsSettings) => void;
-  commentary?: { settings: CommentarySettings; onChange: (s: CommentarySettings) => void };
   onResume: () => void;
   onQuit: () => void;
   onReplayTutorial?: () => void;
@@ -433,15 +429,6 @@ export function PauseMenu({
         >
           {t('gfx.title')}
         </button>
-        {commentary && (
-          <button
-            type="button"
-            className="btn btn--secondary btn--lg btn--block pause__btn"
-            {...pick('commentary')}
-          >
-            {t('commentary.title')}
-          </button>
-        )}
         <button
           type="button"
           className="btn btn--secondary btn--lg btn--block pause__btn"
@@ -465,9 +452,6 @@ export function PauseMenu({
       >
         {shown === 'subs' && <SubstitutionPanel subs={subs} />}
         {shown === 'graphics' && <GraphicsPanel graphics={graphics} onChange={onGraphics} />}
-        {shown === 'commentary' && commentary && (
-          <CommentarySettingsPanel settings={commentary.settings} onChange={commentary.onChange} />
-        )}
         {shown === 'controls' && (
           <>
             <h3 className="panel__title" id="pause-panel-title">

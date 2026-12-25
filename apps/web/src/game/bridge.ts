@@ -1,6 +1,5 @@
 import type { SquadSlot } from '@pitch/shared';
 import type { InputRecorder, MatchState } from '@pitch/sim';
-import type { AnimEvent } from './render/animation';
 import type { HighlightClip } from './render/highlights';
 
 /** Lệnh React gửi vào trận (renderer áp bằng hàm của sim, kể cả lúc tạm dừng). */
@@ -12,8 +11,6 @@ export interface MatchBridge {
   isPaused(): boolean;
   /** Gọi sau mỗi khung hình có tick mới (và sau khi áp lệnh). */
   onState(state: MatchState): void;
-  /** Cặp state liên tiếp đã chạy + `anim` đã tính sẵn (không gọi khi replay hay catchup nhảy xa). */
-  onTickPair?(prev: MatchState, curr: MatchState, anim: readonly AnimEvent[]): void;
   /** Lấy (và xoá) các lệnh đang chờ; renderer gọi mỗi khung hình. */
   takeCommands?(): MatchCommand[];
   /** Renderer báo lệnh thay người đang xếp chờ bóng chết (null = không có). */

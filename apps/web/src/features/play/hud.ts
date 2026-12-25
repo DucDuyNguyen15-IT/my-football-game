@@ -27,6 +27,25 @@ import { shortCardName } from '../../components/card/rarity';
 import { originSlot, playerNumber, shirtNumber } from '../../game/render/view';
 import { formatMessage, getActiveLocale, type Locale } from '../../i18n/i18n';
 
+type NamedPlayers = {
+  readonly players: readonly { readonly slot: string; readonly cardId?: string }[];
+};
+
+/** Tên ngắn cầu thủ theo id (`home-P1`) từ danh mục thẻ; thiếu thẻ thì để trống (hiện số áo). */
+export function playerNamesFor(
+  match: Readonly<Record<TeamSide, NamedPlayers>>,
+  catalog?: ReadonlyMap<string, Card>,
+): Record<string, string> {
+  const names: Record<string, string> = {};
+  for (const team of ['home', 'away'] as const) {
+    for (const p of match[team].players) {
+      const card = p.cardId ? catalog?.get(p.cardId) : undefined;
+      if (card) names[`${team}-${p.slot}`] = shortCardName(card.name);
+    }
+  }
+  return names;
+}
+
 export type Score = Record<TeamSide, number>;
 export type StaminaLevel = 'ok' | 'low' | 'critical';
 export type Outcome = 'win' | 'draw' | 'loss';

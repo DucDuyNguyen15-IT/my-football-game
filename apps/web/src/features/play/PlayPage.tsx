@@ -23,6 +23,7 @@ import { errorMessageFor } from '../../i18n/i18n';
 import { useI18n } from '../../i18n/I18nContext';
 import {
   loadSavedDifficulty,
+  playerNamesFor,
   readDevOptions,
   resultBody,
   saveDifficulty,
@@ -31,8 +32,6 @@ import {
   type DevOptions,
   type HudSnapshot,
 } from './hud';
-import { CommentaryBanner } from './CommentaryHud';
-import { buildPlayerNamesMap, useCommentary } from './useCommentary';
 import {
   EventStrip,
   Minimap,
@@ -223,7 +222,7 @@ interface MatchResultViewProps {
 /** Tên ngắn cầu thủ theo id (`home-P1`) từ thẻ trong danh mục; thiếu thẻ thì để trống (hiện số áo). */
 function usePlayerNames(match: StartedMatch): Record<string, string> {
   const catalog = useCardCatalog().data;
-  return useMemo(() => buildPlayerNamesMap(match, catalog), [match, catalog]);
+  return useMemo(() => playerNamesFor(match, catalog), [match, catalog]);
 }
 
 function MatchResultView({
@@ -367,7 +366,7 @@ interface MatchViewProps {
 }
 
 function MatchView({ difficulty, match, halfLengthSec, autopilot, onEnd, onQuit }: MatchViewProps) {
-  const { locale, t } = useI18n();
+  const { t } = useI18n();
   const setup = useMemo<MatchSetup>(
     () => buildMatchSetup({ ...match, difficulty }, { halfLengthSec, autopilot }),
     [difficulty, match, halfLengthSec, autopilot],
@@ -412,7 +411,6 @@ function MatchView({ difficulty, match, halfLengthSec, autopilot, onEnd, onQuit 
 
   const catalog = useCardCatalog().data;
   const playerNames = usePlayerNames(match);
-  const commentary = useCommentary({ locale, playerNames, paused });
   const avatarSeeds = useMemo(() => avatarSeedsForMatch(match, catalog), [match, catalog]);
   const catalogRef = useRef(catalog);
   const homePlayersRef = useRef(match.home.players);
@@ -458,7 +456,6 @@ function MatchView({ difficulty, match, halfLengthSec, autopilot, onEnd, onQuit 
     };
   }, [setPaused, autopilot, lastHud]);
 
-  const onTickPair = commentary.onTickPair;
   const bridge = useMemo<MatchBridge>(() => {
     const recorder = new InputRecorder();
     return {
@@ -466,7 +463,6 @@ function MatchView({ difficulty, match, halfLengthSec, autopilot, onEnd, onQuit 
       isPaused: () => pausedRef.current,
       takeCommands: () => commands.current.splice(0),
       onPendingSub: setPendingSub,
-      onTickPair,
       onHighlights: (clips) => {
         highlightsRef.current = clips;
       },
@@ -484,7 +480,7 @@ function MatchView({ difficulty, match, halfLengthSec, autopilot, onEnd, onQuit 
         });
       },
     };
-  }, [later, onTickPair, updateHud]);
+  }, [later, updateHud]);
 
   return (
     <>
@@ -524,10 +520,6 @@ function MatchView({ difficulty, match, halfLengthSec, autopilot, onEnd, onQuit 
             </button>
           </div>
           <PlayerPanel controlled={autopilot ? null : hud.controlled} />
-          <CommentaryBanner
-            active={commentary.active}
-            textEnabled={commentary.settings.textEnabled}
-          />
           {hud.shootout?.turn === 'home' && !autopilot ? (
             <ShootoutHint />
           ) : (
@@ -559,7 +551,6 @@ function MatchView({ difficulty, match, halfLengthSec, autopilot, onEnd, onQuit 
             setGraphics(g);
             saveGraphics(g);
           }}
-          commentary={{ settings: commentary.settings, onChange: commentary.updateSettings }}
           onResume={() => setPaused(false)}
           onQuit={onQuit}
           onReplayTutorial={() => {

@@ -5,7 +5,7 @@ Mỗi giai đoạn xong ghi 3–5 dòng: đã làm gì, quyết định nào đ�
 ---
 
 ## Playtest 10/12 + tính năng xem trận (2026-12-25), chờ người dùng xem
-- Gộp F4, F6, F8–F10, F12–F18 của `docs/specs/playtest-1012/spec.md`: rê bóng đẩy/kéo, đánh đầu khi hợp lý, model cầu thủ mới, kính lúp ở Đội hình, thay người theo sơ đồ, bản đồ nhiệt, AI tạt 3 kiểu, bình luận viên chữ + giọng đọc (Piper, CC BY 4.0), highlight + 3 góc máy, 5 kiểu ăn mừng, tốc độ trận 0,75–1,5×.
+- Gộp F4, F6, F8–F10, F12–F18 của `docs/specs/playtest-1012/spec.md`: rê bóng đẩy/kéo, đánh đầu khi hợp lý, model cầu thủ mới, kính lúp ở Đội hình, thay người theo sơ đồ, bản đồ nhiệt, AI tạt 3 kiểu, highlight + 3 góc máy, 5 kiểu ăn mừng, tốc độ trận 0,75–1,5×.
 - Tốc độ trận chốt ở server lúc bắt đầu (`matches.speed_pct`, migration 0009), mốc thời gian tối thiểu chia theo tốc độ này; PvP luôn 1×.
 - Golden hash đổi có chủ đích (F4 + F6). Cân bằng 100 trận: thắng Dễ 94%, thắng Khó 8% (trước 88% / 14%), vẫn trong mục tiêu.
 - Lúc ghép tìm ra: dựng số áo của model mới treo trang ~2 s khi vào trận, làm mất đếm ngược PvP (đã sửa còn ~0,16 s).

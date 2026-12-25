@@ -15,7 +15,7 @@ Trước khi deploy: mọi mục ở đây phải "Xong" hoặc người dùng g
 | F1 | Tắc bóng có động tác, phạm lỗi phải có va chạm | Code xong 10/12 (ra chân 0,3 s, phạm lỗi theo hitbox), chờ người dùng xem | `tackle.test.ts`, `match.contain.test.ts`, `match.standtackle.test.ts`, `animation.test.ts` | |
 | F2 | Bỏ banner "HẾT HIỆP 1" | Code xong 10/12, chờ người dùng xem | `MatchHud.test.tsx` (F2 + HalfTimeScreen) | |
 | F3 | Chạy đà sút phạt đền | Code xong 10/12 (đi chậm rồi tăng tốc, đứng lùi 3,6 m, GAMEPLAY-NOTES mục 23), chờ người dùng xem | `match.limits.test.ts`, `shootout.test.ts` | |
-| F4 | Rê bóng có động tác đẩy / kéo bóng | Code xong, chờ người dùng xem (GAMEPLAY-NOTES mục 25) | `match.dribble.test.ts` | |
+| F4 | Rê bóng có động tác đẩy / kéo bóng | **Không duyệt 25/12** (người dùng xem video: rất khựng) — làm lại ở F19 | `match.dribble.test.ts` | |
 | F5 | Không mất bóng khi đối thủ không làm gì | Code xong 10/12 (nguyên nhân: đồng đội máy đội người chơi tự tắc, GAMEPLAY-NOTES mục 22), chờ người dùng xem | `match.standtackle.test.ts` (F5) | |
 | F6 | Chỉ đánh đầu khi hợp lý | Code xong, chờ người dùng xem | `header.test.ts`, `header.match.test.ts` | |
 | F7 | Hiện chân thuận / chân nghịch trên thẻ | Code xong 10/12 (chi tiết thẻ ở Kho thẻ, `FootInfo`), chờ người dùng xem | `FootInfo.test.tsx` | |
@@ -26,10 +26,11 @@ Trước khi deploy: mọi mục ở đây phải "Xong" hoặc người dùng g
 | F12 | Màn thay người trong trận hiện cả đội hình như màn Xếp đội hình | Code xong, chờ người dùng xem | `subLineup.test.tsx`, `session.test.ts` (unsub), `e2e/squad.spec.ts` | |
 | F13 | Bản đồ nhiệt sau trận | Code xong, chờ người dùng xem (GAMEPLAY-NOTES mục 19) | `heatmap.test.ts`, `HeatMap.test.tsx` | |
 | F14 | AI tạt cột gần / cột xa / tạt sệt | Code xong, chờ người dùng xem | `player.test.ts` (tạt từ cánh) | |
-| F15 | Bình luận viên: chữ + giọng đọc TTS | Code xong, chờ người dùng xem | `commentary.test.ts`, `CommentaryHud.test.tsx` | |
+| F15 | Bình luận viên: chữ + giọng đọc TTS | **Bỏ 25/12** theo yêu cầu người dùng ("nghe rất không hay"), đã gỡ hết code và file âm thanh | | Không duyệt 25/12 |
 | F16 | Lưu highlight và chọn góc camera khi phát lại | Code xong, chờ người dùng xem | `highlights.test.ts`, `replayCamera.test.ts`, `replay.test.ts`, `HighlightsPanel.test.tsx` | |
 | F17 | Ăn mừng bàn thắng theo thẻ cầu thủ | Code xong 25/12 (5 kiểu, máy quay lia vào người ghi bàn, GAMEPLAY-NOTES mục 30), chờ người dùng xem | `animation.test.ts`, `playerModel.test.ts`, `replay.test.ts` | |
 | F18 | Tuỳ chọn tốc độ trận | Code xong, chờ người dùng xem | `matches.speed.test.ts`, `matchLoop.test.ts`, `MatchSpeedUi.test.tsx` | |
+| F19 | Rê bóng mượt theo nhịp đi/chạy, bóng va vào chân người khác | Đang làm | | |
 
 ---
 
@@ -192,6 +193,19 @@ Trước khi deploy: mọi mục ở đây phải "Xong" hoặc người dùng g
 1. Trận máy chọn được 0,75× / 1× / 1,25× / 1,5×, nhớ lựa chọn. PvP luôn 1×.
 2. Server biết tốc độ được phép và kiểm thời gian theo đó; client gửi tốc độ lạ bị từ chối. Không nới chống gian lận cho trận 1×.
 3. Cùng input thì kết quả trận giống nhau ở mọi tốc độ (sim không đổi).
+
+## F19. Rê bóng mượt theo nhịp đi/chạy, bóng va vào chân người khác (người dùng báo 25/12)
+
+**Hiện tại:** xem video tổng hợp, người dùng thấy rê bóng rất khựng. Bóng nằm ở khoảng cách cố định trước mặt, không theo bước chân; đổi hướng thì một tư thế chân bị cộng đè lên clip chạy; bóng đang dẫn đi xuyên qua chân đối thủ.
+
+**Mong muốn:** dẫn bóng liền với động tác đi và chạy; bóng đang lăn gặp chân cầu thủ khác thì có va chạm.
+
+**TCCN:**
+1. Khi dẫn, bóng được chạm đúng lúc bàn chân vung tới trước, lăn ra rồi người đuổi kịp ở lần chạm sau; nhịp lấy từ chính clip đi/chạy đang phát.
+2. Đổi hướng, nhận bóng, dừng: vị trí bóng liên tục, không nhảy giữa hai khung.
+3. Bóng đang dẫn đập vào chân đối thủ thì bật ra; chạm nhẹ thì bị đẩy lệch. Không còn đi xuyên chân.
+4. Cân bằng độ khó vẫn trong mục tiêu, sim tất định.
+
 ## F14. AI tạt cột gần / cột xa / tạt sệt
 
 **Hiện tại:** AI tạt từ cánh chỉ có một kiểu: bổng vào đồng đội thoáng nhất trong/sát vòng cấm (GAMEPLAY-NOTES mục 13b).

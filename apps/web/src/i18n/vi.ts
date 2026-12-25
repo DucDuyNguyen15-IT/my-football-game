@@ -281,8 +281,6 @@ export const vi = {
   'legal.termsAssetsGoal':
     'Khung thành: “Football Net” của Bryan Okafor - Ogu (Sketchfab), giấy phép',
   'legal.termsAssetsMixamo': 'Nhân vật và hoạt ảnh cầu thủ: Adobe Mixamo.',
-  'legal.termsAssetsCommentary':
-    'Giọng bình luận tiếng Việt: Piper vi_VN-vais1000-medium (dữ liệu VAIS-1000 & NVIDIA Hi-Fi TTS), giấy phép',
   'legal.termsRulesTitle': 'Không được làm',
   'legal.termsRules1':
     'Gian lận: sửa game trên trình duyệt, gửi kết quả trận giả, dùng công cụ tự động.',
@@ -751,13 +749,6 @@ export const vi = {
   'hud.cardYellowUpper': 'THẺ VÀNG',
   'hud.replayTag': 'PHÁT LẠI',
   'hud.replaySkip': 'Bỏ qua',
-  'commentary.title': 'Bình luận',
-  'commentary.btn': 'Bình luận',
-  'commentary.textToggle': 'Hiện chữ bình luận',
-  'commentary.voiceToggle': 'Giọng bình luận viên',
-  'commentary.voiceViOnly': 'Giọng đọc chỉ có tiếng Việt.',
-  'commentary.volume': 'Âm lượng bình luận',
-  'commentary.ariaRegion': 'Bình luận trận đấu',
   'replay.camGroupAria': 'Góc camera phát lại',
   'replay.cam.broadcast': 'Truyền hình',
   'replay.cam.behind_goal': 'Sau khung thành',
