@@ -190,7 +190,7 @@ describe('supportSpot', () => {
   });
 });
 
-describe('tạt bổng từ cánh', () => {
+describe('tạt từ cánh', () => {
   // Cánh +y (sát biên), 1/3 cuối; home-P1 đứng trong vòng cấm. Khách xa.
   const wing = {
     ...AWAY_GK,
@@ -200,13 +200,49 @@ describe('tạt bổng từ cánh', () => {
   const crossCtx = (over: Partial<CarrierContext> = {}): CarrierContext =>
     ctx(place(wing), { crossRoll: 0.1, crossRate: 0.6, ...over });
 
-  it('roll thấp + đồng đội trong vòng cấm: tạt bổng tới điểm trước người nhận', () => {
-    const a = decideCarrier(crossCtx());
-    expect(a.type).toBe('pass');
-    if (a.type !== 'pass') return;
-    expect(a.kind).toBe('lob');
-    expect(a.targetId).toBe('home-P1');
-    expect(a.to.x).toBeGreaterThan(HALF_LENGTH - 6);
+  const cross = (at: Record<string, Vec2>) =>
+    decideCarrier(ctx(place({ ...wing, ...at }), { crossRoll: 0.1, crossRate: 0.6 }));
+  /** Hậu vệ đứng giữa đường lăn từ người tạt tới home-P1. */
+  const BLOCK = { 'away-P2': vec2(HALF_LENGTH - 8, 9) };
+
+  it('đường sệt trống tới đồng đội không bị kèm: tạt sệt vào chân', () => {
+    expect(cross({})).toMatchObject({
+      kind: 'ground',
+      targetId: 'home-P1',
+      to: vec2(HALF_LENGTH - 6, 1),
+    });
+  });
+
+  it('đường sệt bị chắn: tạt bổng tới điểm trước người nhận, không tạt sệt', () => {
+    const a = cross(BLOCK);
+    expect(a).toMatchObject({ kind: 'lob', targetId: 'home-P1' });
+    if (a.type === 'pass') expect(a.to.x).toBeGreaterThan(HALF_LENGTH - 6);
+  });
+
+  it('cột gần bị kèm, cột xa trống: bổng cột xa, điểm rơi lệch về cột xa', () => {
+    const a = cross({
+      'home-P1': vec2(HALF_LENGTH - 5, 3),
+      'home-P2': vec2(HALF_LENGTH - 5, -4),
+      'away-P2': vec2(HALF_LENGTH - 5, 4),
+      'away-P3': vec2(HALF_LENGTH - 7, -1),
+    });
+    expect(a).toMatchObject({ kind: 'lob', targetId: 'home-P2' });
+    if (a.type === 'pass') expect(a.to.y).toBeCloseTo(-3.25);
+  });
+
+  it('cột xa bị kèm, cột gần trống: bổng cột gần', () => {
+    const a = cross({
+      'home-P1': vec2(HALF_LENGTH - 5, 4),
+      'home-P2': vec2(HALF_LENGTH - 5, -3),
+      'away-P2': vec2(HALF_LENGTH - 7, 9),
+      'away-P3': vec2(HALF_LENGTH - 5, -4),
+    });
+    expect(a).toMatchObject({ kind: 'lob', targetId: 'home-P1' });
+    if (a.type === 'pass') expect(a.to.y).toBeCloseTo(3.25);
+  });
+
+  it('cùng tình huống cho cùng quyết định (tất định)', () => {
+    expect(cross(BLOCK)).toEqual(cross(BLOCK));
   });
 
   it('roll cao, rate 0 hoặc thiếu roll: không tạt có chủ đích', () => {

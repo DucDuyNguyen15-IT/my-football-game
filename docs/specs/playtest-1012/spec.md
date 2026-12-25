@@ -24,6 +24,7 @@ Trước khi deploy: mọi mục ở đây phải "Xong" hoặc người dùng g
 | F10 | Test render còn thiếu (bảng THAY NGƯỜI, trang Lịch sử trận) | Chưa làm | | |
 | F11 | Demo đợt 10 agent cho người dùng duyệt | Chưa làm | | |
 | F12 | Màn thay người trong trận hiện cả đội hình như màn Xếp đội hình | Chưa làm | | |
+| F14 | AI tạt cột gần / cột xa / tạt sệt | Code xong, chờ người dùng xem | `player.test.ts` (tạt từ cánh) | |
 
 ---
 
@@ -132,6 +133,19 @@ Trước khi deploy: mọi mục ở đây phải "Xong" hoặc người dùng g
 3. Lệnh đang chờ hiện ngay trên sơ đồ (người vào ở vị trí người ra, ghi "Sẽ thay khi bóng chết"); hủy được trước khi thực hiện.
 4. Giữ luật cũ: thay khi bóng chết, giới hạn số lần thay, không thay trong phạt đền / luân lưu / sau hết trận; PvP cũng đúng. Bảng THAY NGƯỜI 4 s vẫn hiện.
 5. Có test render / tương tác; cập nhật GAMEPLAY-NOTES mục 3.
+
+## F14. AI tạt cột gần / cột xa / tạt sệt
+
+**Hiện tại:** AI tạt từ cánh chỉ có một kiểu: bổng vào đồng đội thoáng nhất trong/sát vòng cấm (GAMEPLAY-NOTES mục 13b).
+
+**Mong muốn:** khi đã quyết định tạt, AI chọn theo vị trí đồng đội và hậu vệ: bổng cột gần, bổng cột xa, hoặc sệt (căng / trả ngược).
+
+**TCCN:**
+1. Tạt sệt chỉ khi đường lăn tới đồng đội không bị chắn và người đó không bị kèm sát; bị chắn thì tạt bổng.
+2. Tạt bổng chọn cột gần hoặc cột xa theo chỗ thoáng hậu vệ; điểm rơi lệch về cột đó.
+3. Qua nhiều trận thấy đủ cả ba kiểu.
+4. `crossRate` giữ nguyên, sút tốt vẫn ưu tiên hơn tạt, roll cố định trong lượt cầm bóng, tất định.
+5. Dùng hành động chuyền sẵn có (`ground` / `lob`); cân bằng độ khó vẫn đạt.
 
 ## F0. Rà lại các vòng sửa cũ (làm đầu tiên)
 
