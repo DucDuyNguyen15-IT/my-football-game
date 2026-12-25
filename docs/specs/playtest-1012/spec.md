@@ -31,7 +31,9 @@ Trước khi deploy: mọi mục ở đây phải "Xong" hoặc người dùng g
 | F17 | Ăn mừng bàn thắng theo thẻ cầu thủ | Code xong 25/12 (5 kiểu, máy quay lia vào người ghi bàn, GAMEPLAY-NOTES mục 30), chờ người dùng xem | `animation.test.ts`, `playerModel.test.ts`, `replay.test.ts` | |
 | F18 | Tuỳ chọn tốc độ trận | Code xong, chờ người dùng xem | `matches.speed.test.ts`, `matchLoop.test.ts`, `MatchSpeedUi.test.tsx` | |
 | F19 | Rê bóng mượt theo nhịp đi/chạy, bóng va vào chân người khác | Code xong 25/12, chờ người dùng xem (GAMEPLAY-NOTES mục 31) | `dribble.test.ts` | |
-| F20 | Thư viện 41 động tác Blender (7 nhóm) | Nhóm 1 (di chuyển, 01–08) + nhóm 2 (rê bóng, 09–17) dựng xong 25/12, chờ người dùng xem; nhóm 3–7 chờ người dùng gọi; chưa nối vào game | tự kiểm trong `build_match_actions.py` | |
+| F20 | Thư viện 41 động tác Blender (7 nhóm) | Nhóm 1 (di chuyển, 01–08) + nhóm 2 (rê bóng, 09–17) dựng xong 25/12, người dùng OK nhóm 2; nhóm 3–7 chờ người dùng gọi; chưa nối vào game | tự kiểm trong `build_match_actions.py` | |
+| F21 | Động tác kỹ thuật (Shift trái) theo sao kỹ thuật | Bước 1 (sao kỹ thuật cho thẻ) code xong 25/12; bước 2–4 chưa làm | `card-generator.test.ts`, `FootInfo.test.tsx` | |
+| F22 | Hai chân xuyên nhau ở động tác nhóm 2; áo lún vào khe mông | Code xong 25/12, chờ người dùng xem | `verify_legs` trong `build_match_actions.py` | |
 
 ---
 
@@ -237,3 +239,43 @@ Trước khi deploy: mọi mục ở đây phải "Xong" hoặc người dùng g
 - **Mong muốn:** 41 Action 30 FPS tự dựng bằng `bpy`, 7 nhóm, làm từng nhóm rồi dừng chờ người dùng xem.
 - **Tiêu chí:** loop khít (khung đầu = khung cuối); chân trụ không trượt (< 6 mm/khung ở tốc độ `action["speed"]`); chân không lún đất; bóng sát giày ở khung chạm và không xuyên bàn chân; hông nhún và vai ngược hông; F-curve Bezier AUTO_CLAMPED, fake user.
 - **Cách chạy:** `assets-src/player-mesh/build_match_actions.py` trong Blender có armature cầu thủ; script tự đo và báo lỗi nếu không đạt.
+
+## F21. Động tác kỹ thuật theo sao kỹ thuật (người dùng giao 25/12)
+
+**Hiện tại:** các động tác 09–17 chỉ có trong Blender; trận không có phím hay luật kỹ thuật nào; thẻ không có sao kỹ thuật.
+
+**Mong muốn (người dùng chốt):** phím kỹ thuật là **Shift trái**; mỗi động tác khó khác nhau và cần số sao tối thiểu, thiếu sao thì không làm được; càng nhiều sao làm càng mượt; thẻ cầu thủ có sao kỹ thuật.
+
+**Sao tối thiểu và cách bấm (Claude đề xuất, chỉnh được):**
+
+| Động tác | Clip | Cách bấm khi đang dẫn bóng | Sao tối thiểu |
+|---|---|---|---|
+| Rê chậm / rê tốc độ / đỡ ngực | 09, 10, 17 | tự động | không cần |
+| Cắt vào trong 90° | 11, 12 | tự động khi bẻ hướng gần vuông góc | không cần |
+| Đảo chân | 15 | Shift, không bấm hướng hoặc hướng chạy tới | 2★ |
+| Gảy má ngoài | 13 | Shift + hướng sang bên | 3★ |
+| Cruyff 180° | 14 | tự động khi bấm ngược hướng; thiếu sao thì kéo bóng như hiện nay | 3★ |
+| Roulette 360° | 16 | Shift + hướng ngược lại | 4★ |
+
+**TCCN:**
+1. Thẻ có sao kỹ thuật 1–5, hiện ở chi tiết thẻ (vi + en), đi vào trận cho cả đội người, đội máy, PvP và người vào thay. Trận cũ / dữ liệu demo không có = 1 sao.
+2. Bấm Shift khi thiếu sao: không có động tác, không mất bóng, màn hình báo ngắn "Cần x★".
+3. Dư sao so với mức tối thiểu thì làm nhanh hơn, ít hỏng hơn. Hỏng thì bóng văng ra phía trước thành bóng tự do; tỉ lệ dùng PRNG của trận (tất định).
+4. Trong nhịp động tác, hậu vệ ra chân tắc đúng lúc bóng được kéo đi thì hụt; tắc trúng nhịp bóng hở hoặc ập vào từ hướng đi tới thì vẫn cướp được. Có thời gian chờ giữa hai lần.
+5. Shift lúc bóng chết giữ nguyên nghĩa cũ (dời điểm chạm bóng đá phạt / phạt góc).
+6. Máy cũng dùng kỹ thuật theo đúng sao; tỉ lệ thắng theo độ khó vẫn trong khoảng của test cân bằng.
+7. PvP tất định trên 3 trình duyệt; golden hash cập nhật có chủ đích. Log input không đổi (Shift = `adjust` đã có trong replay và PvP).
+8. Hình khớp với luật: chân chạm bóng đúng nhịp, chuyển từ/đến clip chạy không giật.
+
+**Các bước:** (1) sao kỹ thuật cho dữ liệu + giao diện thẻ; (2) luật trong `packages/sim`; (3) xuất clip 01–17 từ Blender vào game, nối loại tự động trước, rồi loại bấm Shift; (4) máy dùng kỹ thuật + cân bằng lại + e2e, tất định, đo FPS.
+
+## F22. Hai chân xuyên nhau, áo dính vào người (người dùng báo 25/12)
+
+**Hiện tại:** clip 11, 12, 13, 14, 16 có 21 khung hai chân xuyên nhau (sâu nhất 10 cm); lưới áo bám theo khe mông, mỗi nửa áo bị kéo theo một đùi. Lỗi áo có cả ở model trong trận.
+
+**Mong muốn:** chân không bao giờ đi xuyên nhau; áo rũ thẳng qua mông.
+
+**TCCN:**
+1. Mọi clip tự dựng: khoảng hở đùi / ống / bàn chân hai bên > 0 ở mọi khung, script báo lỗi nếu không đạt (áp dụng cho cả nhóm 3–7).
+2. Áo phía sau là một mảng liền, không thấy khe, kể cả khi chạy nước rút và khi xoay người.
+3. `smooth_seat.py` chạy sau `build_shapes.py`; `player.glb` trong game dựng lại từ lưới đã sửa.

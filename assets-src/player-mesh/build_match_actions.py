@@ -457,14 +457,14 @@ CUT_LEFT = [
     (12, pose(hip=(.12, .68, -.16), hipr=(10, 12, 45), spine=(12, 4, -4), headr=(10, -6, 18), la=(-30, 60, 55, 0), ra=(36, 50, 55, 0),
               **fl(.25, .72, 14, 50), **fr(.08, 1.00, 0, 45, .04))),
     (16, pose(hip=(.32, .78, -.12), hipr=(14, 6, 84), spine=(14, 0, 6), headr=(2, 0, 4), la=(-10, 30, 80, 0), ra=(8, 30, 80, 0),
-              **fl(.25, .72, 38, 75), **fr(.46, .84, -2, 86))),
-    (20, pose(hip=(.55, .86, -.09), hipr=(15, 0, 90), spine=(15, 0, 10), headr=(-6, 0, 0), la=(20, 16, 90, 0), ra=(-26, 16, 85, 0),
-              **fl(.45, .95, 55, 90, .26), **fr(.46, .84, 0, 90))),
-    (25, pose(hip=(.82, .92, -.055), hipr=(14, 0, 82), spine=(14, 0, -6), headr=(-10, 0, 4), la=(-36, 14, 85, 0), ra=(36, 14, 92, 0),
-              **fl(1.14, 1.02, 0, 90, .24), **fr(.46, .84, 42, 90))),
+              **fl(.25, .72, 38, 75), **fr(.46, .88, -2, 86))),
+    (20, pose(hip=(.55, .80, -.09), hipr=(15, 0, 90), spine=(15, 0, 10), headr=(-6, 0, 0), la=(20, 16, 90, 0), ra=(-26, 16, 85, 0),
+              **fl(.40, .68, 55, 90, .26), **fr(.46, .88, 0, 90))),
+    (25, pose(hip=(.82, .81, -.055), hipr=(14, 0, 82), spine=(14, 0, -6), headr=(-10, 0, 4), la=(-36, 14, 85, 0), ra=(36, 14, 92, 0),
+              **fl(1.14, .73, 0, 90, .24), **fr(.46, .88, 42, 90))),
 ]
 def cut(side):
-    c = [(0, (-.05, .82, BALL_R)), (8, 'in'), (12, 'in'), (25, (1.85, 1.12, BALL_R))]
+    c = [(0, (-.05, .82, BALL_R)), (8, 'in'), (12, 'in'), (25, (1.85, 1.00, BALL_R))]
     foot, x = ('Right', 1) if side == 'Left' else ('Left', -1)
     c = [(f, (foot, (.155 * x, .0)) if w == 'in' else (w[0] * x, w[1], w[2])) for f, w in c]
     return trick(25, CUT_LEFT if side == 'Left' else mirror(CUT_LEFT), c, {(foot, f) for f in range(8, 13)})
@@ -480,11 +480,11 @@ HOOK = [
     (13, pose(hip=(-.10, .68, -.14), hipr=(10, -12, -20), spine=(12, -4, -16), headr=(10, 4, -14), la=(20, 50, 55, 0), ra=(-20, 55, 50, 0),
               **fl(.17, .64, 26, -12), **fr(-.32, .97, 6, 10, .04))),
     (16, pose(hip=(-.30, .76, -.12), hipr=(14, -6, -56), spine=(14, 0, -10), headr=(0, 0, -6), la=(24, 28, 80, 0), ra=(-26, 28, 80, 0),
-              **fl(.10, .68, 60, -50, .10), **fr(-.60, .94, -2, -70))),
-    (19, pose(hip=(-.56, .84, -.09), hipr=(15, 0, -78), spine=(15, 0, -4), headr=(-6, 0, 0), la=(-4, 16, 88, 0), ra=(0, 16, 88, 0),
-              **fl(-.40, .86, 58, -78, .27), **fr(-.60, .94, 0, -75))),
-    (23, pose(hip=(-.90, .92, -.055), hipr=(14, 0, -72), spine=(14, 0, 10), headr=(-10, 0, -4), la=(-38, 14, 85, 0), ra=(36, 14, 92, 0),
-              **fl(-1.22, .92, 0, -78, .24), **fr(-.60, .94, 40, -75))),
+              **fl(.10, .68, 60, -50, .10), **fr(-.62, .70, -2, -70))),
+    (19, pose(hip=(-.56, .80, -.09), hipr=(15, 0, -78), spine=(15, 0, -4), headr=(-6, 0, 0), la=(-4, 16, 88, 0), ra=(0, 16, 88, 0),
+              **fl(-.38, .92, 58, -78, .27), **fr(-.62, .70, 0, -75))),
+    (23, pose(hip=(-.90, .82, -.055), hipr=(14, 0, -72), spine=(14, 0, 10), headr=(-10, 0, -4), la=(-38, 14, 85, 0), ra=(36, 14, 92, 0),
+              **fl(-1.22, .94, 0, -78, .24), **fr(-.62, .70, 40, -75))),
 ]
 def outside_hook():
     w = ('Right', (-.155, .03))
@@ -493,21 +493,21 @@ def outside_hook():
 CRUYFF = [
     (0, RUN),
     (4, pose(hip=(.02, .34, -.08), hipr=(0, 2, -14), spine=(4, 0, 16), headr=(20, 0, 0), la=(46, 50, 35, 0), ra=(-44, 36, 40, 0),
-             **fl(.17, .60, -6, 5), **fr(-.13, -.06, 70, 0, .30))),
+             **fl(.235, .60, -6, 5), **fr(-.13, -.06, 70, 0, .30))),
     (8, pose(hip=(.04, .52, -.11), hipr=(4, 2, 6), spine=(10, 0, -2), headr=(22, 0, 0), la=(10, 60, 40, 0), ra=(4, 50, 45, 0),
-             **fl(.17, .60, 0, 10), **fr(-.21, .80, 24, 25, .19))),
+             **fl(.235, .60, 0, 10), **fr(-.21, .80, 24, 25, .19))),
     (11, pose(hip=(.05, .58, -.15), hipr=(8, 4, 26), spine=(14, 0, 0), headr=(20, 0, 6), la=(-10, 62, 45, 0), ra=(24, 56, 45, 0),
-              **fl(.17, .60, 4, 25), **fr(-.07, 1.00, 16, 80, .03))),
+              **fl(.235, .60, 4, 25), **fr(-.07, 1.00, 16, 80, .03))),
     (14, pose(hip=(.06, .54, -.17), hipr=(12, 4, 62), spine=(16, 0, 12), headr=(18, 0, 14), la=(-24, 60, 50, 0), ra=(30, 56, 50, 0),
-              **fl(.17, .60, 14, 60), **fr(-.10, .74, 14, 88, .03))),
+              **fl(.235, .60, 14, 60), **fr(-.10, .74, 14, 88, .03))),
     (17, pose(hip=(.07, .44, -.16), hipr=(14, 2, 112), spine=(16, 0, 16), headr=(14, 0, 16), la=(-26, 46, 60, 0), ra=(24, 46, 60, 0),
-              **fl(.17, .60, 22, 110), **fr(-.10, .40, 12, 112, .03))),
-    (21, pose(hip=(.06, .24, -.12), hipr=(16, 0, 164), spine=(15, 0, 8), headr=(2, 0, 4), la=(4, 26, 85, 0), ra=(-6, 26, 82, 0),
-              **fl(.17, .60, 44, 155), **fr(.12, .02, -2, 180))),
-    (25, pose(hip=(.03, -.04, -.08), hipr=(16, 0, 184), spine=(15, 0, -4), headr=(-6, 0, 0), la=(26, 14, 90, 0), ra=(-30, 14, 86, 0),
-              **fl(-.06, .14, 58, 180, .27), **fr(.12, .02, 4, 180))),
-    (29, pose(hip=(.01, -.31, -.055), hipr=(14, 0, 174), spine=(14, 0, 14), headr=(-10, 0, -6), la=(-36, 14, 85, 0), ra=(36, 14, 92, 0),
-              **fl(-.08, -.64, 0, 180, .24), **fr(.12, .02, 42, 180))),
+              **fl(.235, .60, 22, 110), **fr(-.14, .40, 12, 105, .03))),
+    (21, pose(hip=(.11, .24, -.12), hipr=(16, 0, 164), spine=(15, 0, 8), headr=(2, 0, 4), la=(4, 26, 85, 0), ra=(-6, 26, 82, 0),
+              **fl(.235, .60, 44, 155), **fr(.20, .02, -2, 180))),
+    (25, pose(hip=(.10, -.04, -.08), hipr=(16, 0, 184), spine=(15, 0, -4), headr=(-6, 0, 0), la=(26, 14, 90, 0), ra=(-30, 14, 86, 0),
+              **fl(.0, .18, 58, 180, .27), **fr(.20, .02, 4, 180))),
+    (29, pose(hip=(.10, -.31, -.055), hipr=(14, 0, 174), spine=(14, 0, 14), headr=(-10, 0, -6), la=(-36, 14, 85, 0), ra=(36, 14, 92, 0),
+              **fl(.0, -.64, 0, 180, .24), **fr(.20, .02, 42, 180))),
 ]
 def cruyff():
     w = ('Right', (.155, .0))
@@ -550,25 +550,25 @@ ROULETTE = [
     (9, pose(hip=(.06, .42, -.12), hipr=(6, 4, 74), spine=(12, 0, 14), headr=(18, 0, 14), la=(-24, 62, 50, 0), ra=(26, 58, 50, 0),
              **fl(.18, .40, 14, 78), **fr(-.05, .48, 4, 60, SOLE))),
     (10.5, pose(hip=(.05, .51, -.125), hipr=(7, 2, 110), spine=(12, 0, 15), headr=(15, 0, 17), la=(-24, 60, 50, 0), ra=(24, 60, 50, 0),
-                **fl(.18, .40, 24, 105), **fr(.02, .72, 6, 115, .20))),
+                **fl(.18, .40, 24, 105), **fr(.09, .72, 6, 115, .20))),
     (12, pose(hip=(.04, .60, -.13), hipr=(8, 0, 146), spine=(12, 0, 16), headr=(12, 0, 20), la=(-20, 58, 50, 0), ra=(20, 60, 50, 0),
-              **fl(.18, .40, 34, 130), **fr(.05, .86, 4, 160))),
+              **fl(.18, .40, 34, 130), **fr(.155, .86, 4, 160))),
     (15, pose(hip=(.02, .74, -.13), hipr=(8, -4, 214), spine=(12, 0, 16), headr=(14, 0, 22), la=(10, 58, 50, 0), ra=(-14, 62, 50, 0),
-              **fl(-.12, .56, 4, 205, SOLE), **fr(.05, .86, 12, 215))),
+              **fl(-.15, .56, 4, 205, SOLE), **fr(.155, .86, 12, 215))),
     (19, pose(hip=(-.02, .92, -.12), hipr=(8, -4, 288), spine=(12, 0, 14), headr=(12, 0, 16), la=(16, 50, 55, 0), ra=(-22, 54, 55, 0),
-              **fl(-.15, 1.06, 4, 285, SOLE), **fr(.05, .86, 24, 285))),
-    (23, pose(hip=(-.01, 1.10, -.11), hipr=(13, 0, 344), spine=(14, 0, 8), headr=(2, 0, 6), la=(-8, 28, 80, 0), ra=(6, 28, 80, 0),
-              **fl(.09, 1.27, -2, 352), **fr(.05, .86, 46, 335))),
-    (27, pose(hip=(0, 1.38, -.08), hipr=(15, 0, 364), spine=(15, 0, -4), headr=(-6, 0, 0), la=(16, 14, 90, 0), ra=(-20, 14, 86, 0),
-              **fl(.09, 1.27, 2, 360), **fr(-.08, 1.24, 58, 360, .27))),
-    (30, pose(hip=(0, 1.60, -.055), hipr=(14, 0, 368), spine=(14, 0, -16), headr=(-10, 0, 6), la=(36, 14, 92, 0), ra=(-38, 14, 85, 0),
-              **fl(.09, 1.27, 38, 360), **fr(-.09, 1.96, 0, 360, .20))),
-    (33, pose(hip=(0, 1.88, -.06), hipr=(14, 0, 364), spine=(14, 0, -10), headr=(-10, 0, 4), la=(24, 14, 90, 0), ra=(-28, 14, 85, 0),
-              **fl(.09, 1.44, 66, 360, .24), **fr(-.09, 2.16, -2, 360))),
+              **fl(-.16, 1.06, 4, 285, SOLE), **fr(.155, .86, 24, 285))),
+    (23, pose(hip=(.06, 1.10, -.11), hipr=(13, 0, 344), spine=(14, 0, 8), headr=(2, 0, 6), la=(-8, 28, 80, 0), ra=(6, 28, 80, 0),
+              **fl(.21, 1.27, -2, 352), **fr(.155, .86, 46, 335))),
+    (27, pose(hip=(.11, 1.38, -.08), hipr=(15, 0, 364), spine=(15, 0, -4), headr=(-6, 0, 0), la=(16, 14, 90, 0), ra=(-20, 14, 86, 0),
+              **fl(.21, 1.27, 2, 360), **fr(.03, 1.16, 58, 360, .27))),
+    (30, pose(hip=(.11, 1.60, -.055), hipr=(14, 0, 368), spine=(14, 0, -16), headr=(-10, 0, 6), la=(36, 14, 92, 0), ra=(-38, 14, 85, 0),
+              **fl(.21, 1.27, 38, 360), **fr(.02, 1.96, 0, 360, .20))),
+    (33, pose(hip=(.11, 1.88, -.06), hipr=(14, 0, 364), spine=(14, 0, -10), headr=(-10, 0, 4), la=(24, 14, 90, 0), ra=(-28, 14, 85, 0),
+              **fl(.20, 1.44, 66, 360, .24), **fr(.02, 2.16, -2, 360))),
 ]
 def roulette():
     a, b = ('Right', (0, 0)), ('Left', (0, 0))
-    return trick(33, ROULETTE, [(0, (-.05, .64, BALL_R)), (6, a), (9, a), (15, b), (19, b), (33, (-.10, 3.0, BALL_R))],
+    return trick(33, ROULETTE, [(0, (-.05, .64, BALL_R)), (6, a), (9, a), (15, b), (19, b), (33, (0, 3.0, BALL_R))],
                  {('Right', f) for f in range(6, 10)} | {('Left', f) for f in range(15, 20)})
 
 FT = ('Right', (0, .05), .155)                                            # bóng nằm trên mu bàn chân
@@ -607,10 +607,12 @@ DRIBBLING = {
 }
 
 def build_dribbling():
+    bad = []
     for name, make in DRIBBLING.items():
         n, at, v, planted, ball, touch = make()
         a = bake(name, n, at, bool(v), speed=v, linear=planted); b = key_ball(name, n, ball, bool(v), v)
-        verify(a, planted, v); assert verify_ball(a, b, touch), name
+        verify(a, planted, v); ok = verify_ball(a, b, touch); ok = verify_legs(a) and ok; bad += [] if ok else [name]
+    assert not bad, f'Chưa đạt: {bad}'
 
 # ============ TỰ KIỂM: đo trên xương thật sau khi ghi ============
 def verify(act, contacts=None, speed=0, direction=(0, 1)):
@@ -635,6 +637,25 @@ def verify(act, contacts=None, speed=0, direction=(0, 1)):
           f"gối={knee:4.0f}° đùi={thigh:4.0f}° nhún={(max(hz)-min(hz))*100:4.1f}cm hai chân cách={cross:.2f}")
     if act.use_cyclic: assert loop < .002, act.name
     assert slide < .006 and low > -.012, act.name
+
+LEG_R = {'UpLeg': .07, 'Leg': .05, 'Foot': .045}                          # bán kính đùi, ống chân, bàn chân (m)
+def verify_legs(act):
+    """Hai chân không được xuyên qua nhau: khoảng hở nhỏ nhất giữa đùi dưới / ống / bàn chân hai bên."""
+    sc = bpy.context.scene; rig.animation_data.action = act; low = (9, 0)
+    at = lambda c, end='head': rig.matrix_world @ getattr(rig.pose.bones[MAP[c]], end)
+    def near(p, a, b): return (p - a.lerp(b, max(0, min(1, (p - a).dot(b - a) / (b - a).length_squared)))).length
+    for f in range(1, int(act.frame_end) + 1):
+        sc.frame_set(f); P = {}
+        for S in SIDES:
+            hip, knee, ankle, tip = at(S + 'UpLeg'), at(S + 'Leg'), at(S + 'Foot'), at(S + 'ToeBase', 'tail')
+            P[S] = {'UpLeg': (hip.lerp(knee, .5), knee), 'Leg': (knee, ankle), 'Foot': (ankle, tip)}
+        for m, (a, b) in P['Left'].items():
+            for n, (c, d) in P['Right'].items():
+                if m == n == 'UpLeg': continue
+                g = min(min(near(a.lerp(b, i / 8), c, d), near(c.lerp(d, i / 8), a, b)) for i in range(9)) - LEG_R[m] - LEG_R[n]
+                low = min(low, (g, f))
+    print(f"  hai chân hở ít nhất {low[0]*100:.1f} cm (khung {low[1]}){'' if low[0] > 0 else '   <-- XUYÊN'}")
+    return low[0] > 0
 
 def verify_ball(act, ball_act, touch):
     """Khoảng cách tâm bóng tới trục bàn chân: khung chạm phải sát da giày, khung khác không được xuyên."""
@@ -663,4 +684,5 @@ if __name__ in ('__main__', 'build_match_actions'):
         spec = LOCOMOTION.get(a.name)
         if spec: verify(a, spec[1][2], spec[1][1], {'05': (0, -1), '06': (1, 0), '07': (-1, 0)}.get(a.name[:2], (0, 1)))
         else: verify(a, pivot()[1] if a.name[:2] == '08' else None)
+    assert all([verify_legs(a) for a in acts]), 'hai chân xuyên nhau'
     build_dribbling()
