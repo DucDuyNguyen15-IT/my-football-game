@@ -28,6 +28,7 @@ Trước khi deploy: mọi mục ở đây phải "Xong" hoặc người dùng g
 | F16 | Lưu highlight và chọn góc camera khi phát lại | Chưa làm | | |
 | F17 | Ăn mừng bàn thắng theo thẻ cầu thủ | Chưa làm | | |
 | F18 | Tuỳ chọn tốc độ trận | Chưa làm | | |
+| F14 | AI tạt cột gần / cột xa / tạt sệt | Code xong, chờ người dùng xem | `player.test.ts` (tạt từ cánh) | |
 
 ---
 
@@ -177,6 +178,18 @@ Trước khi deploy: mọi mục ở đây phải "Xong" hoặc người dùng g
 1. Trận máy chọn được 0,75× / 1× / 1,25× / 1,5×, nhớ lựa chọn. PvP luôn 1×.
 2. Server biết tốc độ được phép và kiểm thời gian theo đó; client gửi tốc độ lạ bị từ chối. Không nới chống gian lận cho trận 1×.
 3. Cùng input thì kết quả trận giống nhau ở mọi tốc độ (sim không đổi).
+## F14. AI tạt cột gần / cột xa / tạt sệt
+
+**Hiện tại:** AI tạt từ cánh chỉ có một kiểu: bổng vào đồng đội thoáng nhất trong/sát vòng cấm (GAMEPLAY-NOTES mục 13b).
+
+**Mong muốn:** khi đã quyết định tạt, AI chọn theo vị trí đồng đội và hậu vệ: bổng cột gần, bổng cột xa, hoặc sệt (căng / trả ngược).
+
+**TCCN:**
+1. Tạt sệt chỉ khi đường lăn tới đồng đội không bị chắn và người đó không bị kèm sát; bị chắn thì tạt bổng.
+2. Tạt bổng chọn cột gần hoặc cột xa theo chỗ thoáng hậu vệ; điểm rơi lệch về cột đó.
+3. Qua nhiều trận thấy đủ cả ba kiểu.
+4. `crossRate` giữ nguyên, sút tốt vẫn ưu tiên hơn tạt, roll cố định trong lượt cầm bóng, tất định.
+5. Dùng hành động chuyền sẵn có (`ground` / `lob`); cân bằng độ khó vẫn đạt.
 
 ## F0. Rà lại các vòng sửa cũ (làm đầu tiên)
 

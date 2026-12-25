@@ -1,7 +1,13 @@
-import type { PassKind } from '../actions/pass';
+import { passLeadPoint, type PassKind } from '../actions/pass';
 import { attackSign, shotTarget } from '../actions/shoot';
 import { add, dot, length, normalize, scale, sub, vec2, ZERO, type Vec2 } from '../math/vec2';
-import { HALF_LENGTH, HALF_WIDTH, PENALTY_AREA_DEPTH, PENALTY_AREA_WIDTH } from '../pitch';
+import {
+  GOAL_WIDTH,
+  HALF_LENGTH,
+  HALF_WIDTH,
+  PENALTY_AREA_DEPTH,
+  PENALTY_AREA_WIDTH,
+} from '../pitch';
 import { nextFloat, type RngState } from '../rng';
 import { cpuRestartKick } from '../rules/restarts';
 import { lobRangeFor } from '../stats/params';
@@ -29,7 +35,7 @@ export interface CarrierContext {
   /** Giữ bóng ít nhất chừng này tick (khống chế) rồi mới chuyền/sút. */
   minHoldTicks: number;
   /**
-   * Tạt bổng từ cánh: `crossRoll` (0–1, tất định, cố định trong một lượt cầm bóng) < `crossRate`
+   * Tạt từ cánh: `crossRoll` (0–1, tất định, cố định trong một lượt cầm bóng) < `crossRate`
    * (xác suất cơ bản, `AiProfile.crossRate`) nhân hệ số chuyền thì tạt. Thiếu = không tạt.
    */
   crossRoll?: number;
@@ -87,6 +93,8 @@ const CROSS_MIN_DIST = 6;
 /** Điểm tạt nằm trước người nhận (hướng khung thành) chừng này mét, cộng đà chạy của họ. */
 const CROSS_AHEAD = 1.5;
 const CROSS_LEAD_SEC = 0.5;
+/** Tạt sệt khi người nhận đường sệt trống không kém người trống nhất quá chừng này (m). */
+const CROSS_GROUND_BIAS = 1;
 
 /** Rê: né đối phương gần hơn DRIBBLE_AVOID_DIST (m) với trọng số DRIBBLE_AVOID_WEIGHT. */
 const DRIBBLE_AVOID_DIST = 5;
@@ -238,7 +246,13 @@ function clearance(carrier: PlayerState, from: Vec2, half: 1 | 2): CarrierAction
   return { type: 'pass', kind: 'lob', to: add(from, scale(dir, range)), targetId: null };
 }
 
-/** Tạt bổng vào đồng đội thoáng nhất trong/sát vòng cấm, null nếu không ở cánh hoặc không có ai. */
+/**
+ * Tạt từ cánh, null nếu không ở cánh hoặc không có đồng đội trong/sát vòng cấm.
+ * - Sệt (căng/trả ngược): đường lăn tới đồng đội không bị ai chắn, người đó không bị kèm sát và
+ *   trống gần bằng người trống nhất.
+ * - Bổng: cột gần (người nhận cùng phía bóng) hoặc cột xa, điểm rơi kéo ngang về cột đó; chọn nơi
+ *   cả người nhận lẫn điểm rơi xa hậu vệ nhất.
+ */
 function crossOption(
   carrier: PlayerState,
   players: readonly PlayerState[],
@@ -251,8 +265,8 @@ function crossOption(
   }
   const opponents = players.filter((p) => p.team !== carrier.team);
   const range = lobRangeFor(carrier.stats.passing);
-  let target: PlayerState | null = null;
-  let space = -1;
+  let lob: { targetId: string; to: Vec2; score: number } | null = null;
+  let ground: { targetId: string; to: Vec2; score: number } | null = null;
   for (const t of players) {
     if (t.team !== carrier.team || t.id === carrier.id || t.position === 'GK') continue;
     const inBox =
@@ -261,14 +275,28 @@ function crossOption(
     const L = dist(pos, t.pos);
     if (!inBox || L < CROSS_MIN_DIST || L > range) continue;
     const open = nearestDist(t.pos, opponents);
-    if (open > space) {
-      space = open;
-      target = t;
+
+    const lead = add(add(t.pos, scale(t.vel, CROSS_LEAD_SEC)), vec2(sign * CROSS_AHEAD, 0));
+    // Đứng giữa khung (y = 0) coi là cột gần.
+    const postY = (Math.sign(t.pos.y) || Math.sign(pos.y)) * (GOAL_WIDTH / 2);
+    const drop = vec2(lead.x, (lead.y + postY) / 2);
+    const lobScore = Math.min(open, nearestDist(drop, opponents));
+    if (lob === null || lobScore > lob.score) lob = { targetId: t.id, to: drop, score: lobScore };
+
+    const feet = passLeadPoint(pos, t, 'ground');
+    if (
+      L <= GROUND_PASS_MAX_DIST &&
+      open >= PRESSURE_DIST &&
+      laneClearance(pos, feet, opponents) >= LANE_CLEAR &&
+      (ground === null || open > ground.score)
+    ) {
+      ground = { targetId: t.id, to: feet, score: open };
     }
   }
-  if (!target) return null;
-  const to = add(add(target.pos, scale(target.vel, CROSS_LEAD_SEC)), vec2(sign * CROSS_AHEAD, 0));
-  return { type: 'pass', kind: 'lob', to, targetId: target.id };
+  if (!lob) return null;
+  const low = ground !== null && ground.score + CROSS_GROUND_BIAS >= lob.score;
+  const c = low ? ground! : lob;
+  return { type: 'pass', kind: low ? 'ground' : 'lob', to: c.to, targetId: c.targetId };
 }
 
 const passAction = (p: PassOption): CarrierAction => ({
