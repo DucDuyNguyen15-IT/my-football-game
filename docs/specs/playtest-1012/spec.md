@@ -17,7 +17,7 @@ Trước khi deploy: mọi mục ở đây phải "Xong" hoặc người dùng g
 | F3 | Chạy đà sút phạt đền | Code xong 10/12 (đi chậm rồi tăng tốc, đứng lùi 3,6 m, GAMEPLAY-NOTES mục 23), chờ người dùng xem | `match.limits.test.ts`, `shootout.test.ts` | |
 | F4 | Rê bóng có động tác đẩy / kéo bóng | Chưa làm | | |
 | F5 | Không mất bóng khi đối thủ không làm gì | Code xong 10/12 (nguyên nhân: đồng đội máy đội người chơi tự tắc, GAMEPLAY-NOTES mục 22), chờ người dùng xem | `match.standtackle.test.ts` (F5) | |
-| F6 | Chỉ đánh đầu khi hợp lý | Chưa làm | | |
+| F6 | Chỉ đánh đầu khi hợp lý | Code xong, chờ người dùng xem | | |
 | F7 | Hiện chân thuận / chân nghịch trên thẻ | Code xong 10/12 (chi tiết thẻ ở Kho thẻ, `FootInfo`), chờ người dùng xem | `FootInfo.test.tsx` | |
 | F8 | Model cầu thủ mới (Blender) | Code xong trên nhánh `feat/player-model-v2` (10/12): lưới + 8 tóc + 4 râu theo miniface, GAMEPLAY-NOTES mục 24; chờ người dùng xem trong trận. Chưa: mặt rộng/hàm, `build_heavy` | `playerModel.test.ts` | |
 | F9 | Kính lúp xem chi tiết thẻ ở màn Đội hình | Chưa làm | | |

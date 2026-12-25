@@ -138,7 +138,7 @@ Ghi chú các cơ chế gameplay vừa sửa theo `note.txt` (đợt 06/12/2026,
 - `AERIAL_PENDING_TICKS` = 18 (0,3 s): thời hạn lệnh chờ.
 - `AERIAL_INCOMING_RADIUS` = 8 (m): bóng/đường chuyền cách người chơi trong bán kính này thì giữ D chuyển sang nạp lực đón bóng.
 - `HEADER_MAX_Z` = 2.5 (m), `HEADER_REACH` = 0.9 (m): cửa sổ độ cao và tầm với đánh đầu.
-- `HEADER_SHOT_POWER` = 0.5, `HEADER_SHOT_ERROR_MULT` = 1.6: đánh đầu ghi bàn của máy.
+- `HEADER_SHOT_POWER` = 0.5, `HEADER_SHOT_ERROR_MULT` = 1.6: đánh đầu ghi bàn của máy. Máy chỉ đánh đầu khi có lý do (mục 26).
 - `HEADER_PASS_SPEED` = 11 (m/s), `HEADER_PASS_VZ` = 3, `HEADER_PASS_SPREAD` = 0.25: đánh đầu chuyền/phá. Người chơi nhân tốc độ với (0,5 + lực).
 - `KEEPER_CLAIM_REACH` = 1.3 (m): thủ môn băng ra bắt bóng bổng.
 
@@ -150,7 +150,7 @@ Ghi chú các cơ chế gameplay vừa sửa theo `note.txt` (đợt 06/12/2026,
 
 ### 9. Đội có người chơi không tự đánh đầu
 
-**Hành vi:** trong đội có người chơi, cả đồng đội do máy điều khiển cũng không tự đánh đầu hay sút một chạm bóng bổng. Chỉ người đang điều khiển mới làm việc đó. Đội máy và chế độ autopilot vẫn tự đánh đầu.
+**Hành vi:** trong đội có người chơi, cả đồng đội do máy điều khiển cũng không tự đánh đầu hay sút một chạm bóng bổng. Chỉ người đang điều khiển mới làm việc đó. Đội máy và chế độ autopilot vẫn tự đánh đầu, khi có lý do (mục 26).
 
 **Code:** `packages/sim/src/match.ts`: `aerialOk` = `human[p.team] === null` (và các điều kiện khoá, người vừa thực hiện tình huống cố định).
 
@@ -208,7 +208,7 @@ Ghi chú các cơ chế gameplay vừa sửa theo `note.txt` (đợt 06/12/2026,
 - Vị trí thủ môn trong `buildWall` là hằng cứng (`goal.x - sign * 0.8`, `-side * GOAL_WIDTH * 0.25`).
 - Đổi `WALL_TIERS` hay hình học hàng rào đổi golden hash.
 - `bodyBlock` chỉ chạy khi `findCapturer` trả null (không ai khống chế): người trong bán kính khống chế vẫn bắt/hỏng bóng theo luật cũ (`MISCONTROL_*`). Áp cho mọi cầu thủ ngoài sân (không chỉ hàng rào), trừ thủ môn, người đang bị khoá chạm và người nằm sân; chạm thân thì người đó thành người chạm cuối (`lastTouchTeam`), bị khoá chạm `KICK_LOCK_TICKS` và `lastShot = null`. Chạm tay không xét.
-- Bóng ở độ cao 1–1,9 m (quá `CONTROL_HEIGHT` nên không ai bắt) mà không bị đánh đầu cũng bật khỏi thân.
+- Bóng ở độ cao 1–1,9 m (quá `CONTROL_HEIGHT`) mà không bị đánh đầu cũng bật khỏi thân, trừ bóng đang rơi ≤ 1,5 m không phải cú sút thì được đỡ ngực (mục 26).
 
 ### 13. Đồng đội xâm nhập vòng cấm khi dẫn bóng ở cánh
 
@@ -404,6 +404,18 @@ Ghi chú các cơ chế gameplay vừa sửa theo `note.txt` (đợt 06/12/2026,
 **Dễ vỡ / lưu ý:**
 - Đổi tên slot trong Blender phải sửa `SLOT_REGION` (pipeline báo lỗi slot lạ). Thêm xương mới không có trong Y Bot → pipeline báo lỗi.
 - Chưa làm: `faceWidth` / `jawRatio` (scale xương đầu), shape key `build_heavy`, normal map; số áo sau lưng cần soát trên áo mới.
+
+### 26. Máy chỉ đánh đầu khi có lý do, còn lại đỡ ngực (F6)
+
+**Hành vi:** cầu thủ máy (đội máy, autopilot, cả hai phía) chỉ đánh đầu khi: (a) đứng trong vòng cấm đối phương (dứt điểm), (b) có đồng đội trống phía trước (hình nón ±60°, ≤ 12 m, không đối thủ nào trong 2 m) — đánh đầu chuyền về phía người đó, hoặc (c) đứng trong vòng cấm nhà (phá). Còn lại để bóng rơi: bóng đang rơi có đáy cao 1–1,5 m, không phải cú sút, được đỡ luôn (dùng cơ chế đỡ bóng mục 10, `firstTouch.height` > 1 nên web dùng tư thế đỡ cao bằng đùi/gối). Đỡ ngực áp cho mọi cầu thủ ngoài sân, kể cả của người chơi. Người chơi bấm D vẫn đánh đầu như cũ ở bất kỳ đâu (mục 8, 9). Tự đổi người (mục 21) không đổi.
+
+**Code:** `packages/sim/src/actions/header.ts` (`headerReason`, `tryHeader`, `headerKick` tham số `aim`), `packages/sim/src/match.ts` (biến `chest` ở bước 6).
+
+**Hằng số chỉnh:** `HEADER_PASS_RANGE` = 12, `HEADER_MATE_SPACE` = 2, `CHEST_MAX_Z` = 1.5 (m). Cân bằng (100 trận mỗi mức): thắng Dễ 88% → 90%, thắng Khó 14% → 13%; tổng số cú đánh đầu giảm từ ~4450 còn ~1540, tổng bàn 820 → 846.
+
+**Test bảo vệ:** `actions/header.test.ts` (a, b, c, còn lại), `actions/header.match.test.ts` ("máy không có lý do đánh đầu thì đỡ bóng cao ngang ngực").
+
+**Dễ vỡ / lưu ý:** không có clip đỡ ngực riêng. Đỡ ngực gọi `findCapturer` với `z` giả = `CONTROL_HEIGHT` để không sửa `possession.ts`; `findCapturer` đổi cách xét độ cao thì xem lại. Golden hash đổi.
 
 ## Việc còn bỏ ngỏ
 
