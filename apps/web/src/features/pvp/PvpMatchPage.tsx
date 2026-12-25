@@ -16,6 +16,8 @@ import { avatarSeedsForMatch } from '../../game/render/kit';
 import { useI18n } from '../../i18n/I18nContext';
 import { formatNumber, type TranslationKey } from '../../i18n/i18n';
 import { subOptions, type SubOptions } from '../play/hud';
+import { CommentaryBanner, CommentarySettingsPanel } from '../play/CommentaryHud';
+import { buildPlayerNamesMap, useCommentary } from '../play/useCommentary';
 import {
   EventStrip,
   Minimap,
@@ -94,6 +96,7 @@ export function PvpMatchPage({
   const [graphics] = useState(loadGraphics);
   const [confirmLeave, setConfirmLeave] = useState(false);
   const [subOpen, setSubOpen] = useState(false);
+  const [commentaryOpen, setCommentaryOpen] = useState(false);
   const [subs, setSubs] = useState<SubOptions>({ onPitch: [], bench: [] });
   const [pendingSub, setPendingSub] = useState<
     (PendingSubOrder & { atLeft: number; rejectedAt: number }) | null
@@ -138,10 +141,14 @@ export function PvpMatchPage({
   }, [matchStarted, later]);
 
   const avatarSeeds = useMemo(() => avatarSeedsForMatch(setup, catalog), [setup, catalog]);
+  const playerNames = useMemo(() => buildPlayerNamesMap(setup, catalog), [setup, catalog]);
+  const commentary = useCommentary({ locale, playerNames, paused: false });
+  const onTickPair = commentary.onTickPair;
 
   const bridge = useMemo<MatchBridge>(
     () => ({
       isPaused: () => false,
+      onTickPair,
       onState: (state) => {
         if (state.tick > 0) setMatchStarted(true);
         updateHud(state, () => {
@@ -149,7 +156,7 @@ export function PvpMatchPage({
         });
       },
     }),
-    [setup, side, updateHud],
+    [onTickPair, setup, side, updateHud],
   );
 
   const subsLeft = hud?.subsLeft ?? MAX_SUBS;
@@ -320,7 +327,8 @@ export function PvpMatchPage({
                   className="btn btn--secondary btn--sm hud-pause"
                   disabled={hud.subsLeft <= 0 && !subOpen}
                   aria-expanded={subOpen}
-                  onClick={() =>
+                  onClick={() => {
+                    setCommentaryOpen(false);
                     setSubOpen((v) => {
                       const next = !v;
                       if (next && latestState.current) {
@@ -334,12 +342,23 @@ export function PvpMatchPage({
                         );
                       }
                       return next;
-                    })
-                  }
+                    });
+                  }}
                 >
                   {t('pvp.subsBtn', { count: hud.subsLeft })}
                 </button>
               )}
+              <button
+                type="button"
+                className="btn btn--secondary btn--sm hud-pause"
+                aria-expanded={commentaryOpen}
+                onClick={() => {
+                  setSubOpen(false);
+                  setCommentaryOpen((v) => !v);
+                }}
+              >
+                {t('commentary.btn')}
+              </button>
               <button
                 type="button"
                 className="btn btn--secondary btn--sm hud-pause"
@@ -417,6 +436,28 @@ export function PvpMatchPage({
                 />
               </div>
             )}
+            {commentaryOpen && (
+              <div
+                className="panel pause__panel pvp-sub-drawer"
+                role="dialog"
+                aria-label={t('commentary.title')}
+              >
+                <div className="pvp-sub-drawer__head">
+                  <span className="meta" />
+                  <button
+                    type="button"
+                    className="btn btn--secondary btn--sm"
+                    onClick={() => setCommentaryOpen(false)}
+                  >
+                    {t('common.close')}
+                  </button>
+                </div>
+                <CommentarySettingsPanel
+                  settings={commentary.settings}
+                  onChange={commentary.updateSettings}
+                />
+              </div>
+            )}
             {confirmLeave && (
               <div className="panel pvp-banner pvp-banner--warn" role="alertdialog">
                 <p style={{ margin: '0 0 8px' }}>{t('pvp.leaveConfirm')}</p>
@@ -436,6 +477,10 @@ export function PvpMatchPage({
             )}
           </div>
           <PlayerPanel controlled={autopilot ? null : hud.controlled} />
+          <CommentaryBanner
+            active={commentary.active}
+            textEnabled={commentary.settings.textEnabled}
+          />
           {hud.shootout?.turn === side && !autopilot ? (
             <ShootoutHint showPause={false} />
           ) : (

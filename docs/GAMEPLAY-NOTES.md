@@ -456,6 +456,27 @@ Mỗi lượt cầm bóng có một roll tất định (hash của `ownerSinceTi
 
 **Dễ vỡ / lưu ý:** không có clip đỡ ngực riêng. Đỡ ngực gọi `findCapturer` với `z` giả = `CONTROL_HEIGHT` để không sửa `possession.ts`; `findCapturer` đổi cách xét độ cao thì xem lại. Golden hash đổi.
 
+### 27. Bình luận viên: chữ và giọng đọc TTS (F15)
+
+**Hành vi:** chỉ ở render/HUD, không đụng `packages/sim` hay golden hash; có cả ở trận máy và PvP.
+- Danh sách câu ở `apps/web/src/features/play/commentaryLines.json` (nguồn duy nhất cho cả web và script tạo giọng): 11 loại (`kickoff`, `goal`, `save`, `miss`, `foul`, `yellow_card`, `red_card`, `penalty`, `sub`, `half_time`, `full_time`), mỗi loại 4–6 câu (`vi` + `en`), không dùng tên cầu thủ/CLB/giải đấu thật.
+- Phần chữ hiện ở góc dưới-phải (`.hud-commentary`, tự nâng khi có gợi ý phím/phát lại để khỏi đè), có vùng `aria-live="polite"`, được kèm tên ngắn cầu thủ hoặc `#số_áo`. Phần giọng đọc chỉ đọc `line.vi` (không đọc tên cầu thủ).
+- Bộ chọn câu (`CommentarySelector`) có mức ưu tiên: bàn thắng luôn ngắt câu đang đọc; sự kiện nhỏ không chen câu quan trọng; cùng tick chọn mức cao nhất; không lặp ngay câu vừa dùng trong cùng loại.
+- Tái dùng `AnimEvent[]` đã tính sẵn ở `MatchRenderer` (không gọi lại `animationEvents`) và `summarizeFoul`. Không phát khi tua replay hay khi PvP rebuild/nhảy catchup.
+- Giọng Việt tải lười từng file `.mp3` từ `apps/web/public/audio/commentary/vi/<id>.mp3` (Piper `vi_VN-vais1000-medium`, dữ liệu VAIS-1000 & Hi-Fi TTS, CC BY 4.0 — ghi nguồn trong `ATTRIBUTION.md` và trang Điều khoản). Chỉ phát sau thao tác đầu tiên của người dùng (luật autoplay); thiếu file không ném lỗi. Ngôn ngữ `en` chỉ hiện chữ.
+- Cài đặt (`textEnabled`, `voiceEnabled`, `volume`) lưu trong `localStorage` khoá `pitch.commentary`. Trận máy chỉnh trong menu Tạm dừng → Bình luận; PvP có nút Bình luận góc trên-trái.
+
+**Code:** `apps/web/src/features/play/commentaryLines.json`, `commentary.ts`, `commentarySettings.ts`, `commentaryAudio.ts`, `useCommentary.ts`, `CommentaryHud.tsx`, `commentary.css`, `apps/web/scripts/build-commentary-audio.py`; nối vào `MatchBridge.onTickPair`, `MatchRenderer.ts`, `PlayPage.tsx`, `PvpMatchPage.tsx`, `PauseMenu` (`screens.tsx`), `LegalPage.tsx`.
+
+**Hằng số chỉnh:** `COMMENTARY_SHOW_MS` = 3800 ms, `GOAL_COMMENTARY_SHOW_MS` = 4500 ms, `COMMENTARY_PRIORITY` (`goal`: 100 … `kickoff`: 35), `DEFAULT_COMMENTARY_SETTINGS` (`volume`: 0.85), `COMMENTARY_STORAGE_KEY` = `pitch.commentary`.
+
+**Test bảo vệ:** `apps/web/src/features/play/commentary.test.ts`, `apps/web/src/features/play/CommentaryHud.test.tsx`.
+
+**Dễ vỡ / lưu ý:**
+- File model `.onnx` nằm trong `assets-src/piper/` (gitignore), không commit. Sửa câu `vi` trong `commentaryLines.json` thì chạy lại `uv run --python 3.12 apps/web/scripts/build-commentary-audio.py` để chữ và tiếng không lệch.
+- `commentary.test.ts` kiểm khớp đủ file `.mp3` và tổng dung lượng ≤ 3 MB khi thư mục âm thanh đã tồn tại.
+- Giọng `vi_VN-vivos-x_low` (CC-BY-NC-SA-4.0) và `vi_VN-25hours_single-low` (không rõ giấy phép) đã bị loại, không dùng thay thế.
+
 ## Việc còn bỏ ngỏ
 
 - AI ít khi tạt (đo 25/12: khoảng 1 quả mỗi 10 trận AI đấu AI) nên ba kiểu tạt (mục 13b) khó thấy trong một trận; muốn thấy nhiều hơn phải tăng `crossRate` / nới hành lang cánh, cần người dùng quyết.

@@ -48,6 +48,8 @@ assets-src/dls/
 assets-src/sketchfab/
 apps/web/public/models/ball.glb
 apps/web/public/models/goal.glb
+# Model giọng đọc TTS Piper tải về cục bộ (không commit file .onnx nặng)
+assets-src/piper/
 
 # Worktree của agent Claude Code
 .claude/worktrees/

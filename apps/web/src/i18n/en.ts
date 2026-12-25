@@ -282,6 +282,8 @@ export const en: Record<TranslationKey, string> = {
   'legal.termsAssetsEdited': 'modified (compressed, normalized coordinates).',
   'legal.termsAssetsGoal': 'Goal net: “Football Net” by Bryan Okafor - Ogu (Sketchfab), license',
   'legal.termsAssetsMixamo': 'Player character & animations: Adobe Mixamo.',
+  'legal.termsAssetsCommentary':
+    'Vietnamese commentary voice: Piper vi_VN-vais1000-medium (VAIS-1000 & NVIDIA Hi-Fi TTS datasets), license',
   'legal.termsRulesTitle': 'Prohibited conduct',
   'legal.termsRules1':
     'Cheating: tampering with the game client, submitting fake match results, or using automation.',
@@ -748,6 +750,13 @@ export const en: Record<TranslationKey, string> = {
   'hud.cardYellowUpper': 'YELLOW CARD',
   'hud.replayTag': 'REPLAY',
   'hud.replaySkip': 'Skip',
+  'commentary.title': 'Commentary',
+  'commentary.btn': 'Commentary',
+  'commentary.textToggle': 'Show commentary text',
+  'commentary.voiceToggle': 'Commentary voice',
+  'commentary.voiceViOnly': 'Voice commentary is Vietnamese only.',
+  'commentary.volume': 'Commentary volume',
+  'commentary.ariaRegion': 'Match commentary',
 
   // Controls, pause, graphics, result
   'ctrl.colKey': 'Key',
