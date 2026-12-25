@@ -368,23 +368,30 @@ const JOCKEY_RANGE = 5;
 const SHIELD_RANGE = 1.8;
 /** Bóng cách thủ môn dưới mức này (m) thì vào tư thế sẵn sàng. */
 const GK_SET_RANGE = 28;
+/** Đang ở dáng nào thì tầm của dáng đó rộng thêm chừng này lần, khỏi đổi qua lại ở ngưỡng. */
+const STANCE_KEEP = 1.2;
 
 /** Dáng đứng theo tình huống: che bóng, kèm người, thủ môn sẵn sàng; không thì dáng nghỉ thường. */
-export function idleClipFor(p: PlayerState, state: MatchState): ClipName | null {
+export function idleClipFor(
+  p: PlayerState,
+  state: MatchState,
+  current?: ClipName,
+): ClipName | null {
+  const range = (clip: ClipName, m: number) => (current === clip ? m * STANCE_KEEP : m);
   if (state.phase !== 'play' || state.deadPause || p.id === state.ballOwnerId) {
     if (state.phase !== 'play' || state.deadPause || p.position === 'GK') return null;
     const pressed = state.players.some((o) => {
       const d = { x: o.pos.x - p.pos.x, y: o.pos.y - p.pos.y };
-      const near = o.team !== p.team && Math.hypot(d.x, d.y) < SHIELD_RANGE;
+      const near = o.team !== p.team && Math.hypot(d.x, d.y) < range('shield', SHIELD_RANGE);
       return near && d.x * p.facing.x + d.y * p.facing.y < 0;
     });
     return pressed ? 'shield' : null;
   }
   const { ball } = state;
   const dist = Math.hypot(ball.pos.x - p.pos.x, ball.pos.y - p.pos.y);
-  if (p.position === 'GK') return dist < GK_SET_RANGE ? 'gk_set' : null;
+  if (p.position === 'GK') return dist < range('gk_set', GK_SET_RANGE) ? 'gk_set' : null;
   const owner = state.players.find((o) => o.id === state.ballOwnerId);
-  return owner && owner.team !== p.team && dist < JOCKEY_RANGE ? 'jockey' : null;
+  return owner && owner.team !== p.team && dist < range('jockey', JOCKEY_RANGE) ? 'jockey' : null;
 }
 
 /** Đường xoay người và bóng của một động tác (ghi ở `pnpm assets`). */
@@ -1095,7 +1102,7 @@ export class ModelActor {
       const current = this.loop?.getClip().name as ClipName | undefined;
       const dribbling = state.ballOwnerId === p.id && state.phase === 'play' && !keeping;
       const loco = locomotionFor(p, this.speeds, current, dribbling);
-      const stance = !carrying && IDLE_CLIPS.has(loco.clip) ? idleClipFor(p, state) : null;
+      const stance = !carrying && IDLE_CLIPS.has(loco.clip) ? idleClipFor(p, state, current) : null;
       if (stance && this.actions.has(stance)) loco.clip = stance;
       lean = carrying ? 0 : loco.lean;
       const stopping =

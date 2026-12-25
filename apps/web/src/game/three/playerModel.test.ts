@@ -6,6 +6,7 @@ import {
   ModelActor,
   ModelMaterials,
   backPlateGeometry,
+  idleClipFor,
   RECEIVE_HOLD_SEC,
   RECEIVE_THIGH_Z,
   RECEIVE_TOTAL_SEC,
@@ -93,6 +94,28 @@ describe('ModelActor — ăn mừng (F17)', () => {
     actor.update(1 / 60, p, paused, 0);
     actor.celebrate();
     expect(actor.clipName).toBe('idle');
+  });
+});
+
+describe('idleClipFor', () => {
+  it('thủ môn vào dáng sẵn sàng khi bóng gần, giữ dáng trong vùng đệm quanh ngưỡng', () => {
+    const s = createMatch({
+      home: starterLikeTeam,
+      away: cpuEasyTeam,
+      difficulty: 'easy',
+      seed: 1,
+    });
+    const gk = s.players.find((p) => p.position === 'GK')!;
+    const at = (m: number): MatchState => ({
+      ...s,
+      phase: 'play',
+      ballOwnerId: null,
+      ball: { ...s.ball, pos: { x: gk.pos.x + m, y: gk.pos.y } },
+    });
+    expect(idleClipFor(gk, at(20))).toBe('gk_set');
+    expect(idleClipFor(gk, at(30))).toBeNull();
+    expect(idleClipFor(gk, at(30), 'gk_set')).toBe('gk_set');
+    expect(idleClipFor(gk, at(40), 'gk_set')).toBeNull();
   });
 });
 
