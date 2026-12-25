@@ -36,6 +36,7 @@ Trước khi deploy: mọi mục ở đây phải "Xong" hoặc người dùng g
 | F22 | Hai chân xuyên nhau ở động tác nhóm 2; áo lún vào khe mông | Code xong 25/12, chờ người dùng xem | `verify_legs` trong `build_match_actions.py` | |
 | F23 | Cầu thủ nháy lúc giao bóng | Code xong 26/12, chờ người dùng xem | `playerModel.test.ts` (không nháy lúc xuất phát), `pnpm motion` | |
 | F24 | Bàn tay cứng, thủ môn ôm bóng gãy cổ tay; làm lại cú cứa lòng (24) | Code xong 26/12, chờ người dùng xem | `verify_hands` trong `build_match_actions.py` | |
+| F25 | Cầu thủ ốm quá, tay nhìn kì | Code xong 26/12, chờ người dùng xem | `build_muscle.py` | |
 
 ---
 
@@ -295,3 +296,9 @@ Trước khi deploy: mọi mục ở đây phải "Xong" hoặc người dùng g
 2. Thủ môn: xoè tay chữ W trước khi chạm 6 khung, ôm sát mặt bóng lúc chạm; cổ tay không gập quá 65° ở mọi clip. Ném biên có cú vẩy cổ tay 35°.
 3. Cứa lòng 38 khung, 6 pha: vào bóng chếch 42–48°, chân trụ cách bóng 25–28 cm, thân nghiêng 28–35° về chân trụ, háng mở, miết quanh bóng khung 20–21, chân vắt chéo cao, chân trụ nhón xoay 25–35°; bóng bay cong và cắm.
 4. Clip trong trận dựng lại từ cùng Action; FPS không giảm.
+
+## F25. Cầu thủ đô hơn (người dùng báo 26/12)
+
+**Hiện tại:** thân mảnh, bắp tay và cẳng tay nhỏ nên bàn tay trông to quá khổ. **Mong muốn:** dáng cầu thủ săn chắc, đô hơn một chút, không phải dáng lực sĩ.
+
+**TCCN:** vai, ngực, lưng xô, tay, đùi, bắp chân dày hơn, eo gần như giữ nguyên; chiều cao, khung xương và số tam giác không đổi; tay không lún vào thân ở các động tác chạy, sút; dáng to con (`build_heavy`) vẫn khác dáng thường; số áo sau lưng vẫn nằm sát áo.
