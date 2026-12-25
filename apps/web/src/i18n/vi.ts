@@ -541,6 +541,7 @@ export const vi = {
   'squad.playEasy': 'Đá với máy – Dễ',
   'squad.playEasyArrow': 'Đá với máy – Dễ →',
   'squad.pitchAria': 'Sân',
+  'squad.inspectAria': 'Xem chi tiết thẻ {name}',
   'squad.needStarters': 'Cần đủ {count} người, có 1 GK, để vào trận.',
   'squad.warn.missing_gk': 'Chưa có thủ môn',
   'squad.warn.gk_not_keeper': 'Ô GK phải là thẻ thủ môn',

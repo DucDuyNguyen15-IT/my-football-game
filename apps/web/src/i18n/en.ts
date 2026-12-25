@@ -543,6 +543,7 @@ export const en: Record<TranslationKey, string> = {
   'squad.playEasy': 'Play vs AI – Easy',
   'squad.playEasyArrow': 'Play vs AI – Easy →',
   'squad.pitchAria': 'Pitch',
+  'squad.inspectAria': 'View card details for {name}',
   'squad.needStarters': 'Need {count} starters including 1 GK to enter a match.',
   'squad.warn.missing_gk': 'Missing goalkeeper',
   'squad.warn.gk_not_keeper': 'GK slot must be a Goalkeeper card',

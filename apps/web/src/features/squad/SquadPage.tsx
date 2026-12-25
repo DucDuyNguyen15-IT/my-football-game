@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useBlocker, useNavigate, useSearchParams, type Blocker } from 'react-router';
 import {
   DndContext,
@@ -28,10 +28,10 @@ import {
 import { MAX_SUBS } from '@pitch/sim';
 import { useCardCatalog } from '../../api/cards';
 import { ApiClientError } from '../../api/client';
-import { usePlayerCards } from '../../api/player-cards';
+import { useEconomy, usePlayerCards } from '../../api/player-cards';
 import { useSaveSquad, useSquad } from '../../api/squad';
+import { CardDetail } from '../../components/card/CardDetail';
 import { CardView } from '../../components/card/CardView';
-import { ChalkPitch } from '../../components/ChalkPitch';
 import { CountUp } from '../../components/CountUp';
 import { positionName } from '../../components/card/rarity';
 import {
@@ -43,13 +43,13 @@ import {
 } from '../../i18n/i18n';
 import { useI18n } from '../../i18n/I18nContext';
 import { OnboardingFlowBanner } from '../onboarding/OnboardingFlowBanner';
+import { LineupPitch, SlotCell, WarnIcon } from './Lineup';
 import {
   autoFillSquad,
   changeFormation,
   clearSlot,
   placeCard,
   sameSquad,
-  slotLayout,
   slotOf,
   swapSlots,
   type SlotMap,
@@ -145,21 +145,6 @@ interface Notice {
   body?: string;
 }
 
-const WarnIcon = () => (
-  <svg
-    width="16"
-    height="16"
-    viewBox="0 0 16 16"
-    fill="none"
-    stroke="currentColor"
-    strokeWidth="1.6"
-    aria-hidden="true"
-  >
-    <path d="M8 2l6.5 12h-13z" />
-    <path d="M8 7v3M8 12v.5" />
-  </svg>
-);
-
 /** Số ô (kể cả sơ đồ) khác giữa bản nháp và bản đã lưu. */
 function changeCount(a: Draft, b: Draft): number {
   let n = a.formation === b.formation ? 0 : 1;
@@ -178,6 +163,19 @@ function SquadEditor({ saved, items }: { saved: Squad; items: ReadonlyMap<string
   }));
   const [selected, setSelected] = useState<SquadSlot | null>(null);
   const [dragging, setDragging] = useState<string | null>(null);
+  // Kính lúp (F9): `peek` là ô đang hiện nút, `inspect` là thẻ đang mở chi tiết.
+  const [peek, setPeek] = useState<SquadSlot | null>(null);
+  const [inspect, setInspect] = useState<string | null>(null);
+  const maxLevel = useEconomy().data?.upgrade.maxLevel;
+  // Bấm ra ngoài các ô cầu thủ thì ẩn kính lúp (không đụng ô đang chọn).
+  useEffect(() => {
+    if (!peek) return;
+    const hide = (e: PointerEvent) => {
+      if (!(e.target as Element).closest('.sq-slot, .sq-detail')) setPeek(null);
+    };
+    document.addEventListener('pointerdown', hide);
+    return () => document.removeEventListener('pointerdown', hide);
+  }, [peek]);
   const [notice, setNotice] = useState<Notice | null>(null);
   // Thông báo thành công nổi ở góc nên tự tắt; cảnh báo/lỗi giữ đến thao tác kế.
   useEffect(() => {
@@ -220,7 +218,6 @@ function SquadEditor({ saved, items }: { saved: Squad; items: ReadonlyMap<string
       : filter === 'other'
         ? pool.filter((it) => it.card.position !== selectedRole)
         : pool;
-  const layout = slotLayout(draft.formation);
   const benchUsed = BENCH_SLOTS.filter((s) => draft.slots[s]).length;
   const selectedItem = selected ? itemAt(selected) : undefined;
 
@@ -256,11 +253,13 @@ function SquadEditor({ saved, items }: { saved: Squad; items: ReadonlyMap<string
   }
 
   function clickSlot(slot: SquadSlot) {
+    setPeek(null);
     if (selected === slot) return setSelected(null);
     if (selected && (draft.slots[slot] || draft.slots[selected])) {
       update(swapSlots(draft.slots, selected, slot));
       return setSelected(null);
     }
+    setPeek(slot);
     setSelected(slot);
     setFilter('role');
   }
@@ -385,28 +384,69 @@ function SquadEditor({ saved, items }: { saved: Squad; items: ReadonlyMap<string
     });
   }
 
-  const slotProps = (slot: SquadSlot) => ({
-    slot,
-    role: slotRole(draft.formation, slot),
-    item: itemAt(slot),
-    stats: evaluation.effective[slot],
-    selected: selected === slot,
-    warn: misplaced.has(slot),
-    onClick: () => clickSlot(slot),
-  });
+  const slotProps = (slot: SquadSlot) => {
+    const role = slotRole(draft.formation, slot);
+    const item = itemAt(slot);
+    const warn = misplaced.has(slot);
+    return {
+      slot,
+      role,
+      dragId: item && cardDragId(item.pc.id),
+      label: t('squad.slotAria', {
+        slot,
+        rolePart: role ? ` (${positionName(role, locale)})` : t('squad.slotRoleBench'),
+        cardPart: item ? `: ${item.card.name}` : t('squad.slotEmpty'),
+        warnPart: warn ? t('squad.slotWarn') : '',
+      }),
+      selected: selected === slot,
+      warn,
+      onClick: () => clickSlot(slot),
+      children: item && (
+        <CardView
+          card={item.card}
+          size="sm"
+          level={item.pc.level}
+          stats={evaluation.effective[slot]}
+          selected={selected === slot}
+        />
+      ),
+      extra: item && peek === slot && (
+        <button
+          type="button"
+          className="sq-slot__zoom"
+          aria-label={t('squad.inspectAria', { name: item.card.name })}
+          aria-haspopup="dialog"
+          onClick={() => setInspect(item.pc.id)}
+          onKeyDown={(e) => {
+            // Kính lúp sắp ẩn: trả focus về thẻ trước khi Esc bỏ chọn.
+            if (e.key === 'Escape') {
+              (e.currentTarget.parentElement?.firstElementChild as HTMLElement | null)?.focus();
+            }
+          }}
+        >
+          <ZoomIcon />
+        </button>
+      ),
+    };
+  };
 
   return (
     <DndContext
       sensors={sensors}
       collisionDetection={pointerWithin}
-      onDragStart={(e) => setDragging(String(e.active.id).replace(/^card:/, ''))}
+      onDragStart={(e) => {
+        setDragging(String(e.active.id).replace(/^card:/, ''));
+        setPeek(null);
+      }}
       onDragEnd={onDragEnd}
       onDragCancel={() => setDragging(null)}
     >
       <div
         className="sq"
         onKeyDown={(e) => {
-          if (e.key === 'Escape') setSelected(null);
+          if (e.key !== 'Escape') return;
+          setSelected(null);
+          setPeek(null);
         }}
       >
         {isOnboarding && (
@@ -484,26 +524,16 @@ function SquadEditor({ saved, items }: { saved: Squad; items: ReadonlyMap<string
         </header>
 
         <div className="sq__body">
-          <section className="sq__pitch-wrap" aria-label={t('squad.pitchAria')}>
-            <ChalkPitch />
-            <ul className="sq__pitch">
-              {STARTER_SLOTS.map((slot) => (
-                <SlotCell
-                  key={slot}
-                  {...slotProps(slot)}
-                  style={{ left: `${layout[slot].x}%`, top: `${layout[slot].y}%` }}
-                />
-              ))}
-            </ul>
-          </section>
+          <LineupPitch formation={draft.formation} label={t('squad.pitchAria')}>
+            {(slot, style) => <SlotCell key={slot} {...slotProps(slot)} style={style} />}
+          </LineupPitch>
 
           <div className="sq__side">
             {missing.length > 0 && (
               <div className="banner banner--danger" role="alert">
                 <WarnIcon />
                 <span>
-                  <b>{missingText}.</b>{' '}
-                  {t('squad.needStarters', { count: STARTER_SLOTS.length })}
+                  <b>{missingText}.</b> {t('squad.needStarters', { count: STARTER_SLOTS.length })}
                 </span>
               </div>
             )}
@@ -584,9 +614,7 @@ function SquadEditor({ saved, items }: { saved: Squad; items: ReadonlyMap<string
               }
             />
             <p className="muted sq__hint">
-              {selected
-                ? t('squad.hintSelected', { slot: selected })
-                : t('squad.hintIdle')}
+              {selected ? t('squad.hintSelected', { slot: selected }) : t('squad.hintIdle')}
             </p>
           </div>
         </div>
@@ -594,6 +622,14 @@ function SquadEditor({ saved, items }: { saved: Squad; items: ReadonlyMap<string
       <DragOverlay>
         {dragItem && <CardView card={dragItem.card} size="sm" level={dragItem.pc.level} />}
       </DragOverlay>
+      {/* Ngoài `.sq`: Esc đóng hộp thoại không lan tới chỗ bỏ chọn ô. */}
+      {inspect && maxLevel !== undefined && items.has(inspect) && (
+        <CardDetailDialog
+          item={items.get(inspect)!}
+          maxLevel={maxLevel}
+          onClose={() => setInspect(null)}
+        />
+      )}
       {blocker.state === 'blocked' && (
         <LeaveDialog
           changes={changeCount(draft, { formation: saved.formation, slots: saved.slots })}
@@ -605,6 +641,49 @@ function SquadEditor({ saved, items }: { saved: Squad; items: ReadonlyMap<string
         />
       )}
     </DndContext>
+  );
+}
+
+const ZoomIcon = () => (
+  <svg
+    width="16"
+    height="16"
+    viewBox="0 0 16 16"
+    fill="none"
+    stroke="currentColor"
+    strokeWidth="1.8"
+    aria-hidden="true"
+  >
+    <circle cx="7" cy="7" r="4.5" />
+    <path d="M10.5 10.5L14 14" />
+  </svg>
+);
+
+/** Chi tiết thẻ (cùng nội dung Kho thẻ, không có ép / bán) trong hộp thoại; Esc đóng, trả focus. */
+function CardDetailDialog({
+  item,
+  maxLevel,
+  onClose,
+}: {
+  item: Item;
+  maxLevel: number;
+  onClose: () => void;
+}) {
+  const { t } = useI18n();
+  const ref = useRef<HTMLDialogElement>(null);
+  useEffect(() => {
+    const d = ref.current;
+    if (d && !d.open) d.showModal();
+  }, []);
+  return (
+    <dialog
+      ref={ref}
+      className="dialog sq-detail"
+      aria-label={t('coll.detailAria')}
+      onClose={onClose}
+    >
+      <CardDetail item={item} maxLevel={maxLevel} onClose={() => ref.current?.close()} />
+    </dialog>
   );
 }
 
@@ -641,86 +720,6 @@ function MispositionBanner({
         {t('squad.misposFix', { roleName: positionName(role, locale).toLowerCase() })}
       </span>
     </div>
-  );
-}
-
-interface SlotCellProps {
-  slot: SquadSlot;
-  role: SquadMember['position'] | undefined;
-  item: Item | undefined;
-  stats: PlayerStats | undefined;
-  selected: boolean;
-  warn: boolean;
-  bench?: boolean;
-  style?: CSSProperties;
-  onClick: () => void;
-}
-
-function SlotCell({
-  slot,
-  role,
-  item,
-  stats,
-  selected,
-  warn,
-  bench,
-  style,
-  onClick,
-}: SlotCellProps) {
-  const { locale, t } = useI18n();
-  const drop = useDroppable({ id: `slot:${slot}` });
-  const drag = useDraggable({ id: cardDragId(item?.pc.id ?? `empty-${slot}`), disabled: !item });
-  const label = t('squad.slotAria', {
-    slot,
-    rolePart: role ? ` (${positionName(role, locale)})` : t('squad.slotRoleBench'),
-    cardPart: item ? `: ${item.card.name}` : t('squad.slotEmpty'),
-    warnPart: warn ? t('squad.slotWarn') : '',
-  });
-  return (
-    <li
-      className={`slot sq-slot${selected ? ' is-selected' : ''}${warn ? ' is-wrong' : ''}${
-        drop.isOver ? ' is-over' : ''
-      }${drag.isDragging ? ' is-dragging' : ''}`}
-      style={style}
-    >
-      <button
-        ref={(el) => {
-          // Droppable gắn vào nút, không vào <li>: dnd-kit đo ô bỏ qua `transform` của chính nó.
-          drop.setNodeRef(el);
-          drag.setNodeRef(el);
-        }}
-        type="button"
-        className="sq-slot__btn"
-        aria-pressed={selected}
-        aria-label={label}
-        onClick={onClick}
-        {...drag.listeners}
-      >
-        {item ? (
-          <CardView
-            card={item.card}
-            size="sm"
-            level={item.pc.level}
-            stats={stats}
-            selected={selected}
-          />
-        ) : (
-          <span className={`slot__empty${selected ? ' is-selected' : ''}`}>
-            {bench ? '+' : role}
-          </span>
-        )}
-      </button>
-      {!bench &&
-        (warn ? (
-          <span className="slot__penalty" aria-hidden="true">
-            <WarnIcon /> {role} −15%
-          </span>
-        ) : (
-          <span className="slot__role" aria-hidden="true">
-            {role}
-          </span>
-        ))}
-    </li>
   );
 }
 
@@ -793,9 +792,7 @@ function PoolPanel({
       )}
       {items.length === 0 ? (
         <p className="muted">
-          {role && filter === 'role'
-            ? t('squad.poolEmptyRole', { role })
-            : t('squad.poolEmptyAll')}
+          {role && filter === 'role' ? t('squad.poolEmptyRole', { role }) : t('squad.poolEmptyAll')}
         </p>
       ) : (
         <ul className="sq__pool-grid">
