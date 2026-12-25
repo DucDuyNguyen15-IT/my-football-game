@@ -315,19 +315,33 @@ export function backPlateGeometry(scene: THREE.Object3D, build: number): THREE.B
   const spine = scene.getObjectByName('mixamorigSpine2');
   if (!spine) return geo;
   scene.updateMatrixWorld(true);
-  const body: THREE.SkinnedMesh[] = [];
+  const v = new THREE.Vector3();
+  // Tính đỉnh theo xương + dáng một lần rồi bắn tia vào lưới tĩnh: raycast thẳng SkinnedMesh tính lại
+  // xương cho từng tam giác ở từng tia, treo trang ~0,7 s mỗi dáng lúc vào trận.
+  const body: THREE.Mesh[] = [];
   scene.traverse((o) => {
     if (!(o instanceof THREE.SkinnedMesh) || /^(hair|beard)_/.test(o.name)) return;
     const i = o.morphTargetDictionary?.build_heavy;
     if (i !== undefined) o.morphTargetInfluences![i] = build;
     o.skeleton.update();
-    o.computeBoundingSphere(); // raycast dùng khung bao: tính lại theo dáng
-    body.push(o);
+    const src = o.geometry.getAttribute('position');
+    const baked = new THREE.BufferAttribute(new Float32Array(src.count * 3), 3);
+    for (let k = 0; k < src.count; k++) {
+      o.getVertexPosition(k, v);
+      baked.setXYZ(k, v.x, v.y, v.z);
+    }
+    // Trả model gốc về dáng thường (bản sao chép cả influence).
+    if (i !== undefined) o.morphTargetInfluences![i] = 0;
+    const mesh = new THREE.Mesh(
+      new THREE.BufferGeometry().setAttribute('position', baked).setIndex(o.geometry.index),
+      o.material,
+    );
+    mesh.matrixWorld.copy(o.matrixWorld);
+    body.push(mesh);
   });
   const pos = geo.getAttribute('position') as THREE.BufferAttribute;
   const dir = new THREE.Vector3(0, 0, 1).transformDirection(spine.matrixWorld);
   const ray = new THREE.Raycaster();
-  const v = new THREE.Vector3();
   const depth = Array.from({ length: pos.count }, (_, i) => {
     ray.set(spine.localToWorld(v.set(pos.getX(i), pos.getY(i), -60)), dir);
     const hit = ray.intersectObjects(body, false)[0];
@@ -336,12 +350,6 @@ export function backPlateGeometry(scene: THREE.Object3D, build: number): THREE.B
   const hits = depth.filter((z) => z !== null).sort((a, b) => a - b);
   const median = hits[Math.floor(hits.length / 2)] ?? -16;
   depth.forEach((z, i) => pos.setZ(i, z ?? median));
-  // Trả model gốc về dáng thường (bản sao chép cả influence).
-  for (const o of body) {
-    const i = o.morphTargetDictionary?.build_heavy;
-    if (i !== undefined) o.morphTargetInfluences![i] = 0;
-    o.computeBoundingSphere(); // raycast dùng khung bao: tính lại theo dáng
-  }
   return geo;
 }
 
