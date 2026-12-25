@@ -55,11 +55,12 @@ import {
 import { formatFrameSummary, FrameStats, perfEnabled } from '../render/perf';
 import { t } from '../../i18n/i18n';
 import {
-  REPLAY_AFTER_TICKS,
+  REPLAY_START_TICKS,
   ReplayBuffer,
   advanceReplay,
   replayCamera,
   replayFrame,
+  replayFrames,
   startReplay,
   type Replay,
 } from '../render/replay';
@@ -534,6 +535,7 @@ export class MatchRenderer {
   private playAnim(e: AnimEvent): void {
     const m = this.models.get(e.playerId);
     if (e.clip === 'first_touch') m?.receive(e.foot, e.z);
+    else if (e.clip === 'celebrate') m?.celebrate();
     else m?.trigger(e.clip);
   }
 
@@ -955,8 +957,7 @@ export class MatchRenderer {
   /** Bắt đầu phát lại quay chậm: khép stinger "XEM LẠI", khi che kín (`onCovered`) mới mở cảnh replay. */
   private beginReplay(): void {
     this.replayAt = null;
-    const frames = this.history.frames();
-    const prepared = startReplay(frames, this.goalSide);
+    const prepared = startReplay(replayFrames(this.history.frames()), this.goalSide);
     this.replayCam = null;
     this.skipReplay = false;
     this.accumulator = 0;
@@ -1105,13 +1106,13 @@ export class MatchRenderer {
   /**
    * Bàn thắng vừa được ghi (tick này): sim bắt đầu quãng dừng `GOAL_PAUSE_TICKS` (bóng rung lưới, cầu
    * thủ chậm dần tại chỗ) rồi mới xếp giao bóng — stinger giao bóng tự bật lúc đó (`detectTransition`).
-   * Phát lại bắt đầu sau `REPLAY_AFTER_TICKS`, giữa quãng dừng. Luân lưu không phát lại.
+   * Phát lại bắt đầu sau `REPLAY_START_TICKS`, gần hết quãng dừng (đã thấy người ghi bàn ăn mừng). Luân lưu không phát lại.
    */
   private onGoal(): void {
     this.endCutHold();
     this.goalFx(this.prev, this.curr);
     if (this.q.replay && this.curr.phase !== 'shootout') {
-      this.replayAt = this.curr.tick + REPLAY_AFTER_TICKS;
+      this.replayAt = this.curr.tick + REPLAY_START_TICKS;
     }
   }
 

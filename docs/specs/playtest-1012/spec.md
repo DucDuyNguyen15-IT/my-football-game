@@ -28,7 +28,7 @@ Trước khi deploy: mọi mục ở đây phải "Xong" hoặc người dùng g
 | F14 | AI tạt cột gần / cột xa / tạt sệt | Code xong, chờ người dùng xem | `player.test.ts` (tạt từ cánh) | |
 | F15 | Bình luận viên: chữ + giọng đọc TTS | Chưa làm | | |
 | F16 | Lưu highlight và chọn góc camera khi phát lại | Chưa làm | | |
-| F17 | Ăn mừng bàn thắng theo thẻ cầu thủ | Chưa làm | | |
+| F17 | Ăn mừng bàn thắng theo thẻ cầu thủ | Code xong 25/12 (5 kiểu, GAMEPLAY-NOTES mục 30), chờ người dùng xem | `animation.test.ts`, `playerModel.test.ts`, `replay.test.ts` | |
 | F18 | Tuỳ chọn tốc độ trận | Chưa làm | | |
 
 ---

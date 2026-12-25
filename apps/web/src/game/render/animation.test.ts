@@ -11,7 +11,9 @@ import {
   RUN_MIN_SPEED,
   SPRINT_LEAN_MIN_SPEED,
   WALK_MAX_SPEED,
+  CELEBRATE_CLIPS,
   animationEvents,
+  celebrateClipFor,
   diveClip,
   heldBall,
   locomotionFor,
@@ -514,5 +516,39 @@ describe('animationEvents', () => {
   it('không có gì xảy ra → không có sự kiện', () => {
     const s = withPlayer(base(), ME, { vel: v(2, 0) });
     expect(animationEvents(s, { ...s, tick: s.tick + 1 })).toEqual([]);
+  });
+});
+
+describe('ăn mừng bàn thắng (F17)', () => {
+  const scored = (ownGoal: boolean, scorerId: string | null = 'home-P3') => {
+    const prev = base();
+    const goal = {
+      team: 'home',
+      scorerId,
+      assistId: null,
+      ownGoal,
+      tick: 1,
+      minute: 1,
+      addedMinute: 0,
+    };
+    const curr = { ...prev, tick: 1, stats: { ...prev.stats, goals: [goal] } } as MatchState;
+    return animationEvents(prev, curr).filter((e) => e.clip === 'celebrate');
+  };
+
+  it('người ghi bàn ăn mừng đúng một lần; phản lưới hoặc không rõ người ghi thì không', () => {
+    expect(scored(false)).toEqual([{ playerId: 'home-P3', clip: 'celebrate' }]);
+    expect(scored(true)).toEqual([]);
+    expect(scored(false, null)).toEqual([]);
+    const s = base();
+    expect(animationEvents(s, { ...s, tick: 1 }).some((e) => e.clip === 'celebrate')).toBe(false);
+  });
+
+  it('cùng thẻ → cùng kiểu; nhiều thẻ thì ra đủ mọi kiểu; thiếu clip thì chọn trong số còn lại', () => {
+    const all = () => true;
+    expect(celebrateClipFor('seed-a', all)).toBe(celebrateClipFor('seed-a', all));
+    const seen = new Set(Array.from({ length: 200 }, (_, i) => celebrateClipFor(`seed-${i}`, all)));
+    expect([...seen].sort()).toEqual([...CELEBRATE_CLIPS].sort());
+    expect(celebrateClipFor('seed-a', (c) => c === 'celebrate_sky')).toBe('celebrate_sky');
+    expect(celebrateClipFor('seed-a', () => false)).toBeNull();
   });
 });

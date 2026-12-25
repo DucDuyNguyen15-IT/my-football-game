@@ -16,6 +16,16 @@ import {
   type PlayerState,
 } from '@pitch/sim';
 
+/** Kiểu ăn mừng bàn thắng (F17): `rally` là clip Mixamo, còn lại dựng ở `build_celebrations.py`. */
+export const CELEBRATE_CLIPS = [
+  'celebrate_slide',
+  'celebrate_jump',
+  'celebrate_sky',
+  'celebrate_bow',
+  'celebrate_rally',
+] as const;
+export type CelebrateClip = (typeof CELEBRATE_CLIPS)[number];
+
 export type ClipName =
   | 'idle'
   | 'walk'
@@ -73,6 +83,7 @@ export type ClipName =
   | 'stall_alt'
   | 'knee_trap'
   | 'knee_trap_alt'
+  | CelebrateClip
   | `${FootedClip}_l`;
 
 /**
@@ -170,9 +181,22 @@ const leftOf = (f: { x: number; y: number }) => ({ x: f.y, y: -f.x });
  * hiển thị nên không đụng sim; không dùng ngẫu nhiên để hai máy PvP và các lần xem lại giống nhau.
  */
 export function runStyleFor(id: string): 'run' | 'run_alt' {
+  return hashId(id) & 1 ? 'run_alt' : 'run';
+}
+
+function hashId(id: string): number {
   let h = 2166136261;
   for (let i = 0; i < id.length; i++) h = Math.imul(h ^ id.charCodeAt(i), 16777619) >>> 0;
-  return (h >>> 8) & 1 ? 'run_alt' : 'run';
+  return h >>> 8;
+}
+
+/** Kiểu ăn mừng của thẻ (theo `avatar_seed`), chọn trong các clip model có; null nếu không có clip nào. */
+export function celebrateClipFor(
+  seed: string,
+  has: (clip: CelebrateClip) => boolean,
+): CelebrateClip | null {
+  const clips = CELEBRATE_CLIPS.filter(has);
+  return clips[hashId(seed) % clips.length] ?? null;
 }
 
 /** Đổi hướng gấp từ chừng này (rad) mới phát clip quay; từ `TURN_180_MIN` trở lên là quay đầu 180°. */
@@ -335,7 +359,13 @@ export interface ReceiveEvent {
   z: number;
 }
 
-export type AnimEvent = ClipEvent | ReceiveEvent;
+/** Người ghi bàn ăn mừng; kiểu do model chọn theo thẻ (`celebrateClipFor`). */
+interface CelebrateEvent {
+  playerId: string;
+  clip: 'celebrate';
+}
+
+export type AnimEvent = ClipEvent | ReceiveEvent | CelebrateEvent;
 
 /** Clip chạm bóng của người vừa rời bóng (`kicker`), theo loại tình huống và chân đá (như sim chọn). */
 function kickClip(prev: MatchState, curr: MatchState, kicker: string): ClipName {
@@ -451,6 +481,17 @@ export function animationEvents(prev: MatchState, curr: MatchState): AnimEvent[]
     if (gk && b.z > MISS_MIN_Z && Math.hypot(b.pos.x - gk.pos.x, b.pos.y - gk.pos.y) < MISS_REACH) {
       events.push({ playerId: gk.id, clip: 'gk_miss' });
     }
+  }
+
+  // Bàn thắng: người ghi bàn ăn mừng trong quãng dừng (phản lưới thì không). Đặt sau clip sút để đè lên.
+  const goal = curr.stats.goals.at(-1);
+  if (
+    goal &&
+    curr.stats.goals.length > prev.stats.goals.length &&
+    !goal.ownGoal &&
+    goal.scorerId !== null
+  ) {
+    events.push({ playerId: goal.scorerId, clip: 'celebrate' });
   }
 
   // Thủ môn đẩy bóng ra: sim khoá thủ môn, xoá cú sút và đổi hướng/giảm tốc bóng (bị sút qua người

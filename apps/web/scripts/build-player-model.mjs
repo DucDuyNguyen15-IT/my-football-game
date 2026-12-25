@@ -32,6 +32,7 @@ const PACK = join(SRC, 'soccer-pack');
 const OUT = join(root, 'apps', 'web', 'public', 'models', 'player.glb');
 /** Lưới cầu thủ dựng bằng Blender (F8, `assets-src/player-mesh/build_*.py`); thiếu thì dùng lưới Y Bot. */
 const MESH_SRC = join(root, 'assets-src', 'player-mesh', 'player-mesh.glb');
+const CELEBRATIONS = join(root, 'assets-src', 'player-mesh', 'celebrations.json');
 /**
  * Slot vật liệu trong Blender → số vùng tô màu (`REGION` ở `src/game/render/kit.ts`; 6 = mắt, màu cố
  * định ở `playerModel.ts`). Ghi vào thuộc tính `aRegion` (= vùng + 1; 0 = không có, web đoán theo độ
@@ -188,6 +189,7 @@ const OPTIONAL_CLIPS = {
   stall_alt: ['stall soccerball (2)'],
   knee_trap: ['kneeing soccerball'],
   knee_trap_alt: ['kneeing soccerball (2)'],
+  celebrate_rally: ['rallying'],
 };
 
 /**
@@ -255,7 +257,7 @@ function loadFbx(path) {
   return loader.parse(buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength), '');
 }
 
-/** Ngón tay không nhìn thấy từ camera truyền hình: bỏ track để file nhẹ. */
+/** Ngón tay gần như không thấy từ camera truyền hình: bỏ track để file nhẹ (bàn tay khép hờ, `fingerCurl`). */
 const FINGER = /(Thumb|Index|Middle|Ring|Pinky)\d/;
 
 /** Tốc độ ngang (m/s) của hông trong clip — Mixamo dùng cm. */
@@ -381,7 +383,8 @@ const clipSpeeds = {};
 function addClip(name, path) {
   const clip = loadFbx(path).animations[0];
   clip.name = name;
-  clip.tracks = clip.tracks.filter((t) => !FINGER.test(t.name));
+  // Ăn mừng quay gần: giữ ngón tay của clip gốc.
+  if (!name.startsWith('celebrate')) clip.tracks = clip.tracks.filter((t) => !FINGER.test(t.name));
   if (LOCOMOTION.has(name)) {
     const speed = strideSpeed(clip);
     if (speed > 0.3) clipSpeeds[name] = Number(speed.toFixed(2));
@@ -419,8 +422,82 @@ for (const [name, from] of Object.entries(MIRRORED)) {
   else console.warn(`Bỏ qua clip "${name}": thiếu clip gốc "${from}"`);
 }
 
+/**
+ * Gập ngón tay: góc (độ) của ba đốt khi nắm đấm. Clip Mixamo bỏ track ngón (`FINGER`) nên bàn tay sẽ
+ * xoè như chữ T ở mọi động tác; đặt tư thế gốc của ngón là hơi khép (`RELAXED`), clip nào cần thì ghi đè.
+ */
+const FIST = { Index: [75, 95, 60], Middle: [80, 95, 60], Ring: [82, 95, 60], Pinky: [85, 95, 60] };
+const FIST_THUMB = [25, 40, 50];
+const RELAXED = { Index: 0.2, Middle: 0.27, Ring: 0.33, Pinky: 0.38, Thumb: 0.3 };
+/** Góc cục bộ của đốt ngón khi nắm `amount` (0–1). Khung xương phải đang ở tư thế nghỉ (chữ T, lòng tay úp). */
+function fingerCurl(bone, amount) {
+  const [, side, finger, joint] = /(Left|Right)Hand(Thumb|Index|Middle|Ring|Pinky)([123])$/.exec(
+    bone.name,
+  );
+  const s = side === 'Left' ? 1 : -1;
+  const thumb = finger === 'Thumb';
+  // Ngón dài gập quanh trục trước-sau xuống lòng tay; ngón cái khép ngang trước các ngón.
+  const axis = thumb ? new THREE.Vector3(0.35, s, 0).normalize() : new THREE.Vector3(0, 0, -s);
+  const deg = (thumb ? FIST_THUMB : FIST[finger])[joint - 1] * amount;
+  const q = new THREE.Quaternion().setFromAxisAngle(axis, THREE.MathUtils.degToRad(deg));
+  const parentRest = bone.parent.getWorldQuaternion(new THREE.Quaternion()).invert();
+  return parentRest.multiply(q).multiply(bone.getWorldQuaternion(new THREE.Quaternion()));
+}
+const fingers = [];
+character.traverse(
+  (o) => o.isBone && /Hand(Thumb|Index|Middle|Ring|Pinky)[123]$/.test(o.name) && fingers.push(o),
+);
+
+/**
+ * Clip ăn mừng dựng trong Blender (F17, `build_celebrations.py`): file ghi góc xoay **thế giới** của
+ * từng xương so với tư thế nghỉ → đổi sang góc cục bộ của khung xương FBX (đang ở tư thế nghỉ).
+ */
+function addCelebrations(path) {
+  character.updateMatrixWorld(true);
+  const world = (o) => o.getWorldQuaternion(new THREE.Quaternion());
+  const delta = new THREE.Quaternion();
+  const local = new THREE.Quaternion();
+  for (const [name, { fps, frames, hips, bones, curl }] of Object.entries(
+    JSON.parse(readFileSync(path, 'utf8')),
+  )) {
+    const times = Array.from({ length: frames }, (_, i) => i / fps);
+    const tracks = Object.entries(bones).map(([bone, d]) => {
+      const node = character.getObjectByName(`mixamorig${bone}`);
+      const parent = bones[node.parent.name.replace('mixamorig', '')];
+      const rest = world(node);
+      const parentRest = world(node.parent).invert();
+      const v = [];
+      for (let i = 0; i < d.length; i += 4) {
+        // cục bộ = nghỉ(cha)⁻¹ · Δ(cha)⁻¹ · Δ · nghỉ
+        local.copy(parentRest);
+        if (parent) local.multiply(delta.fromArray(parent, i).invert());
+        local.multiply(delta.fromArray(d, i)).multiply(rest).toArray(v, i);
+      }
+      return new THREE.QuaternionKeyframeTrack(`${node.name}.quaternion`, times, v);
+    });
+    for (const f of fingers) {
+      const c = curl[f.name.includes('Left') ? 'Left' : 'Right'];
+      const v = times.flatMap((_, i) =>
+        fingerCurl(f, c[i * 2 + Number(f.name.includes('Index'))]).toArray(),
+      );
+      tracks.push(new THREE.QuaternionKeyframeTrack(`${f.name}.quaternion`, times, v));
+    }
+    const root = character.getObjectByName('mixamorigHips');
+    const pos = hips.map((m, i) => root.position.getComponent(i % 3) + m * 100);
+    tracks.push(new THREE.VectorKeyframeTrack(`${root.name}.position`, times, pos));
+    clips.push(new THREE.AnimationClip(name, times.at(-1), tracks));
+  }
+}
+if (existsSync(CELEBRATIONS)) addCelebrations(CELEBRATIONS);
+else console.warn(`Không có ${CELEBRATIONS}: bỏ các dáng ăn mừng dựng bằng Blender.`);
+
 if (existsSync(MESH_SRC)) await useBlenderMesh(character);
 else console.warn(`Không có ${MESH_SRC}: dùng lưới Y Bot.`);
+
+// Sau khi bind lưới: khép hờ bàn tay cho mọi clip không có track ngón.
+character.updateMatrixWorld(true);
+const relaxed = fingers.map((f) => fingerCurl(f, RELAXED[/Hand([A-Z][a-z]+)/.exec(f.name)[1]]));
+fingers.forEach((f, i) => f.quaternion.copy(relaxed[i]));
 
 // Mixamo dùng cm; bọc ngoài một nhóm thu nhỏ 0,01 để model cao ~1,8 m.
 const scene = new THREE.Group();

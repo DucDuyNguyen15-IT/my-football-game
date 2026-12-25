@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  GOAL_PAUSE_TICKS,
   HALF_LENGTH,
   cpuEasyTeam,
   createMatch,
@@ -8,11 +9,15 @@ import {
 } from '@pitch/sim';
 import {
   REPLAY_AFTER_TICKS,
+  REPLAY_BEFORE_TICKS,
+  REPLAY_START_TICKS,
+  REPLAY_TICKS,
   REPLAY_SPEED,
   ReplayBuffer,
   advanceReplay,
   replayCamera,
   replayFrame,
+  replayFrames,
   startReplay,
 } from './replay';
 
@@ -60,6 +65,20 @@ describe('replay', () => {
     }
     expect(r.done).toBe(true);
     expect(hits).toBe(1);
+  });
+});
+
+describe('chờ ăn mừng rồi mới phát lại (F17)', () => {
+  it('bắt đầu trong quãng dừng; đoạn phát lại vẫn quanh bàn thắng, không kéo dài phần ăn mừng', () => {
+    expect(REPLAY_START_TICKS).toBeLessThan(GOAL_PAUSE_TICKS);
+    const buffer = new ReplayBuffer();
+    const goalTick = 1000;
+    for (let t = 1; t <= goalTick + REPLAY_START_TICKS; t++) buffer.push(at(t));
+    const frames = replayFrames(buffer.frames());
+    expect(frames).toHaveLength(REPLAY_TICKS - (REPLAY_START_TICKS - REPLAY_AFTER_TICKS));
+    expect(frames.at(-1)!.tick).toBe(goalTick + REPLAY_AFTER_TICKS);
+    expect(frames[0]!.tick).toBe(goalTick - REPLAY_BEFORE_TICKS + 1);
+    expect(frames[startReplay(frames, 1).goalIndex]!.tick).toBe(goalTick);
   });
 });
 

@@ -346,7 +346,7 @@ Mỗi lượt cầm bóng có một roll tất định (hash của `ownerSinceTi
 
 **Code:** `packages/sim/src/match.ts` (`enterPause`, `stepPause`, nhánh `deadPause` trong `advance`, `runClock`, `trackShot`, `nextDeadline`; điểm vào ở `exitPlay` và `enterFoul`, `trackDoubleTouch`), `packages/sim/src/types.ts` (`MatchState.deadPause`), web: `MatchRenderer.ts` (`onGoal`, `syncFoulCall`, `finishReplay` chạy nốt quãng dừng), `render/transition.ts`, `render/replay.ts`.
 
-**Hằng số chỉnh:** `GOAL_PAUSE_TICKS` = 2 s, `FOUL_PAUSE_TICKS` = 1 s (`rules/restarts.ts`). `readyTick` giờ tính từ lúc xếp xong (không còn cộng thời gian giữ hình bàn thắng / phạm lỗi, `GOAL_HOLD_TICKS` và `FOUL_HOLD_TICKS` đã bỏ). `REPLAY_AFTER_TICKS` (web) = 50 tick, phát lại bắt đầu giữa quãng dừng.
+**Hằng số chỉnh:** `GOAL_PAUSE_TICKS` = 2 s, `FOUL_PAUSE_TICKS` = 1 s (`rules/restarts.ts`). `readyTick` giờ tính từ lúc xếp xong (không còn cộng thời gian giữ hình bàn thắng / phạm lỗi, `GOAL_HOLD_TICKS` và `FOUL_HOLD_TICKS` đã bỏ). `REPLAY_START_TICKS` (web) = 110 tick: phát lại bắt đầu gần hết quãng dừng để thấy ăn mừng (mục 30); đoạn phát lại vẫn chỉ tới `REPLAY_AFTER_TICKS` = 50 tick sau bàn thắng.
 
 **Test bảo vệ:** `match.limits.test.ts` (nhóm "quãng dừng sau bàn thắng"), `match.fouls.test.ts` ("quãng dừng"), `render/transition.test.ts`.
 
@@ -411,6 +411,20 @@ Mỗi lượt cầm bóng có một roll tất định (hash của `ownerSinceTi
 **Dễ vỡ / lưu ý:**
 - Đổi tên slot trong Blender phải sửa `SLOT_REGION` (pipeline báo lỗi slot lạ). Thêm xương mới không có trong Y Bot → pipeline báo lỗi.
 - Chưa làm: `faceWidth` / `jawRatio` (scale xương đầu), shape key `build_heavy`, normal map; số áo sau lưng cần soát trên áo mới.
+
+### 30. Ăn mừng bàn thắng theo thẻ (F17)
+
+**Hành vi:** người ghi bàn ăn mừng trong quãng dừng 2 s sau bàn thắng (trận máy và PvP). 5 kiểu: trượt gối, bật nhảy đấm tay, chỉ tay lên trời, giương cung, `rally` (clip Mixamo). Kiểu chọn theo `avatar_seed` của thẻ: cùng thẻ → cùng kiểu. Phản lưới và luân lưu không ăn mừng. Trận máy: phát lại bắt đầu 1,83 s sau bàn thắng (trước là 0,83 s).
+
+**Code:**
+- `assets-src/player-mesh/build_celebrations.py`: chạy ngầm bằng Blender trên `player-mesh-kit.blend`, tư thế viết theo hướng tay + vị trí cổ chân (IK), ra `celebrations.json` (góc so với tư thế nghỉ, không commit). Thêm tham số thư mục sau `--` thì vẽ ảnh xem thử.
+- `apps/web/scripts/build-player-model.mjs` (`addCelebrations`): đổi sang góc cục bộ của khung xương FBX. `rallying.fbx` nằm trong `OPTIONAL_CLIPS`.
+- Bàn tay: clip Mixamo bỏ track ngón, nên `fingerCurl` đặt tư thế gốc của ngón là khép hờ (`RELAXED`) cho **mọi** clip; ăn mừng ghi đè bằng `lc/li/rc/ri` (độ nắm, ngón trỏ riêng) trong bảng tư thế. Phải gọi khi khung xương còn ở tư thế nghỉ, và khép hờ **sau** khi bind lưới.
+- Web: `render/animation.ts` (`CELEBRATE_CLIPS`, `celebrateClipFor`, sự kiện `celebrate`), `three/playerModel.ts` (`celebrate`, `shouldEnd`), `render/replay.ts` (`REPLAY_START_TICKS`, `replayFrames`).
+
+**Test bảo vệ:** `animation.test.ts`, `playerModel.test.ts`, `replay.test.ts` (nhóm F17).
+
+**Dễ vỡ / lưu ý:** thêm hoặc bớt kiểu trong `CELEBRATE_CLIPS` làm nhiều thẻ đổi kiểu. `REPLAY_START_TICKS` phải nhỏ hơn `GOAL_PAUSE_TICKS`. Không đụng sim. Thiếu file clip thì bỏ kiểu đó, không lỗi.
 
 ## Việc còn bỏ ngỏ
 

@@ -63,6 +63,38 @@ describe('ModelActor', () => {
   });
 });
 
+describe('ModelActor — ăn mừng (F17)', () => {
+  const state: MatchState = {
+    ...createMatch({ home: starterLikeTeam, away: cpuEasyTeam, difficulty: 'easy', seed: 1 }),
+    phase: 'play',
+  };
+  const p = state.players[2]!;
+  const paused = { ...state, deadPause: { endTick: 999 } } as unknown as MatchState;
+
+  it('phát trong quãng dừng, hết quãng dừng (hoặc tua lại trước bàn thắng) thì nhả về clip lặp', () => {
+    const model = fakeModel();
+    const clips = new Map(model.clips).set(
+      'celebrate_sky',
+      new THREE.AnimationClip('celebrate_sky', 5, [
+        new THREE.VectorKeyframeTrack('mixamorigHips.position', [0, 5], [0, 2, 0, 0, 2, 0]),
+      ]),
+    );
+    const actor = new ModelActor({ ...model, clips }, p, new ModelMaterials(), 'seed-a');
+    actor.celebrate();
+    for (let i = 0; i < 30; i++) actor.update(1 / 60, p, paused, 0);
+    expect(actor.clipName).toBe('celebrate_sky');
+    for (let i = 0; i < 30; i++) actor.update(1 / 60, p, state, 0);
+    expect(actor.clipName).toBe('idle');
+  });
+
+  it('model cũ không có clip ăn mừng thì giữ clip lặp', () => {
+    const actor = new ModelActor(fakeModel(), p, new ModelMaterials());
+    actor.update(1 / 60, p, paused, 0);
+    actor.celebrate();
+    expect(actor.clipName).toBe('idle');
+  });
+});
+
 describe('ModelActor — bóng trong tay', () => {
   /** Model có xương hông + hai tay; clip `throw_in` dài 2 s, hông đi từ 0 lên 2 (hông = giây). */
   function handsModel(handGap: number): PlayerModel {
