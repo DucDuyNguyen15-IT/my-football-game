@@ -56,14 +56,20 @@ import { formatFrameSummary, FrameStats, perfEnabled } from '../render/perf';
 import { t } from '../../i18n/i18n';
 import {
   REPLAY_START_TICKS,
+  DEFAULT_REPLAY_CAMERA,
+  REPLAY_CAMERA_MODES,
   ReplayBuffer,
   advanceReplay,
+  nextReplayCamera,
   replayCamera,
+  replayCameraModeForKey,
   replayFrame,
   replayFrames,
   startReplay,
   type Replay,
+  type ReplayCameraMode,
 } from '../render/replay';
+import { HighlightRecorder, type HighlightClip } from '../render/highlights';
 import { ActorKit, BALL_DRAW_RADIUS, headingFromFacing } from './actors';
 import { ContactWidgetView } from './contactWidget';
 import { CountdownRingView } from './countdown';
@@ -96,10 +102,10 @@ import {
 } from '../render/transition';
 import { CutHold } from '../render/cutHold';
 import { flushPendingSub, queueSub, type PendingSub } from '../render/pendingSub';
-import { MatchStinger } from './stinger';
+import { DEFAULT_MATCH_SPEED, type MatchSpeed } from '@pitch/shared';
+import { clampFrameDt } from '../render/matchLoop';
 
-/** Khung hình bị treo lâu (tab ẩn, debugger) thì bỏ bớt thời gian, không chạy dồn hàng trăm tick. */
-const MAX_FRAME_SEC = 0.25;
+import { MatchStinger } from './stinger';
 /** Phím giữ qua được replay (không phải nút hành động). */
 const MOVE_KEYS: ReadonlySet<string> = new Set(['up', 'down', 'left', 'right', 'sprint']);
 /** Độ phơi sáng khi tone mapping ACES (mức Cao) — giữ màu đội gần token thiết kế. */
@@ -251,13 +257,21 @@ export class MatchRenderer {
     new URLSearchParams(window.location.search).get('stinger') !== '0';
   /** Các tick gần nhất để phát lại bàn thắng; `replayAt` = tick bắt đầu phát lại (chờ bóng rung lưới). */
   private readonly history = new ReplayBuffer();
+  /** Các pha nổi bật (bàn thắng, cứu thua, sút trúng đích) trong trần bộ nhớ. */
+  private readonly highlights = new HighlightRecorder();
   private replayAt: number | null = null;
   private replay: Replay | null = null;
   private pendingReplay: Replay | null = null;
   private replayExiting = false;
   private replayCam: CameraState | null = null;
+  private replayCamMode: ReplayCameraMode = DEFAULT_REPLAY_CAMERA;
+  /** Chế độ chỉ xem lại một clip highlight từ màn kết quả (không chạy sim). */
+  private readonly replayOnly: boolean;
+  private replayDoneNotified = false;
   private skipReplay = false;
   private replayLabel: HTMLElement | null = null;
+  private replayCamButtons = new Map<ReplayCameraMode, HTMLButtonElement>();
+  private replayLive: HTMLElement | null = null;
   /** Khung hình giữ tạm ở nửa đầu stinger (trước `onCovered`) để che đoạn nhảy vị trí cầu thủ/bóng. */
   private frozen: { state: MatchState; cam: CameraState } | null = null;
   /** Lượt luân lưu đã có stinger (tránh bật hai lần cho cùng một lượt). */
@@ -272,6 +286,10 @@ export class MatchRenderer {
   private goalSide: 1 | -1 = 1;
   private goalScoredTeam: 'home' | 'away' = 'home';
 
+  private readonly net?: NetMatch;
+  /** Tốc độ trận máy (chốt từ server khi bắt đầu trận); PvP luôn 1×. */
+  private readonly matchSpeed: MatchSpeed;
+
   constructor(
     private readonly parent: HTMLElement,
     setup: MatchSetup,
@@ -279,10 +297,22 @@ export class MatchRenderer {
     graphics: GraphicsSettings = DEFAULT_GRAPHICS,
     private avatarSeeds?: ReadonlyMap<string, string>,
     /** Chế độ PvP: không chạy sim ở đây, chỉ vẽ state từ `net` (lockstep chạy trong onmessage của WS). */
-    private readonly net?: NetMatch,
+    net?: NetMatch,
+    speed: MatchSpeed = DEFAULT_MATCH_SPEED,
+    /** Chế độ xem lại một highlight từ màn kết quả (không chạy sim, không ghi log). */
+    replayClip?: HighlightClip,
+    private readonly onReplayDone?: () => void,
   ) {
-    this.curr = createMatch(setup);
-    bridge?.recorder?.reset();
+    this.net = net;
+    this.matchSpeed = net ? DEFAULT_MATCH_SPEED : speed;
+    this.replayOnly = replayClip !== undefined;
+    if (replayClip && replayClip.frames.length > 0) {
+      this.curr = replayClip.frames[0]!;
+      this.replay = startReplay(replayClip.frames, replayClip.side, replayClip.goalIndex);
+    } else {
+      this.curr = createMatch(setup);
+      bridge?.recorder?.reset();
+    }
     this.prev = this.curr;
 
     this.renderer = new THREE.WebGLRenderer({
@@ -352,8 +382,10 @@ export class MatchRenderer {
 
       this.draw(this.prev, this.curr, 1, 0);
       this.render();
-      this.transition.warmUp();
-      this.bridge?.onState(this.curr);
+      if (!this.replayOnly) {
+        this.transition.warmUp();
+        this.bridge?.onState(this.curr);
+      }
       this.raf = requestAnimationFrame(this.frame);
       void loadPlayerModel().then((model) => {
         if (!model) return;
@@ -502,6 +534,15 @@ export class MatchRenderer {
   dispose(): void {
     this.disposed = true;
     this.reportPerf();
+    if (!this.replayOnly) {
+      this.bridge?.onHighlights?.(this.highlights.flush());
+    }
+    this.highlights.clear();
+    this.history.clear();
+    this.replay = null;
+    this.pendingReplay = null;
+    this.replayCamButtons.clear();
+    this.replayLive = null;
     cancelAnimationFrame(this.raf);
     window.removeEventListener('keydown', this.onKeyDown);
     window.removeEventListener('keyup', this.onKeyUp);
@@ -687,8 +728,20 @@ export class MatchRenderer {
       e.target.closest('[role="dialog"]')
     )
       return;
+    if (this.replayOnly) return;
     if (!this.net && (this.replay || this.pendingReplay)) {
-      // Đang phát lại (hoặc đang vào phát lại): S (nút chuyền) để bỏ qua; phím trận không tính vào trận.
+      // Đang phát lại: C xoay vòng 3 góc camera, 1–3 chọn trực tiếp, S bỏ qua; phím trận không tính vào trận.
+      if (!e.repeat && e.code === 'KeyC') {
+        e.preventDefault();
+        this.setReplayCameraMode(nextReplayCamera(this.replayCamMode));
+        return;
+      }
+      const pickedCam = !e.repeat ? replayCameraModeForKey(e.code) : null;
+      if (pickedCam) {
+        e.preventDefault();
+        this.setReplayCameraMode(pickedCam);
+        return;
+      }
       if (e.code === CONTROL_KEYS.pass) this.skipReplay = true;
       if (name) {
         e.preventDefault();
@@ -724,6 +777,7 @@ export class MatchRenderer {
 
   /** Mất focus (Alt+Tab) thì trình duyệt không gửi keyup — coi như nhả hết phím. */
   private readonly onBlur = (): void => {
+    if (this.replayOnly) return;
     if (this.net) {
       // Không có sự kiện nhả phím: bỏ hết phím và báo server đứng yên (research R2).
       this.held = { ...NO_KEYS };
@@ -746,7 +800,7 @@ export class MatchRenderer {
     this.raf = requestAnimationFrame(this.frame);
     const frameMs = this.lastTime === 0 ? 0 : now - this.lastTime;
     this.frameMs = frameMs;
-    const dt = this.lastTime === 0 ? 0 : Math.min(frameMs / 1000, MAX_FRAME_SEC);
+    const dt = this.lastTime === 0 ? 0 : clampFrameDt(frameMs);
     if (frameMs > 0 && !this.bridge?.isPaused()) {
       this.transition.recordFrame(frameMs);
       if (this.perf) {
@@ -761,6 +815,11 @@ export class MatchRenderer {
       this.reportPerf();
     }
     this.lastTime = now;
+    if (this.replayOnly) {
+      this.frameReplay(dt);
+      if (this.debug) this.refreshDebug(now);
+      return;
+    }
     if (this.net) {
       this.frameNet(dt);
       if (this.debug) this.refreshDebug(now);
@@ -769,6 +828,8 @@ export class MatchRenderer {
     this.applyCommands();
 
     const activeDt = this.bridge?.isPaused() ? 0 : dt;
+    // Sim, hoạt ảnh trận sống và giữ cảnh chạy theo tốc độ đã chốt; chuyển cảnh & phát lại theo giờ thật.
+    const simDt = activeDt * this.matchSpeed;
     this.transition.update(activeDt);
 
     if (this.replay) {
@@ -803,7 +864,7 @@ export class MatchRenderer {
       const hiding = this.transition.isHidingPlay();
       const blind = hiding || this.cutHold !== null;
       if (hiding) this.accumulator = 0;
-      else this.accumulator += dt;
+      else this.accumulator += simDt;
       // Nút hành động bấm/giữ lúc chưa thấy sân phải nhả rồi bấm lại mới tính (không tự đá lúc màn mở).
       if (blind) this.blindGuard.cover(this.held);
       const input = blind
@@ -820,6 +881,12 @@ export class MatchRenderer {
         const anim = animationEvents(this.prev, this.curr);
         for (const e of anim) this.playAnim(e);
         this.bridge?.onTickPair?.(this.prev, this.curr, anim);
+        const hlChanged = this.highlights.record(this.prev, this.curr);
+        if (this.curr.phase === 'full_time' && this.prev.phase !== 'full_time') {
+          this.bridge?.onHighlights?.(this.highlights.flush());
+        } else if (hlChanged) {
+          this.bridge?.onHighlights?.(this.highlights.snapshot());
+        }
         if (isGoal(this.prev, this.curr)) {
           this.onGoal();
         } else {
@@ -844,7 +911,7 @@ export class MatchRenderer {
         this.held = { ...this.held, pass: false, lob: false, shoot: false, through: false };
       }
     }
-    this.advanceCutHold(activeDt);
+    this.advanceCutHold(simDt);
     if (this.pendingReplay) {
       const hold = this.frozen?.state ?? this.curr;
       const holdCam = this.frozen?.cam;
@@ -854,10 +921,10 @@ export class MatchRenderer {
       this.applyFallTilt();
     } else if (this.cutHold) {
       // Diễn tiếp pha bóng: camera vẫn bám bóng đang lăn.
-      this.draw(this.cutHold.state, this.cutHold.state, 1, activeDt, activeDt);
+      this.draw(this.cutHold.state, this.cutHold.state, 1, simDt, simDt);
       this.applyFallTilt();
     } else {
-      this.draw(this.prev, this.curr, this.accumulator / TICK_DT, dt, activeDt);
+      this.draw(this.prev, this.curr, this.accumulator / TICK_DT, simDt, simDt);
     }
     this.render();
     if (this.debug) this.refreshDebug(now);
@@ -885,6 +952,12 @@ export class MatchRenderer {
         const anim = animationEvents(a, b);
         for (const e of anim) this.playAnim(e);
         if (!catchupJump) this.bridge?.onTickPair?.(a, b, anim);
+        const hlChanged = this.highlights.record(a, b);
+        if (b.phase === 'full_time' && a.phase !== 'full_time') {
+          this.bridge?.onHighlights?.(this.highlights.flush());
+        } else if (hlChanged) {
+          this.bridge?.onHighlights?.(this.highlights.snapshot());
+        }
         if (isGoal(a, b)) this.goalFx(a, b);
       }
       this.bridge?.onState(d.curr);
@@ -1005,6 +1078,24 @@ export class MatchRenderer {
     this.frozen = { state: holdState, cam: holdCam };
   }
 
+  /** Đổi góc camera phát lại; cắt thẳng (`replayCam = null`) để không lướt qua lưới. */
+  setReplayCameraMode(mode: ReplayCameraMode): void {
+    if (this.replayCamMode === mode) return;
+    this.replayCamMode = mode;
+    this.replayCam = null;
+    this.syncReplayCameraUi();
+  }
+
+  /** Nạp lại một clip highlight mới (từ modal màn kết quả) mà không tạo lại WebGL context. */
+  loadHighlight(clip: HighlightClip): void {
+    if (!this.replayOnly || clip.frames.length === 0) return;
+    this.replay = startReplay(clip.frames, clip.side, clip.goalIndex);
+    this.replayCam = null;
+    this.replayDoneNotified = false;
+    this.curr = clip.frames[0]!;
+    this.prev = this.curr;
+  }
+
   private frameReplay(dt: number): void {
     const before = this.replay;
     if (!before) return;
@@ -1012,7 +1103,15 @@ export class MatchRenderer {
       // Đang đóng stinger "GIAO BÓNG": giữ khung hình cuối của replay cho tới khi onCovered gọi finishReplay().
       const { prev, curr, alpha } = replayFrame(before);
       const ball = lerpPos(prev.ball.pos, curr.ball.pos, alpha);
-      this.replayCam = replayCamera(this.replayCam, ball, before.side, dt);
+      const ballZ = Math.max(0, lerp(prev.ball.z, curr.ball.z, alpha));
+      this.replayCam = replayCamera(
+        this.replayCam,
+        ball,
+        before.side,
+        dt,
+        this.replayCamMode,
+        ballZ,
+      );
       this.draw(prev, curr, alpha, dt, 0, this.replayCam);
       this.render();
       return;
@@ -1031,11 +1130,19 @@ export class MatchRenderer {
     }
     const { prev, curr, alpha } = replayFrame(r);
     const ball = lerpPos(prev.ball.pos, curr.ball.pos, alpha);
-    this.replayCam = replayCamera(this.replayCam, ball, r.side, dt);
+    const ballZ = Math.max(0, lerp(prev.ball.z, curr.ball.z, alpha));
+    this.replayCam = replayCamera(this.replayCam, ball, r.side, dt, this.replayCamMode, ballZ);
     // Hoạt ảnh chạy chậm cùng nhịp phát lại.
     this.draw(prev, curr, alpha, dt, (r.head - before.head) * TICK_DT, this.replayCam);
     this.render();
     this.replay = r;
+    if (this.replayOnly) {
+      if (r.done && !this.replayDoneNotified) {
+        this.replayDoneNotified = true;
+        this.onReplayDone?.();
+      }
+      return;
+    }
     if (r.done || this.skipReplay) this.exitReplayWithTransition();
   }
 
@@ -1080,23 +1187,86 @@ export class MatchRenderer {
     this.showReplayLabel(false);
   }
 
-  /** Nhãn "PHÁT LẠI" góc màn hình trong lúc quay chậm. */
+  private replayCamLabel(mode: ReplayCameraMode): string {
+    return t(`replay.cam.${mode}`);
+  }
+
+  private syncReplayCameraUi(): void {
+    for (const [mode, btn] of this.replayCamButtons) {
+      const active = mode === this.replayCamMode;
+      btn.setAttribute('aria-pressed', String(active));
+      btn.classList.toggle('is-on', active);
+    }
+    if (this.replayLive) {
+      this.replayLive.textContent = t('replay.camChanged', {
+        cam: this.replayCamLabel(this.replayCamMode),
+      });
+    }
+  }
+
+  /** Nhãn "PHÁT LẠI" + nút chọn 3 góc camera ở cạnh dưới trong lúc quay chậm. */
   private showReplayLabel(on: boolean): void {
     if (!on) {
       this.replayLabel?.remove();
       this.replayLabel = null;
+      this.replayCamButtons.clear();
+      this.replayLive = null;
       return;
     }
-    if (this.replayLabel) return;
-    // Class HUD chung (styles/ui.css, features/play/play.css) — match-events.html.
+    if (this.replayLabel) {
+      this.syncReplayCameraUi();
+      return;
+    }
     const el = document.createElement('div');
     el.className = 'hud-panel replay-tag';
     el.setAttribute('role', 'status');
-    // innerHTML an toàn: chỉ chèn chuỗi hằng từ từ điển, không có dữ liệu người dùng.
-    el.innerHTML =
-      '<span class="replay-tag__dot" aria-hidden="true"></span>' +
-      `<span class="display replay-tag__text">${t('hud.replayTag')}</span>` +
-      `<span class="keyhint"><kbd class="kbd">S</kbd>${t('hud.replaySkip')}</span>`;
+
+    const dot = document.createElement('span');
+    dot.className = 'replay-tag__dot';
+    dot.setAttribute('aria-hidden', 'true');
+
+    const text = document.createElement('span');
+    text.className = 'display replay-tag__text';
+    text.textContent = t('hud.replayTag');
+
+    const group = document.createElement('div');
+    group.className = 'replay-tag__cams';
+    group.setAttribute('role', 'group');
+    group.setAttribute('aria-label', t('replay.camGroupAria'));
+
+    this.replayCamButtons.clear();
+    REPLAY_CAMERA_MODES.forEach((mode, idx) => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      const active = mode === this.replayCamMode;
+      btn.className = `replay-tag__cam${active ? ' is-on' : ''}`;
+      btn.setAttribute('aria-pressed', String(active));
+      btn.textContent = `${idx + 1} ${this.replayCamLabel(mode)}`;
+      btn.addEventListener('click', () => this.setReplayCameraMode(mode));
+      this.replayCamButtons.set(mode, btn);
+      group.appendChild(btn);
+    });
+
+    const cycleHint = document.createElement('span');
+    cycleHint.className = 'keyhint';
+    const cycleKbd = document.createElement('kbd');
+    cycleKbd.className = 'kbd';
+    cycleKbd.textContent = 'C';
+    cycleHint.append(cycleKbd, t('replay.camCycle'));
+
+    const skipHint = document.createElement('span');
+    skipHint.className = 'keyhint';
+    const skipKbd = document.createElement('kbd');
+    skipKbd.className = 'kbd';
+    skipKbd.textContent = 'S';
+    skipHint.append(skipKbd, t('hud.replaySkip'));
+
+    const live = document.createElement('span');
+    live.className = 'sr-only';
+    live.setAttribute('aria-live', 'polite');
+    this.replayLive = live;
+
+    el.append(dot, text, group, cycleHint, skipHint, live);
     this.parent.appendChild(el);
     this.replayLabel = el;
   }

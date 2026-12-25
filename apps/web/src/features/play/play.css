@@ -637,11 +637,39 @@ body:has(.replay-tag) .hud-keys {
   transform: translateX(-50%);
   z-index: var(--z-overlay);
   display: inline-flex;
+  flex-wrap: wrap;
+  justify-content: center;
   align-items: center;
-  gap: 10px;
+  gap: 8px 12px;
+  max-width: calc(100vw - 32px);
   background: var(--c-hud-bg);
   border-color: var(--r-gold-hi);
   color: var(--c-card-ink);
+  pointer-events: auto;
+}
+.replay-tag__cams {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.replay-tag__cam {
+  border: 1px solid var(--c-hud-line);
+  background: rgb(13 25 20 / 0.85);
+  color: var(--c-card-muted);
+  border-radius: var(--radius-sm);
+  padding: 4px 8px;
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  cursor: pointer;
+}
+.replay-tag__cam:hover {
+  color: var(--c-card-ink);
+  border-color: var(--r-gold-hi);
+}
+.replay-tag__cam.is-on {
+  background: var(--c-accent);
+  color: var(--c-card-ink);
+  border-color: var(--r-gold-hi);
 }
 .replay-tag__dot {
   width: 9px;

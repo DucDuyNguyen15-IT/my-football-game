@@ -27,9 +27,9 @@ Trước khi deploy: mọi mục ở đây phải "Xong" hoặc người dùng g
 | F13 | Bản đồ nhiệt sau trận | Code xong, chờ người dùng xem (GAMEPLAY-NOTES mục 19) | `heatmap.test.ts`, `HeatMap.test.tsx` | |
 | F14 | AI tạt cột gần / cột xa / tạt sệt | Code xong, chờ người dùng xem | `player.test.ts` (tạt từ cánh) | |
 | F15 | Bình luận viên: chữ + giọng đọc TTS | Code xong, chờ người dùng xem | `commentary.test.ts`, `CommentaryHud.test.tsx` | |
-| F16 | Lưu highlight và chọn góc camera khi phát lại | Chưa làm | | |
+| F16 | Lưu highlight và chọn góc camera khi phát lại | Code xong, chờ người dùng xem | `highlights.test.ts`, `replayCamera.test.ts`, `replay.test.ts`, `HighlightsPanel.test.tsx` | |
 | F17 | Ăn mừng bàn thắng theo thẻ cầu thủ | Code xong 25/12 (5 kiểu, GAMEPLAY-NOTES mục 30), chờ người dùng xem | `animation.test.ts`, `playerModel.test.ts`, `replay.test.ts` | |
-| F18 | Tuỳ chọn tốc độ trận | Chưa làm | | |
+| F18 | Tuỳ chọn tốc độ trận | Code xong, chờ người dùng xem | `matches.speed.test.ts`, `matchLoop.test.ts`, `MatchSpeedUi.test.tsx` | |
 
 ---
 

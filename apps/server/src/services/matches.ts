@@ -3,8 +3,10 @@ import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 import { and, count, desc, eq, gt, isNotNull, lt, or } from 'drizzle-orm';
 import { buildMatchSetup, TICK_RATE, type MatchSetup } from '@pitch/sim';
 import {
+  DEFAULT_MATCH_SPEED,
   SquadSlot,
   type Difficulty,
+  type MatchSpeed,
   type MatchTeamSetup,
   type MatchHistoryItem,
   type MatchHistoryPage,
@@ -59,6 +61,37 @@ export async function countRewardedMatches(
   return row?.n ?? 0;
 }
 
+/** Chuyển tốc độ hợp lệ sang phần trăm nguyên lưu DB. */
+export function speedToPct(speed: MatchSpeed): number {
+  return Math.round(speed * 100);
+}
+
+/** Đọc phần trăm nguyên từ DB về đúng 1 trong 4 tốc độ được phép; lạ thì fallback 1×. */
+export function pctToSpeed(pct: number): MatchSpeed {
+  switch (pct) {
+    case 75:
+      return 0.75;
+    case 100:
+      return 1;
+    case 125:
+      return 1.25;
+    case 150:
+      return 1.5;
+    default:
+      return DEFAULT_MATCH_SPEED;
+  }
+}
+
+/** Thời gian tối thiểu (ms) tính theo tốc độ đã chốt ở server; trận 1× giữ nguyên mốc gốc. */
+export function minDurationMsForSpeed(minDurationSec: number, speed: MatchSpeed): number {
+  return Math.ceil((minDurationSec * 1000) / speed);
+}
+
+/** Thời gian thực tối thiểu (ms) để chạy `ticks` tick ở tốc độ đã chốt. */
+export function expectedRealMsForTicks(ticks: number, speed: MatchSpeed): number {
+  return (ticks / (TICK_RATE * speed)) * 1000;
+}
+
 /**
  * POST /matches: khoá `users` (mọi thay đổi đội hình cũng khoá `users` trước nên đọc đội hình ở đây
  * nhất quán); đội hình thiếu người đá chính → 422 `invalid_squad` nêu rõ ô thiếu; dựng đội nhà,
@@ -72,6 +105,7 @@ export async function startMatch(
   difficulty: Difficulty,
   now: Date,
   rng: Rng = cryptoRng,
+  speed: MatchSpeed = DEFAULT_MATCH_SPEED,
 ): Promise<StartedMatch> {
   return db.transaction(async (tx) => {
     await lockUser(tx, userId);
@@ -127,14 +161,29 @@ export async function startMatch(
         userId,
         tokenHash: hashMatchToken(token),
         difficulty,
+        speedPct: speedToPct(speed),
         seed,
         squadSnapshot: { formation: squad.formation, home: home.team, away },
         rewardEligible,
         startedAt: now,
       })
       .returning({ id: matches.id });
-    await track(tx, userId, 'match_start', { matchId: match!.id, difficulty, rewardEligible }, now);
-    return { matchId: String(match!.id), token, seed, rewardEligible, home: home.team, away };
+    await track(
+      tx,
+      userId,
+      'match_start',
+      { matchId: match!.id, difficulty, speed, rewardEligible },
+      now,
+    );
+    return {
+      matchId: String(match!.id),
+      token,
+      seed,
+      speed,
+      rewardEligible,
+      home: home.team,
+      away,
+    };
   });
 }
 
@@ -187,7 +236,8 @@ async function precheck(tx: Tx, input: SubmitResultInput): Promise<Precheck & { 
   if (match.status !== 'started') throw rejected('Trận đã hết hạn');
   const elapsedMs = now.getTime() - match.startedAt.getTime();
   if (elapsedMs > MATCH_MAX_AGE_SEC * 1000) throw rejected('Trận đã hết hạn');
-  if (elapsedMs < input.minDurationSec * 1000) {
+  const speed = pctToSpeed(match.speedPct);
+  if (elapsedMs < minDurationMsForSpeed(input.minDurationSec, speed)) {
     throw rejected('Trận kết thúc quá sớm — kết quả không được ghi nhận');
   }
   return { match, elapsedMs, coins: user.coins };
@@ -241,7 +291,9 @@ export async function submitMatchResult(
     );
   }
   // Tạm dừng chỉ làm trận ngắn đi so với giờ thực, không bao giờ dài hơn.
-  if ((r.ticks / TICK_RATE) * 1000 > pre.elapsedMs + REPLAY_CLOCK_SLACK_MS) {
+  // Luôn dùng tốc độ đã chốt trong DB, không tin bất kỳ giá trị nào client gửi lúc nộp.
+  const speed = pctToSpeed(pre.match.speedPct);
+  if (expectedRealMsForTicks(r.ticks, speed) > pre.elapsedMs + REPLAY_CLOCK_SLACK_MS) {
     throw rejected('Trận kết thúc quá sớm — kết quả không được ghi nhận');
   }
   const judged = judgeMatchResult({

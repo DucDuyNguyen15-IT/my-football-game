@@ -13,8 +13,10 @@ import { useCardCatalog } from '../../api/cards';
 import { MatchCanvas } from '../../game/MatchCanvas';
 import type { MatchBridge } from '../../game/bridge';
 import { avatarSeedsForMatch } from '../../game/render/kit';
+import type { HighlightClip } from '../../game/render/highlights';
 import { useI18n } from '../../i18n/I18nContext';
 import { formatNumber, type TranslationKey } from '../../i18n/i18n';
+import { HighlightsPanel } from '../play/HighlightsPanel';
 import { subOptions, type SubOptions } from '../play/hud';
 import { CommentaryBanner, CommentarySettingsPanel } from '../play/CommentaryHud';
 import { buildPlayerNamesMap, useCommentary } from '../play/useCommentary';
@@ -94,6 +96,7 @@ export function PvpMatchPage({
     useMatchHud(side);
   const [hints, setHints] = useState(true);
   const [graphics] = useState(loadGraphics);
+  const [highlights, setHighlights] = useState<readonly HighlightClip[]>([]);
   const [confirmLeave, setConfirmLeave] = useState(false);
   const [subOpen, setSubOpen] = useState(false);
   const [commentaryOpen, setCommentaryOpen] = useState(false);
@@ -149,6 +152,7 @@ export function PvpMatchPage({
     () => ({
       isPaused: () => false,
       onTickPair,
+      onHighlights: (clips) => setHighlights(clips),
       onState: (state) => {
         if (state.tick > 0) setMatchStarted(true);
         updateHud(state, () => {
@@ -222,6 +226,14 @@ export function PvpMatchPage({
               <p className="muted">{t(`pvp.reason.${ended.reason}`)}</p>
             )}
             <HeatMap heat={net.state()?.stats.heat} side={side} />
+            <HighlightsPanel
+              highlights={highlights}
+              setup={setup}
+              playerNames={playerNames}
+              teamNames={names}
+              graphics={graphics}
+              avatarSeeds={avatarSeeds}
+            />
           </div>
 
           <div className="result__side">

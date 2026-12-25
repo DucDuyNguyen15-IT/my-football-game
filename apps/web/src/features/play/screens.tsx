@@ -5,8 +5,9 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Link } from 'react-router';
 import { HALF_TIME_MAX_TICKS, TICK_RATE, type TeamSide } from '@pitch/sim';
-import type { Difficulty, MissionProgress } from '@pitch/shared';
+import type { Difficulty, MatchSpeed, MissionProgress } from '@pitch/shared';
 import type { GraphicsSettings } from '../../game/bridge';
+import { formatMatchSpeed } from '../../game/render/matchLoop';
 import { playerNumber } from '../../game/render/view';
 import { formatNumber, type TranslationKey } from '../../i18n/i18n';
 import { useI18n } from '../../i18n/I18nContext';
@@ -350,6 +351,7 @@ const PlayIcon = () => (
  */
 export function PauseMenu({
   hud,
+  matchSpeed,
   graphics,
   onGraphics,
   commentary,
@@ -359,6 +361,7 @@ export function PauseMenu({
   subs,
 }: {
   hud: Pick<HudSnapshot, 'half' | 'clock'> | null;
+  matchSpeed?: MatchSpeed;
   graphics: GraphicsSettings;
   onGraphics: (g: GraphicsSettings) => void;
   commentary?: { settings: CommentarySettings; onChange: (s: CommentarySettings) => void };
@@ -367,7 +370,7 @@ export function PauseMenu({
   onReplayTutorial?: () => void;
   subs: PauseSubs;
 }) {
-  const { t } = useI18n();
+  const { locale, t } = useI18n();
   const [view, setView] = useState<PauseView>('graphics');
   const subsOff = !subs.allowed || subs.left === 0;
   // Đang mở panel thay người mà bóng sống lại (không xảy ra khi tạm dừng) → về Đồ hoạ.
@@ -388,6 +391,7 @@ export function PauseMenu({
         {hud && (
           <span className="label">
             {t('pause.headerMeta', { half: hud.half, clock: hud.clock })}
+            {matchSpeed !== undefined ? ` · ${formatMatchSpeed(matchSpeed, locale)}` : ''}
           </span>
         )}
         <h2 id="pause-title" className="h1 pause__title">
@@ -689,6 +693,8 @@ interface ResultScreenProps {
   onClaimMission?: (code: string) => void;
   onRetryReward: () => void;
   onRematch: () => void;
+  /** Slot hiển thị danh sách highlight ở màn kết quả (tách riêng file `HighlightsPanel.tsx`). */
+  highlightsSlot?: ReactNode;
 }
 
 /** Màn kết quả (result.html, result-states.html). Xu nhận lấy từ server. */
@@ -704,6 +710,7 @@ export function ResultScreen({
   onClaimMission,
   onRetryReward,
   onRematch,
+  highlightsSlot,
 }: ResultScreenProps) {
   const { locale, t } = useI18n();
   const outcome = matchOutcome(hud.score);
@@ -810,6 +817,7 @@ export function ResultScreen({
               .join(' · ')}
           </p>
         )}
+        {highlightsSlot}
       </div>
       <div className="result__side">
         <section className="panel--notch">

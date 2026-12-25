@@ -1,0 +1,2 @@
+ALTER TABLE "matches" ADD COLUMN "speed_pct" smallint DEFAULT 100 NOT NULL;--> statement-breakpoint
+ALTER TABLE "matches" ADD CONSTRAINT "matches_speed_pct_valid" CHECK ("matches"."speed_pct" in (75, 100, 125, 150));

@@ -477,6 +477,42 @@ Mỗi lượt cầm bóng có một roll tất định (hash của `ownerSinceTi
 - `commentary.test.ts` kiểm khớp đủ file `.mp3` và tổng dung lượng ≤ 3 MB khi thư mục âm thanh đã tồn tại.
 - Giọng `vi_VN-vivos-x_low` (CC-BY-NC-SA-4.0) và `vi_VN-25hours_single-low` (không rõ giấy phép) đã bị loại, không dùng thay thế.
 
+### 28. Lưu highlight và 3 góc camera phát lại (F16)
+
+**Hành vi:** `HighlightRecorder` ghi lại các pha bàn thắng, cứu thua (bắt dính hoặc đẩy bóng) và sút trúng đích trong cả trận máy và PvP (bỏ qua loạt luân lưu; không đụng `packages/sim`, golden hash không đổi). Các sự kiện cùng phía khung thành trong `HIGHLIGHT_MERGE_TICKS` (3 s) được gộp/nâng cấp theo ưu tiên `goal > save > shot_on_target` để không trùng pha. Mỗi khung đã lưu bỏ `ai` (`stripStateForHighlight`). PvP vẫn KHÔNG phát lại giữa trận, chỉ xem lại từ màn kết quả.
+
+**Trần bộ nhớ:**
+- `HIGHLIGHT_BEFORE_TICKS` = 150 (2,5 s trước sự kiện), `HIGHLIGHT_AFTER_TICKS` = 50 (0,83 s sau sự kiện, độc lập với `REPLAY_AFTER_TICKS` để không bị ảnh hưởng khi F17 đổi hằng đó).
+- `MAX_HIGHLIGHTS` = 12 pha / trận; `MAX_HIGHLIGHT_FRAMES` = 2 400 khung hình tổng cộng; `ESTIMATED_FRAME_BYTES` = 4 096 byte/khung → `MAX_HIGHLIGHT_BYTES` = 9 830 400 byte (~9,38 MiB).
+- Khi đầy trần, loại pha ưu tiên thấp nhất (cũ nhất nếu cùng ưu tiên); bàn thắng không bị cứu thua hay sút trúng đích đẩy ra. Rời trận (`dispose()`), renderer gọi `flush()` lần cuối rồi `clear()` toàn bộ buffer (`highlights` và `history`) để không rò bộ nhớ khi vào/ra trận nhiều lần.
+
+**3 góc camera phát lại:** `broadcast` (Truyền hình), `behind_goal` (Sau khung thành), `follow_ball` (Theo bóng, mặc định để giữ tương thích cũ). Đổi góc bằng phím `1`/`2`/`3`, `C` (xoay vòng) hoặc nhóm nút có `aria-pressed` và vùng `aria-live="polite"`; đổi góc đặt `replayCam = null` để cắt dứt khoát không lướt xuyên lưới. `clampReplayCamera` ép `pos.y >= REPLAY_CAM_MIN_Y` (1 m) và nếu điểm rơi vào hộp bao lưới cộng lề `NET_CAM_MARGIN` (1,2 m) thì nâng lên trên xà để không chui qua lưới hay xuống dưới sân.
+
+**Code:** `apps/web/src/game/render/highlights.ts`, `apps/web/src/game/render/replay.ts`, `apps/web/src/game/bridge.ts`, `apps/web/src/game/three/MatchRenderer.ts` (hỗ trợ `replayClip` standalone cho modal), `apps/web/src/game/MatchCanvas.tsx`, `apps/web/src/features/play/HighlightsPanel.tsx` + `highlights.css`, `screens.tsx` (`highlightsSlot`), `PlayPage.tsx`, `PvpMatchPage.tsx`.
+
+**Test bảo vệ:** `apps/web/src/game/render/highlights.test.ts`, `apps/web/src/game/render/replayCamera.test.ts`, `apps/web/src/game/render/replay.test.ts`, `apps/web/src/features/play/HighlightsPanel.test.tsx`.
+
+**Dễ vỡ / lưu ý:** không đổi `REPLAY_AFTER_TICKS` trong F16 (F17 quản lý thời điểm bắt đầu phát lại sau bàn thắng). Trong `HighlightRecorder`, khi tick nhảy cóc (catchup PvP) phải bỏ `pending` đang dở và xoá `preBuffer` để không ghép khung đứt quãng.
+
+### 29. Tuỳ chọn tốc độ trận máy (F18)
+
+**Hành vi:** trước trận máy chọn được 0,75× / 1× / 1,25× / 1,5× (`MATCH_SPEEDS`), lưu lại vào `localStorage` (`mfg.play.speed`). Tốc độ chốt ở server lúc `POST /api/v1/matches` (lưu `matches.speed_pct` 75/100/125/150, có ràng buộc DB CHECK `matches_speed_pct_valid`) và cố định suốt trận (không có nút đổi giữa trận). PvP luôn 1× và không có tuỳ chọn. Trong `MatchRenderer`, chỉ `simDt = activeDt * matchSpeed` (vòng lặp tích luỹ tick, `cutHold`, hoạt ảnh/camera sống) đổi theo tốc độ; chuyển cảnh stinger và phát lại quay chậm vẫn chạy theo giờ thật. `packages/sim` không đổi: cùng input và số tick cho cùng `stateHash` ở mọi tốc độ.
+
+**Chống gian lận:**
+- `StartMatchRequest` chỉ chấp nhận đúng 4 giá trị `0.75 | 1 | 1.25 | 1.5` (mặc định `1`); tốc độ lạ bị từ chối ở schema (400).
+- `SubmitMatchResultRequest` KHÔNG nhận trường `speed`. Server luôn đọc `matches.speed_pct` đã chốt trong DB:
+  - Thời gian tối thiểu = `ceil((minDurationSec * 1000) / speed)` (`minDurationMsForSpeed`). Trận 1× giữ nguyên 360 000 ms (không nới).
+  - So tick với giờ thật: `(ticks / (TICK_RATE * speed)) * 1000 <= elapsedMs + REPLAY_CLOCK_SLACK_MS` (`expectedRealMsForTicks`). Trận 1× giữ nguyên công thức cũ.
+  - Trận 1,5× cần ≥ 240 s; trận 0,75× cần ≥ 480 s. Trần thưởng 15 trận/ngày giữ nguyên.
+
+**Code:** `packages/shared/src/match.ts` (`MATCH_SPEEDS`, `DEFAULT_MATCH_SPEED`, `MatchSpeed`), `packages/shared/src/api/matches.ts` (`StartMatchRequest`, `StartedMatch`), `apps/server/src/db/schema.ts` + `drizzle/0009_match_speed.sql`, `apps/server/src/services/matches.ts`, `apps/server/src/routes/matches.ts`, `apps/server/src/config/env.ts`, `apps/web/src/game/render/matchLoop.ts`, `apps/web/src/game/three/MatchRenderer.ts`, `apps/web/src/game/MatchCanvas.tsx`, `apps/web/src/api/matches.ts`, `apps/web/src/features/play/PreMatch.tsx`, `PlayPage.tsx`, `screens.tsx`.
+
+**Hằng số chỉnh:** `MATCH_SPEEDS = [0.75, 1, 1.25, 1.5]`, `DEFAULT_MATCH_SPEED = 1`, `MAX_FRAME_SEC = 0.25`, `REPLAY_CLOCK_SLACK_MS = 5000`.
+
+**Test bảo vệ:** `apps/server/src/routes/matches.speed.test.ts` (tốc độ lạ 400, CHECK DB, 1,5× đúng hạn được thưởng, 1× chạy nhanh 422, giả mạo `speed: 1.5` lúc nộp vẫn 422, 0,75× nộp ở 360 s vẫn 422), `apps/web/src/game/render/matchLoop.test.ts`, `apps/web/src/features/play/MatchSpeedUi.test.tsx`.
+
+**Dễ vỡ / lưu ý:** không bao giờ thêm trường tốc độ vào `SubmitMatchResultRequest` hay cho đổi tốc độ giữa trận — nếu không sẽ mở lỗ nộp nhanh hơn tốc độ thật. Đổi `MATCH_SPEEDS` phải sửa đồng thời `MatchSpeed` (shared), `pctToSpeed` (server) và CHECK `matches_speed_pct_valid` (migration mới).
+
 ## Việc còn bỏ ngỏ
 
 - AI ít khi tạt (đo 25/12: khoảng 1 quả mỗi 10 trận AI đấu AI) nên ba kiểu tạt (mục 13b) khó thấy trong một trận; muốn thấy nhiều hơn phải tăng `crossRate` / nới hành lang cánh, cần người dùng quyết.

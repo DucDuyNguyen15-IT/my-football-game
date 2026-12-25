@@ -303,6 +303,8 @@ export const matches = pgTable(
     status: matchStatusEnum('status').notNull().default('started'),
     seed: bigint('seed', { mode: 'number' }).notNull(),
     squadSnapshot: jsonb('squad_snapshot').notNull(),
+    /** Tốc độ trận máy đã chốt lúc bắt đầu, lưu theo phần trăm nguyên (75/100/125/150) để tránh sai số số thực. */
+    speedPct: smallint('speed_pct').notNull().default(100),
     rewardEligible: boolean('reward_eligible').notNull(),
     startedAt: ts('started_at').notNull(),
     finishedAt: ts('finished_at'),
@@ -327,6 +329,7 @@ export const matches = pgTable(
     check('matches_home_goals_range', sql`${t.homeGoals} between 0 and 20`),
     check('matches_away_goals_range', sql`${t.awayGoals} between 0 and 20`),
     check('matches_reward_nonneg', sql`${t.reward} >= 0`),
+    check('matches_speed_pct_valid', sql`${t.speedPct} in (75, 100, 125, 150)`),
   ],
 );
 

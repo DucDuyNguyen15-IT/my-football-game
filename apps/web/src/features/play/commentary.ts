@@ -73,7 +73,7 @@ export const COMMENTARY_SHOW_MS = 3800;
 export const GOAL_COMMENTARY_SHOW_MS = 4500;
 
 /** Các clip thủ môn cản phá / bắt bóng sau cú sút để nhận diện pha cứu thua. */
-const SAVE_CLIPS: ReadonlySet<ClipName> = new Set<ClipName>([
+const SAVE_CLIPS: ReadonlySet<AnimEvent['clip']> = new Set<ClipName>([
   'gk_scoop',
   'gk_catch_low',
   'gk_catch',
@@ -195,7 +195,7 @@ export function detectCommentaryEvents(
   if (prev.lastShot !== null && !scored) {
     const animEvents = anim ?? animationEvents(prev, curr);
     for (const e of animEvents) {
-      if (e.clip === 'first_touch' || !SAVE_CLIPS.has(e.clip)) continue;
+      if (!SAVE_CLIPS.has(e.clip)) continue;
       const gk = curr.players.find((p) => p.id === e.playerId && p.position === 'GK');
       if (!gk || gk.team === prev.lastShot.team) continue;
       events.push({ category: 'save', tick, team: gk.team, playerId: gk.id });

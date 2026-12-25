@@ -1,6 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router';
-import type { Difficulty, StartedMatch } from '@pitch/shared';
+import {
+  DEFAULT_MATCH_SPEED,
+  type Difficulty,
+  type MatchSpeed,
+  type StartedMatch,
+} from '@pitch/shared';
 import { buildMatchSetup, InputRecorder, type MatchSetup } from '@pitch/sim';
 import { ApiClientError } from '../../api/client';
 import { useMe } from '../../api/auth';
@@ -9,6 +14,8 @@ import { isTransientError, useStartMatch, useSubmitMatchResult } from '../../api
 import { useClaimMission, useTodayMissions } from '../../api/missions';
 import { MatchCanvas } from '../../game/MatchCanvas';
 import type { GraphicsSettings, MatchBridge, MatchCommand } from '../../game/bridge';
+import { loadSavedMatchSpeed, saveMatchSpeed } from '../../game/render/matchLoop';
+import type { HighlightClip } from '../../game/render/highlights';
 import { avatarSeedsForMatch } from '../../game/render/kit';
 import { MatchTutorialOverlay } from '../onboarding/MatchTutorialOverlay';
 import { markTutorialSeen, readTutorialSeen, resetTutorialSeen } from '../onboarding/onboarding';
@@ -46,6 +53,7 @@ import {
   useLeaveGuard,
   useMatchHud,
 } from './matchShared';
+import { HighlightsPanel } from './HighlightsPanel';
 import { isTouchOnly, NeedKeyboard, PreMatch, Versus } from './PreMatch';
 import {
   HalfTimeScreen,
@@ -73,6 +81,7 @@ type Stage =
       match: StartedMatch;
       hud: HudSnapshot;
       inputLog: string;
+      highlights: readonly HighlightClip[];
     };
 
 /**
@@ -95,6 +104,10 @@ export function PlayPage() {
     paramDiff === 'hard' || paramDiff === 'easy'
       ? paramDiff
       : loadSavedDifficulty(typeof window !== 'undefined' ? window.localStorage : null);
+  const savedSpeed: MatchSpeed =
+    dev.autopilot || isOnboarding
+      ? DEFAULT_MATCH_SPEED
+      : loadSavedMatchSpeed(typeof window !== 'undefined' ? window.localStorage : null);
   // Tính một lần khi mở trang; autopilot (E2E) vẫn chạy được trên mọi máy.
   const [needKeyboard] = useState(() => !dev.autopilot && isTouchOnly());
   const autoStart = !needKeyboard && (Boolean(dev.autopilot) || isOnboarding);
@@ -104,20 +117,26 @@ export function PlayPage() {
   const { mutate } = useStartMatch();
   const autopilot = dev.autopilot ?? false;
   const start = useCallback(
-    (difficulty: Difficulty) => {
+    (difficulty: Difficulty, speed: MatchSpeed = savedSpeed) => {
       saveDifficulty(typeof window !== 'undefined' ? window.localStorage : null, difficulty);
+      if (!autopilot && !isOnboarding) {
+        saveMatchSpeed(typeof window !== 'undefined' ? window.localStorage : null, speed);
+      }
       setStage({ kind: 'starting', difficulty });
-      mutate(difficulty, {
-        onSuccess: (match) =>
-          setStage({
-            kind: autopilot ? 'match' : 'versus',
-            difficulty,
-            match,
-          }),
-        onError: (error) => setStage({ kind: 'starting', difficulty, error }),
-      });
+      mutate(
+        { difficulty, speed },
+        {
+          onSuccess: (match) =>
+            setStage({
+              kind: autopilot ? 'match' : 'versus',
+              difficulty,
+              match,
+            }),
+          onError: (error) => setStage({ kind: 'starting', difficulty, error }),
+        },
+      );
     },
-    [mutate, autopilot],
+    [mutate, autopilot, isOnboarding, savedSpeed],
   );
   // Autopilot hoặc luồng tân thủ (`?onboarding=1`): gọi API một lần khi mở trang.
   const autoStarted = useRef(!autoStart);
@@ -132,7 +151,11 @@ export function PlayPage() {
   return (
     <div className="play-root">
       {stage.kind === 'select' && (
-        <PreMatch initialDifficulty={requestedDifficulty} onContinue={start} />
+        <PreMatch
+          initialDifficulty={requestedDifficulty}
+          initialSpeed={savedSpeed}
+          onContinue={start}
+        />
       )}
       {stage.kind === 'versus' && (
         <Versus
@@ -156,13 +179,14 @@ export function PlayPage() {
           match={stage.match}
           halfLengthSec={dev.halfLengthSec}
           autopilot={dev.autopilot ?? false}
-          onEnd={(hud, inputLog) =>
+          onEnd={(hud, inputLog, highlights) =>
             setStage({
               kind: 'result',
               difficulty: stage.difficulty,
               match: stage.match,
               hud,
               inputLog,
+              highlights,
             })
           }
           onQuit={() => void navigate('/')}
@@ -175,7 +199,8 @@ export function PlayPage() {
           match={stage.match}
           hud={stage.hud}
           inputLog={stage.inputLog}
-          onRematch={() => start(stage.difficulty)}
+          highlights={stage.highlights}
+          onRematch={() => start(stage.difficulty, stage.match.speed)}
         />
       )}
     </div>
@@ -187,6 +212,7 @@ interface MatchResultViewProps {
   match: StartedMatch;
   hud: HudSnapshot;
   inputLog: string;
+  highlights: readonly HighlightClip[];
   onRematch: () => void;
 }
 
@@ -200,13 +226,24 @@ function usePlayerNames(match: StartedMatch): Record<string, string> {
   return useMemo(() => buildPlayerNamesMap(match, catalog), [match, catalog]);
 }
 
-function MatchResultView({ difficulty, match, hud, inputLog, onRematch }: MatchResultViewProps) {
+function MatchResultView({
+  difficulty,
+  match,
+  hud,
+  inputLog,
+  highlights,
+  onRematch,
+}: MatchResultViewProps) {
   const { locale, t } = useI18n();
   const { mutate, data, error, isError, isPending } = useSubmitMatchResult();
   const me = useMe().data;
+  const catalog = useCardCatalog().data;
   const missionsQuery = useTodayMissions(Boolean(data));
   const claimMission = useClaimMission();
   const playerNames = usePlayerNames(match);
+  const setup = useMemo(() => buildMatchSetup({ ...match, difficulty }), [match, difficulty]);
+  const avatarSeeds = useMemo(() => avatarSeedsForMatch(match, catalog), [match, catalog]);
+  const [graphics] = useState<GraphicsSettings>(loadGraphics);
   // Đã bấm "Gửi lại" (chỉ có với lỗi mạng/5xx) — khi chờ thì giữ khối lỗi, nút quay chờ.
   const [retried, setRetried] = useState(false);
   const vars = useMemo(
@@ -259,6 +296,15 @@ function MatchResultView({ difficulty, match, hud, inputLog, onRematch }: MatchR
         mutate(vars);
       }}
       onRematch={onRematch}
+      highlightsSlot={
+        <HighlightsPanel
+          highlights={highlights}
+          setup={setup}
+          playerNames={playerNames}
+          graphics={graphics}
+          avatarSeeds={avatarSeeds}
+        />
+      }
     />
   );
 }
@@ -316,7 +362,7 @@ interface MatchViewProps {
   match: StartedMatch;
   halfLengthSec: number | undefined;
   autopilot: boolean;
-  onEnd: (hud: HudSnapshot, inputLog: string) => void;
+  onEnd: (hud: HudSnapshot, inputLog: string, highlights: readonly HighlightClip[]) => void;
   onQuit: () => void;
 }
 
@@ -352,6 +398,7 @@ function MatchView({ difficulty, match, halfLengthSec, autopilot, onEnd, onQuit 
   const pausedRef = useRef(false);
   // Lệnh thay người chờ renderer áp vào sim ở khung hình kế tiếp.
   const commands = useRef<MatchCommand[]>([]);
+  const highlightsRef = useRef<readonly HighlightClip[]>([]);
   const onEndRef = useRef(onEnd);
   useEffect(() => {
     onEndRef.current = onEnd;
@@ -420,6 +467,9 @@ function MatchView({ difficulty, match, halfLengthSec, autopilot, onEnd, onQuit 
       takeCommands: () => commands.current.splice(0),
       onPendingSub: setPendingSub,
       onTickPair,
+      onHighlights: (clips) => {
+        highlightsRef.current = clips;
+      },
       onState: (state) => {
         updateHud(state, (snap) => {
           // Vừa thay người trong menu: cập nhật danh sách.
@@ -427,7 +477,9 @@ function MatchView({ difficulty, match, halfLengthSec, autopilot, onEnd, onQuit 
             setSubs(subOptions(state, homePlayersRef.current, catalogRef.current));
           }
           if (snap.phase === 'full_time') {
-            later(FULL_TIME_HOLD_MS, () => onEndRef.current(snap, recorder.encode()));
+            later(FULL_TIME_HOLD_MS, () =>
+              onEndRef.current(snap, recorder.encode(), highlightsRef.current),
+            );
           }
         });
       },
@@ -436,7 +488,13 @@ function MatchView({ difficulty, match, halfLengthSec, autopilot, onEnd, onQuit 
 
   return (
     <>
-      <MatchCanvas setup={setup} bridge={bridge} graphics={graphics} avatarSeeds={avatarSeeds} />
+      <MatchCanvas
+        setup={setup}
+        bridge={bridge}
+        graphics={graphics}
+        avatarSeeds={avatarSeeds}
+        speed={match.speed}
+      />
       {hud && (
         <div className="hud">
           <div className="hud-top">
@@ -495,6 +553,7 @@ function MatchView({ difficulty, match, halfLengthSec, autopilot, onEnd, onQuit 
       {paused && (
         <PauseMenu
           hud={hud}
+          matchSpeed={match.speed}
           graphics={graphics}
           onGraphics={(g) => {
             setGraphics(g);
