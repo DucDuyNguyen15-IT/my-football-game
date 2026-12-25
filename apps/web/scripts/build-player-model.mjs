@@ -47,6 +47,9 @@ const SLOT_REGION = {
   kit_eyes: 6,
 };
 
+/** Shape key của lưới Blender (`build_shapes.py`). */
+const MORPHS = ['build_heavy', 'jaw'];
+
 /** Tên clip trong game → file trong Soccer Game Pack. Đổi ở đây thì sửa cả `ClipName` ở web. */
 const CLIPS = {
   idle: 'offensive idle',
@@ -330,7 +333,18 @@ async function useBlenderMesh(character) {
     g.setAttribute('position', src.getAttribute('position').clone());
     g.setAttribute('normal', src.getAttribute('normal').clone());
     g.setIndex(src.getIndex().clone());
-    g.applyMatrix4(new THREE.Matrix4().multiplyMatrices(toCharacter, mesh.bindMatrix));
+    const matrix = new THREE.Matrix4().multiplyMatrices(toCharacter, mesh.bindMatrix);
+    g.applyMatrix4(matrix);
+    // Shape key là độ dời: chỉ xoay + co, không tịnh tiến. MỌI mesh mang đủ `MORPHS` (thiếu thì toàn 0):
+    // cùng material mà khác số shape key thì three tra lại shader ở từng draw call (đo: tụt ~19% FPS).
+    const linear = new THREE.Matrix3().setFromMatrix4(matrix);
+    g.morphTargetsRelative = true;
+    g.morphAttributes.position = MORPHS.map((name) => {
+      const k = mesh.morphTargetDictionary?.[name];
+      return k === undefined
+        ? new THREE.Float32BufferAttribute(g.getAttribute('position').count * 3, 3)
+        : src.morphAttributes.position[k].clone().applyMatrix3(linear);
+    });
     const joints = src.getAttribute('skinIndex');
     const remap = mesh.skeleton.bones.map((b) => {
       const i = boneIndex.get(b.name);
@@ -360,6 +374,8 @@ async function useBlenderMesh(character) {
   const add = (name, geometry) => {
     const m = new THREE.SkinnedMesh(geometry, material);
     m.name = name;
+    // Tên shape key → `extras.targetNames` của GLB (mergeGeometries làm mất tên trên attribute).
+    m.morphTargetDictionary = Object.fromEntries(MORPHS.map((n, i) => [n, i]));
     // Con trực tiếp của `character`: geometry ở toạ độ `character` nên bindMatrix = matrixWorld của nó.
     character.add(m);
     m.updateMatrixWorld(true);
@@ -372,7 +388,9 @@ async function useBlenderMesh(character) {
     if (/^(hair|beard)_\d$/.test(o.name)) add(o.name, convert(o));
     else body.push(convert(o));
   });
-  add('body', mergeGeometries(body));
+  const merged = mergeGeometries(body);
+  merged.morphTargetsRelative = true; // mergeGeometries làm mất cờ này → độ dời bị hiểu là vị trí
+  add('body', merged);
 }
 
 const clips = [];

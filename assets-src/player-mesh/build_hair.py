@@ -123,9 +123,11 @@ for k, st in STYLES.items():
 
 # Râu (beard 1..4 của avatarSpec; 0 = không râu). Mỗi vùng là khoảng cách có dấu (m, dương = có râu),
 # ghép bằng min (giao) / max (trừ) nên viền là đường thẳng/cong trơn sau khi cắt đồng mức.
-def jaw(p):  # má + hàm: trước tai, dưới gò má, trên cổ
+def jawline(p):  # mép dưới xương hàm (đo trên lưới): đáy cằm z ≈ 1,566, dốc lên góc hàm dưới tai
+    return 1.566 + 0.45 * max(0.0, p.y + 0.11)
+def jaw(p):  # má + hàm: trước tai, dưới gò má, không lấn xuống cổ
     d = p - C
-    return min(-d.y, 1.655 - p.z, p.z - 1.545, 0.075 - abs(d.x))
+    return min(-d.y, 1.655 - p.z, p.z - jawline(p), 0.075 - abs(d.x))
 def mouth_gap(p):  # dương = ngoài vùng miệng/ria
     d = p - C
     return max(1.60 - p.z, abs(d.x) - 0.05, d.y + 0.07)
@@ -133,7 +135,9 @@ BEARDS = {  # (vùng, độ dày)
     1: (lambda p: min(jaw(p), mouth_gap(p)), 0.004),                                              # quai nón
     2: (lambda p: min(p.z - 1.605, 1.622 - p.z, 0.03 - abs((p - C).x), -0.09 - (p - C).y), 0.003),  # ria
     3: (lambda p: min(p.z - 1.545, 1.598 - p.z, 0.025 - abs((p - C).x), -0.08 - (p - C).y), 0.004), # goatee
-    4: (lambda p: min(jaw(p), 1.62 - p.z, max(abs((p - C).x) - 0.045, 1.565 - p.z)), 0.002),       # quai hàm
+    # quai hàm: dải 2 cm dọc mép hàm, nối lên tóc mai trước tai.
+    4: (lambda p: max(min(jaw(p), jawline(p) + 0.02 - p.z),
+                      min(jaw(p), (p - C).y + 0.035, abs((p - C).x) - 0.05)), 0.002),
 }
 for k, (zone, t) in BEARDS.items():
     # ×3: dải râu hẹp (ria ~1,7 cm) vẫn đạt đủ độ dày trong dốc 14 mm của `shell`.
